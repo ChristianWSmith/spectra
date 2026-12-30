@@ -890,6 +890,9 @@ export const EXPECTED = {
   // 226 → 233 (2026-12-28): the map row's size floor (a size no finer than its game radar, SD to 4K), and
   // the row-order check that the install is not the first row (measured: 233 ok lines).
   'map-pack-prompt.dom.mjs': 233,
+  // maps 9 → 15 (2026-12-30, the Maps tab lists every extracted map): the list reads
+  // ExtractedMaps too, a zero-match map is a disabled tile (D), and the directory is
+  // 3 rows, so A and C count the third tile.
   // maps is NEW at 6 (2026-12-11, the Maps header `?`): the Maps directory had
   // no driver of its own (the SQL console's precedent: a view header with no
   // surface driver gets one for the shared HelpButton's mount coverage) —
@@ -904,7 +907,7 @@ export const EXPECTED = {
   // announcement repaints the tiles with a fresh `?v=` URL, because a
   // first-run extraction is what WRITES those files), with the runtime-error
   // leg re-lettered to D. Measured by a plain run (ALL PASS, 9 ok lines).
-  'maps.dom.mjs': 9,
+  'maps.dom.mjs': 15,
   'match-picker.dom.mjs': 43,
   // player-card 174 → 177 (2026-12-11, the popover pre-warm): +1 the
   // card voice panel's preload structure pin (the mute button's popover

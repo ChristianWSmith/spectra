@@ -100,11 +100,16 @@ func resourceDataBlock(data []byte, kind string) (off, size int, err error) {
 // decodeVTex parses a Source 2 texture resource and returns mip 0 (the
 // full-resolution image) as NRGBA.
 func decodeVTex(data []byte) (*image.NRGBA, error) {
+	return decodeVTexRows(data, nil)
+}
+
+// decodeVTexRows is decodeVTex with the block rows of a BC decode run by rows (nil: in order).
+func decodeVTexRows(data []byte, rows blockRows) (*image.NRGBA, error) {
 	w, h, format, raw, err := vtexRawMip0(data)
 	if err != nil {
 		return nil, err
 	}
-	return decodePixels(raw, w, h, format)
+	return decodePixels(raw, w, h, format, rows)
 }
 
 // vtexRawMip0 is decodeVTex's container/header parse, smaller-mip skip and
@@ -382,7 +387,7 @@ func imageSize(w, h, bpp int) int {
 }
 
 // decodePixels converts raw top-level pixels to NRGBA.
-func decodePixels(raw []byte, w, h, format int) (*image.NRGBA, error) {
+func decodePixels(raw []byte, w, h, format int, rows blockRows) (*image.NRGBA, error) {
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
 	switch format {
 	case vtexFormatBGRA8888:
@@ -406,7 +411,7 @@ func decodePixels(raw []byte, w, h, format int) (*image.NRGBA, error) {
 		copy(img.Pix, raw[:want])
 		return img, nil
 	case vtexFormatDXT1:
-		if err := decodeDXT1(raw, img); err != nil {
+		if err := decodeDXT1(raw, img, rows); err != nil {
 			return nil, err
 		}
 		return img, nil
@@ -421,7 +426,7 @@ func decodePixels(raw []byte, w, h, format int) (*image.NRGBA, error) {
 		}
 		return img, nil
 	case vtexFormatBC7:
-		if err := decodeBC7(raw, img); err != nil {
+		if err := decodeBC7(raw, img, rows); err != nil {
 			return nil, err
 		}
 		return img, nil
@@ -438,21 +443,21 @@ func decodePixels(raw []byte, w, h, format int) (*image.NRGBA, error) {
 // decodes to RGBA (0,0,0,0), the classic S3TC punch-through. DXGI
 // BC1_UNORM — the format the external DDS bridge maps DXT1 to — decodes
 // identically.
-func decodeDXT1(raw []byte, img *image.NRGBA) error {
+func decodeDXT1(raw []byte, img *image.NRGBA, rows blockRows) error {
 	w, h := img.Bounds().Dx(), img.Bounds().Dy()
 	bw, bh := (w+3)/4, (h+3)/4
 	want := bw * bh * 8
 	if len(raw) < want {
 		return fmt.Errorf("vtex: DXT1 data %d < %d", len(raw), want)
 	}
-	var blk [8]byte
-	for by := 0; by < bh; by++ {
+	return blockRowsOf(rows)(bh, func(by int) error {
+		var blk [8]byte
 		for bx := 0; bx < bw; bx++ {
 			copy(blk[:], raw[(by*bw+bx)*8:])
 			decodeDXT1Block(&blk, img, bx*4, by*4, w, h)
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 func decodeDXT1Block(blk *[8]byte, img *image.NRGBA, x0, y0, w, h int) {
@@ -851,22 +856,22 @@ func (r *bc7Reader) get(n int) uint32 {
 }
 
 // decodeBC7 decodes BC7 (format 20) blocks into img.
-func decodeBC7(raw []byte, img *image.NRGBA) error {
+func decodeBC7(raw []byte, img *image.NRGBA, rows blockRows) error {
 	w, h := img.Bounds().Dx(), img.Bounds().Dy()
 	bw, bh := (w+3)/4, (h+3)/4
 	want := bw * bh * 16
 	if len(raw) < want {
 		return fmt.Errorf("vtex: BC7 data %d < %d", len(raw), want)
 	}
-	for by := 0; by < bh; by++ {
+	return blockRowsOf(rows)(bh, func(by int) error {
 		for bx := 0; bx < bw; bx++ {
 			blk := (*[16]byte)(raw[(by*bw+bx)*16:])
 			if err := decodeBC7Block(blk, img, bx*4, by*4, w, h); err != nil {
 				return err
 			}
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 // bc7Unquant expands a prec-bit endpoint component to 8 bits: shift the

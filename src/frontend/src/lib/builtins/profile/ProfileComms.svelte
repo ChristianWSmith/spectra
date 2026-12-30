@@ -1,5 +1,5 @@
 <script>
-  import { S, fmtInt, splitTable, MetricStatCard, CardPile, ProfileBasis, ringPres } from 'spectra/helpers';
+  import { S, fmtInt, splitTable, MetricStatCard, CardPile, ProfileBasis } from 'spectra/helpers';
   // Communication (builtin profile panel, the Profile's Communication tab): the player's voice talk across
   // their matches with readable voice, all time. Every number is a stored career communication metric (the
   // career_comm_* builtins, schema.sql); the view orders, labels and formats them and computes nothing.
@@ -30,11 +30,9 @@
   const defs = $derived(table.defs);
   const { cellFor, rawValue } = table;
 
-  // A percent card is a ring on the 0..100 scale (ringPres), as the other percent cards are.
-  const presOf = (name) => {
-    const p = cellFor(name, '');
-    return defs.get(name)?.format === 'percent' ? ringPres(p) : p;
-  };
+  // The cell is already on the display scale (cellFor reads through dimValue, which scales a percent to
+  // 0..100), so a percent card's ring draws it as it is.
+  const presOf = (name) => cellFor(name, '');
 
   // "N of M matches with readable voice", once both counts have landed. With no readable match the line
   // says so in the same shape; the one-match wording is the singular.

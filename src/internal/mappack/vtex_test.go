@@ -430,7 +430,7 @@ func TestDecodeVTexRejectsTruncated(t *testing.T) {
 	for name, tc := range cases {
 		// decodePixels is the decoder entry the container walk feeds;
 		// buildVTex rejects short fixtures by construction.
-		if img, err := decodePixels(tc.pix, 4, 4, tc.format); err == nil {
+		if img, err := decodePixels(tc.pix, 4, 4, tc.format, nil); err == nil {
 			t.Errorf("%s: decoded %v without error", name, img)
 		}
 	}
@@ -464,7 +464,7 @@ func TestDecodePixelsGarbageNoPanic(t *testing.T) {
 						t.Fatalf("format %d garbage panicked: %v", tc.format, r)
 					}
 				}()
-				_, _ = decodePixels(pix, 4, 4, tc.format)
+				_, _ = decodePixels(pix, 4, 4, tc.format, nil)
 			}()
 		}
 	}
@@ -502,7 +502,7 @@ func TestDecodeBC4Grey(t *testing.T) {
 	for i := 0; i < 6; i++ {
 		raw[2+i] = byte(bits >> (8 * i))
 	}
-	img, err := decodePixels(raw, 4, 4, vtexFormatBC4)
+	img, err := decodePixels(raw, 4, 4, vtexFormatBC4, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -518,7 +518,7 @@ func TestDecodeBC4Grey(t *testing.T) {
 			}
 		}
 	}
-	if _, err := decodePixels(raw[:7], 4, 4, vtexFormatBC4); err == nil {
+	if _, err := decodePixels(raw[:7], 4, 4, vtexFormatBC4, nil); err == nil {
 		t.Fatal("truncated BC4 data decoded without error")
 	}
 }
