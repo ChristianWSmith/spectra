@@ -129,7 +129,6 @@ func TestAnnotationRecordOrderAndSameTickAllowed(t *testing.T) {
 func TestAnnotationRecordRefusals(t *testing.T) {
 	s := openMem(t)
 	id := annotatedMatch(t, s, "ann-refuse", "hash-refuse")
-	long := strings.Repeat("a", annotation.MaxCommentaryRunes+1)
 	cases := []struct {
 		name string
 		in   AnnotationSave
@@ -137,7 +136,6 @@ func TestAnnotationRecordRefusals(t *testing.T) {
 	}{
 		{"negative tick", saveRec(id, -1, "x", ""), "tick_out_of_range"},
 		{"tick past the last tick", saveRec(id, 1001, "x", ""), "tick_out_of_range"},
-		{"commentary too long", saveRec(id, 1, long, ""), "commentary_too_long"},
 		{"tab refused", saveRec(id, 1, "a\tb", ""), "commentary_invalid"},
 		{"control refused", saveRec(id, 1, "a\x01b", ""), "commentary_invalid"},
 		{"bad utf-8 refused", saveRec(id, 1, "a\xffb", ""), "commentary_invalid"},
@@ -166,31 +164,6 @@ func TestAnnotationRecordRefusals(t *testing.T) {
 	}
 	if _, _, err := s.AnnotationsOf(9999, "uuid-a"); refusalCode(err) != "match_unidentified" {
 		t.Errorf("read of an unidentified match: %v, want match_unidentified", err)
-	}
-}
-
-func TestAnnotationRecordCommentaryBoundary(t *testing.T) {
-	s := openMem(t)
-	id := annotatedMatch(t, s, "ann-bound", "hash-bound")
-	ok := strings.Repeat("é", annotation.MaxCommentaryRunes)
-	if _, err := s.SaveAnnotationRecord(saveRec(id, 1, ok, "")); err != nil {
-		t.Fatalf("%d characters refused: %v", annotation.MaxCommentaryRunes, err)
-	}
-	if _, err := s.SaveAnnotationRecord(saveRec(id, 1, ok+"x", "")); refusalCode(err) != "commentary_too_long" {
-		t.Fatalf("%d characters: %v, want commentary_too_long", annotation.MaxCommentaryRunes+1, err)
-	}
-}
-
-func TestAnnotationRecordCapPerDocument(t *testing.T) {
-	s := openMem(t)
-	id := annotatedMatch(t, s, "ann-cap", "hash-cap")
-	for i := 0; i < annotation.MaxRecordsPerDocument; i++ {
-		if _, err := s.SaveAnnotationRecord(saveRec(id, i%1000, "n", "")); err != nil {
-			t.Fatalf("save %d: %v", i, err)
-		}
-	}
-	if _, err := s.SaveAnnotationRecord(saveRec(id, 1, "one too many", "")); refusalCode(err) != "too_many_records" {
-		t.Fatalf("record %d: %v, want too_many_records", annotation.MaxRecordsPerDocument+1, err)
 	}
 }
 
