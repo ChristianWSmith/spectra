@@ -102,6 +102,8 @@ import { HIDDEN_TEAM_RED } from './playercolor.js';
 import { buildPulseIndex, pulsesFromIndex, teamMakerHidden } from './soundpulse.js';
 import { questionMarkAt } from './questionmark.js';
 import { outlineStroke, outlineBands, isLightTone, HV_INNER, HV_OUTER } from './outline.js';
+import { panelLayout, projectOnPanel, screenToWorld as screenToWorldView } from '../annotations/geometry.js';
+import { drawMarks, drawMark, DRAFT_ALPHA } from '../annotations/draw.js';
 
 // The canvas paints its own dark ground in BOTH themes, so every tone it draws reads the STAGE
 // tokens (style.css :root, redefined for colorblind mode in style-m3b.css), never the theme's
@@ -507,9 +509,8 @@ const DROP_AMMO_ELEV = 5; // px — extra baseline drop when an elevation bar
 //                            sits below the marker (the name-label's
 //                            ELEV_NAME_DROP trick, same clearance rule)
 // --- Radar layers (multi-floor packs — meta.layers) ---------------------------
-const LAYER_GAP = 32; // image px between side-by-side layer panels: the
-//                     // camera space spans the combined extent, so the
-//                     // gutter scales with zoom like the panels do
+// LAYER_GAP (geometry.js, the one layout rule): the image px between side-by-side layer panels.
+// The camera space spans the combined extent, so the gutter scales with zoom like the panels do.
 // --- Doors (the leaf's midline over its floor's panel) ------------------------
 // Map furniture, not a gameplay layer: ONE plain solid black line per
 // door along the leaf's long axis (doorLeafSegment — doors.js). No
@@ -1480,18 +1481,10 @@ export function tileParamsForRect(p, [l, t, r, b], bw, bh, holder) {
 // layer layout is buildPanels' (side by side, LAYER_GAP apart). The shared way for the
 // pack stage to know which tiles the first view shows, before any renderer exists.
 export function fitTileParams(packTf, cssW, cssH, dpr, holder) {
-  const defs = packTf && Array.isArray(packTf.layers) && packTf.layers.length ? packTf.layers : [null];
-  const layers = [];
-  let x = 0;
-  for (const d of defs) {
-    const width = (d && d.width) || packTf.width;
-    const height = (d && d.height) || packTf.height;
-    const src = (d && d.tf) || packTf;
-    layers.push({ id: (d && d.id) || 'default', offsetX: x, width, height, scale: src.scale > 0 ? src.scale : 1 });
-    x += width + LAYER_GAP;
-  }
-  const extW = Math.max(1, x - LAYER_GAP);
-  const extH = Math.max(...layers.map((p) => p.height));
+  const lay = panelLayout(packTf);
+  const layers = lay.panels.map((p) => ({ id: p.id, offsetX: p.offsetX, width: p.width, height: p.height, scale: p.tf.scale }));
+  const extW = lay.extW;
+  const extH = lay.extH;
   const fit = Math.min(cssW / extW, cssH / extH);
   const s = Number.isFinite(fit) && fit > 0 ? fit : 1;
   const cx = extW / 2;
@@ -1711,6 +1704,9 @@ export function createRenderer(
   // changes what the camera frames: a hidden team still pulls the frame
   // exactly as if nothing were hidden. null = every slot counts.
   let cameraPresence = null;
+  // Telestration marks (setAnnotations / setAnnotationDraft, below): the saved list and the draft.
+  let annMarks = [];
+  let annDraft = null;
   // teamTintOf: (slot) => 'hidden' | 'shown' | null — the team tint (composer.js teamTintFor).
   // null while no team is hidden: every side-coloured draw keeps its side colour. While one is,
   // the hidden team's draws are HIDDEN_TEAM_RED and the shown team's take the player colour.
@@ -1953,17 +1949,29 @@ export function createRenderer(
   // space: THE canonical world→screen step, shared by worldToScreen and
   // the per-panel flight segments (never a second copy of the formula).
   function panelToScreen(p, wx, wy, out) {
-    const s = cam.fit * cam.zoom;
-    const ix = (wx - p.tf.pos_x) / p.tf.scale + p.offsetX;
-    const iy = (p.tf.pos_y - wy) / p.tf.scale;
-    const o = out || { x: 0, y: 0 };
-    o.x = cssW / 2 + (ix - cam.cx) * s;
-    o.y = cssH / 2 + (iy - cam.cy) * s;
-    return o;
+    return projectOnPanel(p, cam, cssW, cssH, wx, wy, out);
   }
 
   function worldToScreen(wx, wy, z, out) {
     return panelToScreen(panelForZ(z), wx, wy, out);
+  }
+
+  // screenToWorld(x, y) → { panel, id, x, y } for a CSS px on the current camera (geometry.js
+  // screenToWorld, the inverse of worldToScreen), or null in the gap between two panels.
+  function screenToWorld(x, y) {
+    return screenToWorldView({ layout: { panels }, cam, cssW, cssH }, x, y);
+  }
+
+  // Telestration marks (lib/annotations): the saved marks and the one draft, drawn by the overlay
+  // pass in paintFrame. Additive like setHud: each call repaints; an empty list and no draft cost
+  // nothing per frame. The marks are read as given (the caller passes validated marks).
+  function setAnnotations(marks) {
+    annMarks = Array.isArray(marks) ? marks : [];
+    requestDraw();
+  }
+  function setAnnotationDraft(mark) {
+    annDraft = mark || null;
+    requestDraw();
   }
 
   // stepPosAt(cue) — where a footstep cue happened: the maker's sampled
@@ -2038,39 +2046,19 @@ export function createRenderer(
   // layerTiles; a layer without one still gets its panel (entities place
   // correctly; drawRadar paints its plain backdrop).
   function buildPanels() {
-    const defs = Array.isArray(packTf.layers) && packTf.layers.length ? packTf.layers : [null];
-    const next = [];
-    let x = 0;
-    for (let i = 0; i < defs.length; i++) {
-      const d = defs[i];
-      const width = (d && d.width) || packTf.width;
-      const height = (d && d.height) || packTf.height;
-      const src = (d && d.tf) || packTf;
-      const p = defaultPanel(
-        x,
-        width,
-        height,
-        {
-          pos_x: src.posX,
-          pos_y: src.posY,
-          // the same degenerate-scale guard as tf above
-          scale: src.scale > 0 ? src.scale : 1,
-        },
-        layerTiles[i] || null,
-      );
-      if (d) {
-        p.id = d.id || 'default';
-        p.zMin = d.zMin; // makeTransform already normalized to number|null
-        p.zMax = d.zMax;
-      }
-      // (No per-panel thresholds: elevation marks come from the pack-wide
-      // elevation index and apply across every panel.)
-      next.push(p);
-      x += width + LAYER_GAP;
-    }
-    panels = next;
-    extW = Math.max(1, x - LAYER_GAP);
-    extH = Math.max(...next.map((p) => p.height));
+    // The layout is geometry.js panelLayout (the one rule, shared with the marks' projection).
+    const lay = panelLayout(packTf);
+    // (No per-panel thresholds: elevation marks come from the pack-wide
+    // elevation index and apply across every panel.)
+    panels = lay.panels.map((q, i) => {
+      const p = defaultPanel(q.offsetX, q.width, q.height, q.tf, layerTiles[i] || null);
+      p.id = q.id;
+      p.zMin = q.zMin; // makeTransform already normalized to number|null
+      p.zMax = q.zMax;
+      return p;
+    });
+    extW = lay.extW;
+    extH = lay.extH;
   }
 
   function fit() {
@@ -6803,6 +6791,13 @@ export function createRenderer(
       tS = probeEnd('draw.players', tS);
       drawQuestionMarks(st.tick); // over the map and the players, under the HUD
     }
+    // Telestration marks: over the map and the players, under the HUD / kill feed / chat. Outside
+    // the position-store gate and the master overlay gate: they are map content, drawn with or
+    // without position frames. The draft is last, so it sits on top while it is being placed.
+    if (annMarks.length || annDraft) {
+      drawMarks(ctx, panels, cam, cssW, cssH, annMarks, hvMode);
+      if (annDraft) drawMark(ctx, panels, cam, cssW, cssH, annDraft, hvMode, DRAFT_ALPHA);
+    }
     // The feed is laid out BEFORE the HUD paints (its leftmost edge is
     // the score box's right-hand bound — drawHUD's C1 clamp) and then
     // painted from exactly that measurement; ONE chatLayout() per frame
@@ -6930,6 +6925,9 @@ export function createRenderer(
     setPack,
     setLandmarks,
     setHud,
+    setAnnotations,
+    setAnnotationDraft,
+    screenToWorld,
     setOverlaysVisible,
     setOverlayLayers,
     setTrails,
