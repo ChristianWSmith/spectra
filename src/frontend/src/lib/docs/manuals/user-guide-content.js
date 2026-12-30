@@ -102,7 +102,7 @@ while it moves through its steps. Imports run in the background, so you can keep
 covers the whole import and only moves forward.
 
 - **Remove** takes a queued import out of line. **Cancel** stops one that is running.
-- Only one Spectra can use a data folder at a time. If you start Spectra while another copy is open, a message says it is already running and the new copy closes without changing anything. The same holds for the command-line modes (\`spectra -import\` and the others).
+- Only one Spectra can use a data folder at a time. If you start Spectra while another copy is open, a message says it is already running and the new copy closes without changing anything.
 - **Settings → Background work → Parallel work** sets how many heavy tasks (imports, asset extraction) run at once. Rule re-runs are light work and run one at a time; only a re-run that rebuilds visibility uses these slots.
 
 If an import fails, the file and the reason appear under **Recent import problems**, at the top of the Library.
@@ -209,7 +209,7 @@ with *analysis failed — reprocess this match*: only reprocessing that match wo
 
 # The tabs
 
-**Overview · Scoreboard · Rounds · Economy · Combat · Utility · Positioning · Aim · Reports.**
+**Overview · Scoreboard · Rounds · Economy · Combat · Utility · Positioning · Aim · Communication · Reports.**
 
 Some tabs have sub-tabs in a row under the tab bar. Each tab remembers its own sub-tab for the match while the app
 is open. The tab you are on stays with you: open a round, the replay or a player's profile from a tab, go back,
@@ -366,7 +366,18 @@ accuracy, and counter-strafe rate (how often the player stopped moving before ta
 
 The **Weapons** sub-tab groups each player's weapons by weapon type, sorted by kills. Each row shows damage,
 kills, headshots, shots, hits, accuracy and the time to damage and time to kill. Grenades are left out. Click a
-player's row to open its weapon list.`,
+player's row to open its weapon list.
+
+# Communication
+
+The **Communication** tab shows the voice talk of each player, one row per player, grouped by team. Talk time is
+the seconds a player spoke, and talk time per round divides it by the rounds the player was in, with the CT and T
+rounds apart. Share of team talk is the player's talk as a share of their own team's talk. Call-outs are the separate
+stretches of speech, and call-out length is their average length. Talking over teammates is the share of call-outs that
+started while a teammate was already talking in the same round. No measure here is better or worse when it is higher.
+
+A demo with no voice, or with encrypted voice and no key, shows one sentence in place of the table. A demo with no
+voice does not prove that nobody spoke, so no talk is shown for it.`,
   },
   {
     id: 'replay',
@@ -528,7 +539,8 @@ export const profilesSections = [
 Click a row to open that player's profile. Each row shows the player's profile picture beside the name. The columns are sortable **Player / Matches played / Last import**.
 
 A profile opens with a back button, the player's name and Steam ID, and a search box to jump to someone else. A row
-of tabs sits below the header: **Overview · Aim · Utility · Positioning · Combat · Economy · Others · Matches · Reports**.
+of tabs sits below the header: **Overview · Aim · Utility · Positioning · Combat · Economy · Others · Communication · Matches · Reports**.
+**Communication** is a card pile of the player's talk across the matches with readable voice, all time: talk per round (in all rounds, and on CT and on T), share of team talk, call-outs per round, call-out length and talking over teammates. A line above it reads how many of the player's matches had readable voice.
 Each tab shows its own panels, and the address records the tab you are on. Tabs with more than one panel have
 sub-tabs in a row under the tab; each tab remembers its own sub-tab for the player while the app is open.
 
@@ -627,9 +639,11 @@ loading-screen art from your CS2 install, blurred and dimmed behind the logo and
 plain tile.
 
 A map page opens with a back button to the list, then the map's logo and name, and the tabs **Overview**, **Economy**,
-**Player Advantage**, **Positioning** and **Reports**. Every statistic on the page pools the ready matches on that map across your library, and each
+**Player Advantage**, **Positioning**, **Communication** and **Reports**. Every statistic on the page pools the ready matches on that map across your library, and each
 card shows the rounds (or plants) it is drawn from beside its value. A percent ring draws its share on the 0 to 100
 scale, and the CT and T rings are coloured in the CT and T colours.
+
+**Communication** is a card pile of the map's talk across its ready matches with readable voice: talk per round (in all rounds, on CT and on T), call-outs per round, call-out length and talking over teammates. A map has no single player or team to take a share of, so it has no share-of-team-talk card. A line above it reads how many of the map's matches had readable voice.
 
 The page remembers the tab you are on while the app is open.`,
   },
@@ -741,7 +755,7 @@ export const settingsSections = [
     title: 'Data and imports',
     blocks: `- **Import dirs** — **Add folder…**, **Remove** for each folder, and **Reset to defaults**. The **Copy demos into Spectra's data folder** switch is on by default. See **Importing demos**.
 - **Data** — where Spectra keeps your database, matches and demo copies, with the number and size of the copies, the parser version, and **Free all demo copies**. See **Importing demos**.
-- **Background work** — **Parallel work** sets how many heavy tasks run at once. **Memory headroom** holds new tasks back while free memory is below the amount you set, and the background-work indicator says so. **First-job reserve** is the extra free memory a map drawing needs on top of the headroom before it starts beside another one, and the amount the low-memory warning checks before a run. Until a drawing has been measured since Spectra started, this figure is used; after that, its real growth is. 0 means no extra reserve. With Memory headroom at 0 the whole memory check is off, this reserve included. Rule re-runs run one at a time in the background; only a re-run that rebuilds visibility shows in the indicator and uses these slots.
+- **Background work** — **Parallel work** sets how many heavy tasks run at once. **Memory headroom** holds new tasks back while the memory left free, after what the running tasks still need, is below the amount you set, and the background-work indicator says so. **First-job reserve** is the extra free memory a map drawing needs on top of the headroom before it starts beside another one, and the amount the low-memory warning checks before a run. Until a drawing has been measured since Spectra started, this figure is used; after that, its real growth is. 0 means no extra reserve. With Memory headroom at 0 the whole memory check is off, this reserve included. Rule re-runs run one at a time in the background; only a re-run that rebuilds visibility shows in the indicator and uses these slots.
 - **CS2 data** — shows the status of the CS2 data: **Ready**, **Missing**, or **Reading…**, and your CS2 install. **Open CS2 data** opens the CS2 data window, which has the tabs **CS2 data** (the maps Spectra reads, **Maps: N selected**, **Choose folder…** for your install, **Read CS2 data** and the list of each map and step with its progress) and **High-res radars** (the renders). You can close the window when no read runs. Re-run the read after a CS2 update.`,
   },
   {

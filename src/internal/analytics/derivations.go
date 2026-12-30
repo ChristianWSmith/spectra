@@ -107,6 +107,9 @@ const (
 	// InRoundAttributionRule is the round attribution boundary rule's canonical text
 	// (roundAttributionCanonical): the rows a next-round start tick claims and the rows it keeps.
 	InRoundAttributionRule = "round_attribution_rule"
+	// InCommAnchorRule is the talk anchor rule's canonical text (commAnchorRuleCanonical): the
+	// 1 s grid point, the status mapping and the floor-aware zone resolution CommSegments applies.
+	InCommAnchorRule = "comm_anchor_rule"
 )
 
 // codeRuleValue is the canonical text of a declared input whose value is a code rule's
@@ -131,6 +134,8 @@ func codeRuleValue(name string) (value string, ok bool) {
 		return encounter.SpeedRuleCanonical(), true
 	case InRoundAttributionRule:
 		return roundAttributionCanonical(), true
+	case InCommAnchorRule:
+		return commAnchorRuleCanonical(), true
 	}
 	return "", false
 }
@@ -286,6 +291,12 @@ var Derivations = []Derivation{
 		Upstream:   []string{"RoundAttribution"},
 		// Entry is empty: the build's code lives in encbuild (outside this package's walk).
 	},
+	// CommSegments is the talk segment rule (internal/commseg, run by commseg.Step from the analysis
+	// sidecar's voice section and the match's stored rounds). Its rows and its stamp commit in one
+	// transaction (store.WriteDerivation). Its one input is the silence threshold; its stamp is the
+	// fingerprint itself (no geometry hash). It runs beside EncounterBuild, not in the compute pass.
+	{Name: store.CommSegmentsDerivation, Version: 1, Tables: []string{"comm_segments"},
+		Inputs: []string{InCommAnchorRule}, Thresholds: []string{"VOICE_SILENCE_TICKS"}},
 	// The rollups below are written by ComputeContextDeferCareer's shared body but are not
 	// per-match derivations: no stamp, and their own invariants are tested
 	// where they live.
@@ -294,13 +305,13 @@ var Derivations = []Derivation{
 
 // computeStampedNames is the per-match derivations ComputeContextDeferCareer stamps, in registry
 // (ComputeContextDeferCareer) order: every entry that writes tables, is not a rollup, and is not
-// EncounterBuild (the encounter build step writes its own stamp). compute's
+// run by its own step (EncounterBuild and CommSegments write their own stamps). compute's
 // progress total is its length plus the career rebuild, so the progress
 // bar's units track the registry and never a hand-kept count.
 func computeStampedNames() []string {
 	out := make([]string, 0, len(Derivations))
 	for _, d := range Derivations {
-		if len(d.Tables) == 0 || d.Rollup || d.Name == store.EncounterBuildDerivation {
+		if len(d.Tables) == 0 || d.Rollup || d.Name == store.EncounterBuildDerivation || d.Name == store.CommSegmentsDerivation {
 			continue
 		}
 		out = append(out, d.Name)
@@ -487,6 +498,12 @@ func EncounterBuildFingerprintFor(rule string) (string, error) {
 	return fingerprintOf(store.EncounterBuildDerivation, Config{EncounterRule: rule}, map[string]string{})
 }
 
+// CommSegmentsFingerprint is the CommSegments stamp a talk segment build writes: the
+// fingerprint under the live thresholds (it declares no other input).
+func CommSegmentsFingerprint() (string, error) {
+	return fingerprintOf(store.CommSegmentsDerivation, Config{}, map[string]string{})
+}
+
 // EncounterBuildStamp is the stamp one match's EncounterBuild build writes: the
 // global fingerprint under rule, then the content hash of that match's map's
 // render and door geometry (encounter.GeometryCache.ContentHash). The two are
@@ -577,4 +594,16 @@ func EnsureMatchRatePublished(st *store.Store, matchID int64) error {
 		return nil
 	}
 	return PublishLiveFingerprints(st)
+}
+
+// commAnchorRuleCanonical is the talk anchor rule's canonical text, the value of input
+// comm_anchor_rule. internal/commseg applies this rule (Anchor, Run): a change here must
+// change the text, so the CommSegments fingerprint moves and the matches are rebuilt.
+func commAnchorRuleCanonical() string {
+	return "grid=1s: the grid point is the largest multiple of round(match tick rate) at or before " +
+		"the segment's start tick, not before its round's start; no interpolation; " +
+		"status: sampled = the speaker's counted sample at the grid point has a position, " +
+		"dead = alive bit off, no_sample = any other case; " +
+		"zone = zones.Resolver over the map's active zone set and pack floor layers (floor-aware), " +
+		"label or name, NULL when none"
 }

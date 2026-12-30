@@ -53,18 +53,6 @@ func stringListPref(kvs *kvstore.KVStoreService, key string) []string {
 	return out
 }
 
-// parseMapList splits a comma-separated -maps value into map names, trimming
-// blanks. An empty value is nil (the saved selection).
-func parseMapList(list string) []string {
-	var out []string
-	for _, m := range strings.Split(list, ",") {
-		if m = strings.TrimSpace(m); m != "" {
-			out = append(out, m)
-		}
-	}
-	return out
-}
-
 // MapChoice is one row of the map list Settings and the first-run prompt show.
 // Offered is false for a map the install does not offer (no map VPK or no
 // overview); Extracted is true when the map has data on disk; Selected is

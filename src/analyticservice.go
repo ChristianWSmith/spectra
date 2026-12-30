@@ -22,6 +22,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/commseg"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/encbuild"
 	"github.com/ChristianWSmith/spectra/internal/library"
@@ -795,6 +796,7 @@ type recomputeRunner struct {
 	// no member and startFollowUp arms no coordinator, so no analysis
 	// write can start after the quit gate seals. Protected by mu.
 	stopped bool
+	stopCh  chan struct{} // closed by stopBackground; see stopSignal
 }
 
 // gate returns the runner's compute lock, creating the private one on
@@ -878,8 +880,22 @@ func (r *recomputeRunner) isStopped() bool {
 // stopBackground ends the background machinery (see stopped).
 func (r *recomputeRunner) stopBackground() {
 	r.mu.Lock()
+	if r.stopped {
+		r.mu.Unlock()
+		return
+	}
 	r.stopped = true
+	close(r.stopSignal())
 	r.mu.Unlock()
+}
+
+// stopSignal is the channel stopBackground closes: a visibility run waiting for its budget
+// job gives the wait up when the machinery stops. Created on first use; r.mu held.
+func (r *recomputeRunner) stopSignal() chan struct{} {
+	if r.stopCh == nil {
+		r.stopCh = make(chan struct{})
+	}
+	return r.stopCh
 }
 
 // stopFollowUp releases the coordinator and reports whether a kick arrived
@@ -986,10 +1002,13 @@ func (r *recomputeRunner) run(job runJob) {
 		// batch parks at most ONE waiter in the pool's FIFO (the drain is
 		// single-goroutine). Nil budget = unbudgeted (package tests).
 		r.mu.Lock()
-		b := r.budget
+		b, done := r.budget, r.stopSignal()
 		r.mu.Unlock()
-		b.Acquire()
-		defer b.Release() // runs after slot.Unlock below (LIFO)
+		held, ok := b.Acquire(done, budget.KindVisibility, "")
+		if !ok {
+			return // the machinery stopped while the run waited: it is not run
+		}
+		defer held.Release() // runs after slot.Unlock below (LIFO)
 	}
 	slot := r.gate() // one run at a time — see the serialization rationale
 	slot.Lock()
@@ -1262,6 +1281,9 @@ func analyseMatchBatch(st *store.Store, matchID int64, cfg analytics.Config, src
 		return err
 	}
 	if _, err := encbuild.EncounterBuildStep(st, matchID, src); err != nil {
+		return err
+	}
+	if _, err := commseg.Step(st, matchID, commseg.Source{MatchesDir: src.MatchesDir}); err != nil {
 		return err
 	}
 	if err := analytics.ComputeForBatch(st, matchID, cfg); err != nil {

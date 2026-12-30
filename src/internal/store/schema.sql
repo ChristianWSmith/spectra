@@ -1416,6 +1416,46 @@ CREATE TABLE IF NOT EXISTS match_voice (
 	casters INTEGER NOT NULL DEFAULT 0
 );
 
+-- Talk segments (derived, the CommSegments derivation in internal/commseg): one row per
+-- continuous stretch of voice chunks by one player, inside one round. Only playing players
+-- are rows: casters and non-participants are dropped. A segment never crosses a round's
+-- start tick, so round is the one round the whole segment belongs to.
+-- A new segment starts when the gap to the player's previous chunk is greater than
+-- VOICE_SILENCE_TICKS (thresholds). Two measures, and metrics must choose knowingly:
+--   talk time    = chunk_count * 10 ms. Each chunk is one 10 ms Opus packet, so this is the
+--                  speech the demo carried, without the pauses.
+--   span         = end_tick - start_tick. It is the wall time from the first to the last
+--                  chunk, INCLUDING the short silences (up to VOICE_SILENCE_TICKS) inside
+--                  the segment. Span is not talk time.
+-- Ticks are demo ticks at handler time, so each boundary is accurate to about one tick.
+-- steam_id is the speaker's decimal SteamID64. The rows and the CommSegments stamp are
+-- written together; the table FKs to matches(id) ON DELETE CASCADE and joins childTables.
+-- Positional anchor (the speaker's place at the segment's start, read from the analysis
+-- sidecar's counted tick sample at the 1 s grid point at or before start_tick, same round;
+-- no interpolation, never the replay sidecar): pos_status is sampled (anchor_x/y/z hold the
+-- feet position), dead (the speaker's alive bit is off at that sample) or no_sample (no
+-- counted sample with a position: the speaker is absent from that tick, or it has none).
+-- The anchor_x/y/z columns are NULL unless sampled. anchor_zone is the zone label the point
+-- resolves to on the map's active zone set, floor-aware (zones.Resolver): NULL when the map
+-- has no zone set, the point is on no floor band, or it lies in no zone. A zone-set or
+-- map-pack change deletes the match's CommSegments stamp, so the anchor recomputes.
+CREATE TABLE IF NOT EXISTS comm_segments (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	round INTEGER NOT NULL,
+	steam_id TEXT NOT NULL,
+	start_tick INTEGER NOT NULL,
+	end_tick INTEGER NOT NULL,
+	chunk_count INTEGER NOT NULL,
+	pos_status TEXT NOT NULL CHECK (pos_status IN ('sampled', 'dead', 'no_sample')),
+	anchor_x REAL,
+	anchor_y REAL,
+	anchor_z REAL,
+	anchor_zone TEXT
+);
+-- (match_id, round): the talk-over probe reads one round's segments per call-out, not the whole match.
+CREATE INDEX IF NOT EXISTS idx_comm_segments_match ON comm_segments(match_id, round);
+
 -- The content identity of each match: the SHA-256 of the DECOMPRESSED demo stream (a .dem and
 -- its .dem.zst give the same value; matches.sha256 is the raw file's and differs between them).
 -- It is written by SaveExtracted from the import's stream hash, so a reprocess replaces it with
@@ -1691,6 +1731,9 @@ INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) 
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-trades', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-duels', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-aim', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-comms', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('profile-comms', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('map-comms', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 -- The round-events grid panel (DESIGN 4.15), on the Rounds tab: a new panel id, beside the match-* rows.
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-round-grid', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-economy', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
@@ -3254,6 +3297,47 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'percent',
  'Formula: count(headshot hits in encounter windows) ÷ count(weapon shots fired in encounter windows) in this match, grenades excluded. addressed per player (no partition). NULL with none.',
  'builtin', CURRENT_TIMESTAMP);
+
+-- Communication (voice talk) metrics: the Match, Profile and Map communication views read these.
+-- One measure set, the same name stem on each grain: match_comm_* per player per match, career_comm_*
+-- per player pooled over readable matches, map_comm_* pooled over the readable matches of one map.
+-- Only matches whose voice is readable (match_voice.status = 'present') count, in numerators and
+-- denominators; an absent or unknown match is no data (no row at all, so it never enters a pool).
+-- The match_comm_* stored sums (rounds, talk, callouts, talk-over count) are the components the
+-- career and map pools add up; their rows never hold NULL. The CTE is the store's comm fragment
+-- (comm_sql.go, {{COMM_CTE}}); talk time is chunk_count * 10 ms.
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('match_comm_rounds', 'Readable rounds', '', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, '''' AS dim, rounds AS value FROM comm_me', 'int', 'Formula: rounds this player was on a side. Used by the career and map figures. No data when the match''s voice is absent or unknown, so that match is left out of them.', 'builtin', CURRENT_TIMESTAMP),
+('match_comm_rounds_ct', 'Readable rounds on CT', '', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, '''' AS dim, rounds_ct AS value FROM comm_me', 'int', 'Formula: rounds this player was on CT in a match with readable voice. Stored for the career and map pools. Addressed per player. No row when the match''s voice is absent or unknown.', 'builtin', CURRENT_TIMESTAMP),
+('match_comm_rounds_t', 'Readable rounds on T', '', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, '''' AS dim, rounds_t AS value FROM comm_me', 'int', 'Formula: rounds this player was on T in a match with readable voice. Stored for the career and map pools. Addressed per player. No row when the match''s voice is absent or unknown.', 'builtin', CURRENT_TIMESTAMP),
+('match_comm_talk_seconds', 'Match talk time', 'TALK', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, '''' AS dim, 0.01 * chunks AS value FROM comm_me', 'float1', 'Formula: seconds of voice this player spoke in this match (chunks x 10 ms), pauses left out. No data when the match''s voice is absent or unknown; 0 for a player who never spoke.', 'builtin', CURRENT_TIMESTAMP),
+('match_comm_talk_ct_seconds', 'Match talk time on CT', '', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, '''' AS dim, 0.01 * chunks_ct AS value FROM comm_me', 'float1', 'Formula: seconds of voice this player spoke in rounds on CT (chunks x 10 ms). Stored for the career and map pools. No row when the match''s voice is absent or unknown.', 'builtin', CURRENT_TIMESTAMP),
+('match_comm_talk_t_seconds', 'Match talk time on T', '', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, '''' AS dim, 0.01 * chunks_t AS value FROM comm_me', 'float1', 'Formula: seconds of voice this player spoke in rounds on T (chunks x 10 ms). Stored for the career and map pools. No row when the match''s voice is absent or unknown.', 'builtin', CURRENT_TIMESTAMP),
+('match_comm_team_talk_seconds', 'Match team talk time', '', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, '''' AS dim, 0.01 * team_chunks AS value FROM comm_me', 'float1', 'Formula: seconds of voice spoken by this player''s own team, the player included, in the rounds the player was in. No data when the match''s voice is absent or unknown.', 'builtin', CURRENT_TIMESTAMP),
+('match_comm_callouts', 'Match call-outs', 'CALLS', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, '''' AS dim, calls AS value FROM comm_me', 'int', 'Formula: count of this player''s call-outs, each one continuous stretch of speech inside a round. No data when the match''s voice is absent or unknown.', 'builtin', CURRENT_TIMESTAMP),
+('match_comm_callouts_over', 'Match call-outs over teammates', '', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, '''' AS dim, calls_over AS value FROM comm_me', 'int', 'Formula: count of this player''s call-outs that started while a teammate was already talking, each counted once. No data when the match''s voice is absent or unknown.', 'builtin', CURRENT_TIMESTAMP),
+('match_comm_talk_per_round', 'Talk time per round', 'TALK/RD', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, '''' AS dim, 1.0 * chunks * 0.01 / NULLIF(rounds, 0) AS value FROM comm_me', 'float2', 'Formula: seconds of voice in this match ÷ rounds this player was in, in a match with readable voice. Addressed per player. No data when the match''s voice is absent or unknown.', 'builtin', CURRENT_TIMESTAMP),
+('match_comm_talk_per_round_ct', 'Talk time per CT round', 'CT TALK/RD', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, '''' AS dim, 1.0 * chunks_ct * 0.01 / NULLIF(rounds_ct, 0) AS value FROM comm_me', 'float2', 'Formula: seconds of voice in rounds on CT ÷ rounds on CT, in a match with readable voice. Addressed per player. No data when the match''s voice is absent or unknown, or the player had no CT round.', 'builtin', CURRENT_TIMESTAMP),
+('match_comm_talk_per_round_t', 'Talk time per T round', 'T TALK/RD', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, '''' AS dim, 1.0 * chunks_t * 0.01 / NULLIF(rounds_t, 0) AS value FROM comm_me', 'float2', 'Formula: seconds of voice in rounds on T ÷ rounds on T, in a match with readable voice. Addressed per player. No data when the match''s voice is absent or unknown, or the player had no T round.', 'builtin', CURRENT_TIMESTAMP),
+('match_comm_share_of_team_talk', 'Share of team talk', 'SHARE', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, '''' AS dim, 1.0 * chunks / NULLIF(team_chunks, 0) AS value FROM comm_me', 'percent', 'Formula: this player''s seconds of voice ÷ the seconds spoken by the player''s own team in the same rounds. No data when voice is absent or unknown, or the team never spoke.', 'builtin', CURRENT_TIMESTAMP),
+('match_comm_callouts_per_round', 'Call-outs per round', 'CALLS/RD', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, '''' AS dim, 1.0 * calls / NULLIF(rounds, 0) AS value FROM comm_me', 'float2', 'Formula: call-outs in this match ÷ rounds this player was in, in a match with readable voice. Addressed per player. No data when the match''s voice is absent or unknown.', 'builtin', CURRENT_TIMESTAMP),
+('match_comm_callout_seconds', 'Call-out length', 'CALL LEN', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, '''' AS dim, 1.0 * chunks * 0.01 / NULLIF(calls, 0) AS value FROM comm_me', 'float1', 'Formula: seconds of voice ÷ call-outs in this match, in a match with readable voice. Addressed per player. No data when the match''s voice is absent or unknown, or the player made no call-out.', 'builtin', CURRENT_TIMESTAMP),
+('match_comm_talk_over_teammates', 'Talking over teammates', 'OVER %', 'WITH {{COMM_CTE}} SELECT steam_id AS subject_key, '''' AS dim, 1.0 * calls_over / NULLIF(calls, 0) AS value FROM comm_me', 'percent', 'Formula: call-outs that started while a teammate was already talking ÷ call-outs. Starting at the same moment does not count. No data without readable voice or a call-out.', 'builtin', CURRENT_TIMESTAMP),
+('career_comm_talk_per_round', 'Talk time per round (career)', 'TALK/RD', '{{CAREER_HEAD}}{{RATIO_STORED:match_comm_talk_seconds:match_comm_rounds}} AS value {{EXISTS_STORED:match_comm_rounds}}', 'float2', 'Formula: seconds of voice ÷ rounds, pooled over the matches with readable voice (a pooled ratio, not an average of match ratios). Addressed per player. No data when no match has readable voice.', 'builtin', CURRENT_TIMESTAMP),
+('career_comm_talk_per_round_ct', 'Talk time per CT round (career)', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_comm_talk_ct_seconds:match_comm_rounds_ct}} AS value {{EXISTS_STORED:match_comm_rounds_ct}}', 'float2', 'Formula: seconds of voice in CT rounds ÷ CT rounds, pooled over the matches with readable voice. Addressed per player. No data when no CT round is in a readable match.', 'builtin', CURRENT_TIMESTAMP),
+('career_comm_talk_per_round_t', 'Talk time per T round (career)', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_comm_talk_t_seconds:match_comm_rounds_t}} AS value {{EXISTS_STORED:match_comm_rounds_t}}', 'float2', 'Formula: seconds of voice in T rounds ÷ T rounds, pooled over the matches with readable voice. Addressed per player. No data when no T round is in a readable match.', 'builtin', CURRENT_TIMESTAMP),
+('career_comm_share_of_team_talk', 'Share of team talk (career)', 'SHARE', '{{CAREER_HEAD}}{{RATIO_STORED:match_comm_talk_seconds:match_comm_team_talk_seconds}} AS value {{EXISTS_STORED:match_comm_team_talk_seconds}}', 'percent', 'Formula: this player''s seconds of voice ÷ the seconds spoken by the player''s own teams in the same rounds, over the matches with readable voice. No data when the teams never spoke.', 'builtin', CURRENT_TIMESTAMP),
+('career_comm_callouts_per_round', 'Call-outs per round (career)', 'CALLS/RD', '{{CAREER_HEAD}}{{RATIO_STORED:match_comm_callouts:match_comm_rounds}} AS value {{EXISTS_STORED:match_comm_rounds}}', 'float2', 'Formula: call-outs ÷ rounds, pooled over the matches with readable voice. Addressed per player. No data when no match has readable voice.', 'builtin', CURRENT_TIMESTAMP),
+('career_comm_callout_seconds', 'Call-out length (career)', 'CALL LEN', '{{CAREER_HEAD}}{{RATIO_STORED:match_comm_talk_seconds:match_comm_callouts}} AS value {{EXISTS_STORED:match_comm_callouts}}', 'float1', 'Formula: seconds of voice ÷ call-outs, pooled over the matches with readable voice. Addressed per player. No data when the player made no call-out in a readable match.', 'builtin', CURRENT_TIMESTAMP),
+('career_comm_talk_over_teammates', 'Talking over teammates (career)', 'OVER %', '{{CAREER_HEAD}}{{RATIO_STORED:match_comm_callouts_over:match_comm_callouts}} AS value {{EXISTS_STORED:match_comm_callouts}}', 'percent', 'Formula: call-outs that started while a teammate was already talking ÷ call-outs, over the matches with readable voice. No data without a call-out.', 'builtin', CURRENT_TIMESTAMP),
+('career_comm_readable_matches', 'Matches with readable voice', '', '{{CAREER_HEAD}}(SELECT COUNT(*) FROM metric(''match_comm_rounds'')) AS value', 'int', 'Formula: count(matches) this player appears in where the voice was readable. The matches every communication figure on the profile is drawn from.', 'builtin', CURRENT_TIMESTAMP),
+('map_comm_talk_per_round', 'Talk time per round (map)', 'TALK/RD', 'SELECT '''' AS subject_key, '''' AS dim, 1.0 * (SELECT SUM(value) FROM metric(''match_comm_talk_seconds'')) / NULLIF((SELECT SUM(value) FROM metric(''match_comm_rounds'')), 0) AS value WHERE :map_name <> ''''', 'float2', 'Formula: seconds of voice ÷ player rounds, over every human player of this map''s matches with readable voice: the average per player per round. No data when no match has readable voice.', 'builtin', CURRENT_TIMESTAMP),
+('map_comm_talk_per_round_ct', 'Talk time per CT round (map)', '', 'SELECT '''' AS subject_key, '''' AS dim, 1.0 * (SELECT SUM(value) FROM metric(''match_comm_talk_ct_seconds'')) / NULLIF((SELECT SUM(value) FROM metric(''match_comm_rounds_ct'')), 0) AS value WHERE :map_name <> ''''', 'float2', 'Formula: seconds of voice in CT rounds ÷ CT player rounds, pooled over the readable matches on this map, humans only. Addressed per map. No data when no CT round on the map is in a readable match.', 'builtin', CURRENT_TIMESTAMP),
+('map_comm_talk_per_round_t', 'Talk time per T round (map)', '', 'SELECT '''' AS subject_key, '''' AS dim, 1.0 * (SELECT SUM(value) FROM metric(''match_comm_talk_t_seconds'')) / NULLIF((SELECT SUM(value) FROM metric(''match_comm_rounds_t'')), 0) AS value WHERE :map_name <> ''''', 'float2', 'Formula: seconds of voice in T rounds ÷ T player rounds, pooled over the readable matches on this map, humans only. Addressed per map. No data when no T round on the map is in a readable match.', 'builtin', CURRENT_TIMESTAMP),
+('map_comm_callouts_per_round', 'Call-outs per round (map)', 'CALLS/RD', 'SELECT '''' AS subject_key, '''' AS dim, 1.0 * (SELECT SUM(value) FROM metric(''match_comm_callouts'')) / NULLIF((SELECT SUM(value) FROM metric(''match_comm_rounds'')), 0) AS value WHERE :map_name <> ''''', 'float2', 'Formula: call-outs ÷ player rounds, pooled over the readable matches on this map, humans only. Addressed per map. No data when no match on the map has readable voice.', 'builtin', CURRENT_TIMESTAMP),
+('map_comm_callout_seconds', 'Call-out length (map)', 'CALL LEN', 'SELECT '''' AS subject_key, '''' AS dim, 1.0 * (SELECT SUM(value) FROM metric(''match_comm_talk_seconds'')) / NULLIF((SELECT SUM(value) FROM metric(''match_comm_callouts'')), 0) AS value WHERE :map_name <> ''''', 'float1', 'Formula: seconds of voice ÷ call-outs, pooled over the readable matches on this map, humans only. Addressed per map. No data when the map has no call-out in a readable match.', 'builtin', CURRENT_TIMESTAMP),
+('map_comm_talk_over_teammates', 'Talking over teammates (map)', 'OVER %', 'SELECT '''' AS subject_key, '''' AS dim, 1.0 * (SELECT SUM(value) FROM metric(''match_comm_callouts_over'')) / NULLIF((SELECT SUM(value) FROM metric(''match_comm_callouts'')), 0) AS value WHERE :map_name <> ''''', 'percent', 'Formula: call-outs that started while a teammate was already talking ÷ call-outs, over this map''s matches with readable voice, humans only. No data without a call-out.', 'builtin', CURRENT_TIMESTAMP),
+('map_comm_readable_matches', 'Matches with readable voice (map)', '', 'SELECT '''' AS subject_key, '''' AS dim, COUNT(*) AS value FROM matches AS m JOIN match_voice AS mv ON mv.match_id = m.id AND mv.status = ''present'' WHERE m.status = ''ready'' AND m.map = :map_name', 'int', 'Formula: count(ready matches on this map with readable voice). The matches every communication figure on the map page is drawn from.', 'builtin', CURRENT_TIMESTAMP);
 
 -- Encounter windows: the high-fidelity span for one pair of players in one round
 -- (internal/encounter.BuildWindows). encounter_window_samples holds one row per tick

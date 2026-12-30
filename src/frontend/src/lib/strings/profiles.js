@@ -14,6 +14,11 @@ export const profiles = {
   tabCombat: 'Combat',
   tabEconomy: 'Economy',
   tabPlaystyle: 'Others',
+  tabCommunication: 'Communication',
+  // The Communication basis line: the matches with readable voice out of the matches played.
+  commBasis: '{n} of {m} matches with readable voice',
+  commBasisOne: '{n} of {m} match with readable voice',
+  commBasisNone: 'No match has readable voice, out of {m}',
   tabMatches: 'Matches',
   // The Aim tab's sub-tabs: Speed (the time-to-event cards over the per-weapon
   // times) and Accuracy (the precision cards over the per-weapon rates).

@@ -126,6 +126,7 @@ func fakeParse(ctx context.Context, r io.Reader, opts extract.ParseOptions) (*mo
 	}
 	return &models.ExtractedMatch{
 		Match:   models.Match{Map: testMap, TickRate: 64},
+		Voice:   models.VoiceProvenance{Status: models.VoiceAbsent},
 		Players: []models.Player{{SteamID: "100", Name: "tester", Side: "ct"}},
 		Rounds:  []models.Round{{Number: 1, StartTick: 1, EndTick: 64}},
 	}, nil
@@ -160,6 +161,10 @@ func waitStatus(t *testing.T, st *store.Store, jobID int64, want string) models.
 		for _, j := range jobs {
 			if j.ID == jobID && j.Status == want {
 				return j
+			}
+			// A failed job stays failed, so waiting longer cannot reach want.
+			if j.ID == jobID && j.Status == models.JobFailed {
+				t.Fatalf("job %d failed while waiting for status %q: %s", jobID, want, j.Error)
 			}
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -445,6 +450,7 @@ func TestImportRunsAnalyzeStage(t *testing.T) {
 		}
 		return &models.ExtractedMatch{
 			Match: models.Match{Map: testMap, TickRate: 64},
+			Voice: models.VoiceProvenance{Status: models.VoiceAbsent},
 			Players: []models.Player{
 				{SteamID: "1", Name: "one", Side: "ct"},
 				{SteamID: "2", Name: "two", Side: "t"},

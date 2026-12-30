@@ -47,7 +47,8 @@ func upsertMapPackTx(q queryExec, p models.MapPack) error {
 	if err != nil {
 		return fmt.Errorf("couldn't save the map pack: %w", err)
 	}
-	return nil
+	// The pack's layers are the floor bands the talk anchors resolve their zones through.
+	return markCommAnchorsBehind(q, p.Map)
 }
 
 // MapPack returns a map's extracted pack record. ok is false when the map has none.

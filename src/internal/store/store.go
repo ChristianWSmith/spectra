@@ -68,7 +68,7 @@ var childTables = []string{
 	"match_voice", "match_content_identity",
 	"match_derivation_stamps",
 	"kill_tags", "trade_kill_tags", "utility_events", "utility_flash_blinds", "grenade_links", "death_utility", "event_zones", "match_trade_opps", "match_trade_forced_opps",
-	"encounter_window_samples", "encounters", "encounter_windows",
+	"encounter_window_samples", "encounters", "encounter_windows", "comm_segments",
 	"metric_values", "metric_runs",
 }
 

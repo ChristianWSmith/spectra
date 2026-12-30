@@ -30,6 +30,7 @@ var tableNotes = map[string]string{
 	"encounter_windows":        "encounter windows: one row per round and player pair with overlapping encounters (opened by a shot or by a kill; the span both players share, P1 the lower steam id)",
 	"encounters":               "encounters: who shot at whom, over which tick span, inside a window; its tick is the one that opened it (the opening shot, or the kill when a kill opened it)",
 	"match_voice":              "per-match voice presence, one row per match: status (present; absent; unknown = none seen, but encrypted messages arrived without a key, so voice may be hidden), voice_messages (raw messages seen), and the chunks, speakers and casters kept for analysis",
+	"comm_segments":            "talk segments: one row per continuous stretch of one player's voice inside one round (round, steam_id, start_tick, end_tick, chunk_count); talk time = chunk_count × 10 ms, end_tick - start_tick also includes short pauses; positional anchor at start_tick: pos_status (sampled, dead, no_sample), anchor_x/anchor_y/anchor_z (NULL unless sampled, feet position from the analysis sidecar's 1 s grid point at or before start), anchor_zone (zone label, NULL when no zone set, no position or no zone); written by analyze (CommSegments)",
 	"warnings":                 "parser warnings captured during extraction, per match, ordered",
 	"jobs":                     "import job queue state (queued/running/done/failed + progress)",
 

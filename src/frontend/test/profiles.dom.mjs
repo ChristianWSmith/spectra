@@ -1723,7 +1723,7 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
     document.body.removeChild(host);
     return { top, subs };
   };
-  const TOP = ['Overview', 'Aim', 'Utility', 'Positioning', 'Combat', 'Economy', 'Others', 'Matches', 'Reports'];
+  const TOP = ['Overview', 'Aim', 'Utility', 'Positioning', 'Combat', 'Economy', 'Others', 'Communication', 'Matches', 'Reports'];
   const SUBS_OF = {
     // The Aim tab's Overall sub-tab is gone (the aim split, 2026-12-12): Speed and
     // Accuracy each hold their own cards above their table.
@@ -1734,12 +1734,12 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
     positioning: ['Heatmaps', 'Zones'],
   };
   const topOk = JSON.stringify((await treeOf('overview')).top) === JSON.stringify(TOP);
-  check('the Profile tab strip is Overview, Aim, Utility, Positioning, Combat, Economy, Others, Matches, Reports', topOk, JSON.stringify((await treeOf('overview')).top));
+  check('the Profile tab strip is Overview, Aim, Utility, Positioning, Combat, Economy, Others, Communication, Matches, Reports', topOk, JSON.stringify((await treeOf('overview')).top));
   for (const [tab, want] of Object.entries(SUBS_OF)) {
     const got = (await treeOf(tab)).subs;
     check(`the ${tab} tab shows its sub-tabs in order: ${want.join(', ')}`, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
   }
-  check('the overview, utility, economy and reports tabs have no sub-tabs', (await treeOf('overview')).subs.length === 0 && (await treeOf('utility')).subs.length === 0 && (await treeOf('economy')).subs.length === 0 && (await treeOf('reports')).subs.length === 0);
+  check('the overview, utility, economy, communication and reports tabs have no sub-tabs', (await treeOf('overview')).subs.length === 0 && (await treeOf('utility')).subs.length === 0 && (await treeOf('communication')).subs.length === 0 && (await treeOf('economy')).subs.length === 0 && (await treeOf('reports')).subs.length === 0);
 
   // Positioning (the career heatmap): a top-level tab that mounts its one panel with its own map
   // control. Generate is disabled while the map is 'all' and enabled once a map is picked; a
@@ -1775,7 +1775,7 @@ console.log('L2. PlayerProfile: the other tabs pre-mount hidden, one per step af
 {
   const LID = '76561198000000001';
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-  const PROFILE_KEYS = ['overview', 'aim', 'utility', 'positioning', 'combat', 'economy', 'playstyle', 'matches', 'reports'];
+  const PROFILE_KEYS = ['overview', 'aim', 'utility', 'positioning', 'combat', 'economy', 'playstyle', 'communication', 'matches', 'reports'];
   stubPlayerMetrics();
   invalidate();
   const host = document.createElement('div');
@@ -1795,11 +1795,11 @@ console.log('L2. PlayerProfile: the other tabs pre-mount hidden, one per step af
   // The gaps between the pre-mounted tabs (the overview's own time is a poll tick, not a step).
   const gaps = order.slice(2).map((e, k) => e[1] - order[k + 1][1]);
   check('each profile tab appears after the previous one, one per adaptive step (lib/warm.js)',
-    gaps.length === 7 && gaps.every((g) => g >= 0) && order[1][1] > order[0][1], JSON.stringify(gaps));
+    gaps.length === 8 && gaps.every((g) => g >= 0) && order[1][1] > order[0][1], JSON.stringify(gaps));
   const panes = [...host.querySelectorAll('.prof-premount[data-tab]')];
   const hidden = panes.filter((p) => p.dataset.tab !== 'overview');
   check('the non-overview profile panels are present, hidden with warm-hidden, not display: none',
-    hidden.length === 8 && hidden.every((p) => p.classList.contains('warm-hidden') && p.style.display !== 'none'),
+    hidden.length === 9 && hidden.every((p) => p.classList.contains('warm-hidden') && p.style.display !== 'none'),
     hidden.map((p) => p.dataset.tab + ':' + p.className).join(' | '));
   check('no hidden profile panel sits inside a display: none ancestor',
     hidden.every((p) => !p.closest('[style*="display: none"]')));

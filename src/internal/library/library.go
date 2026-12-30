@@ -44,6 +44,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/commseg"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/encbuild"
 	"github.com/ChristianWSmith/spectra/internal/extract"
@@ -904,9 +905,9 @@ func (im *Importer) worker() {
 		// Token BEFORE the compute lock (see the worker doc above): the
 		// job body runs only while it holds one machine work token; a
 		// nil Budget (tests) reports true and holds nothing.
-		if im.budget.AcquireWait(ctx.Done()) {
+		if job, ok := im.budget.Acquire(ctx.Done(), budget.KindDemoImport, ""); ok {
 			im.process(item, ctx, cancel)
-			im.budget.Release() // paired with the acquire above
+			job.Release()
 		} else {
 			// done fired while parked for a token: terminate through the
 			// existing running-cancel path (failJob "cancelled" — for a
@@ -1649,6 +1650,11 @@ func (im *Importer) analyzePass(ctx context.Context, matchID int64, cfg models.A
 	// stale: a fresh import always is. Its rows and stamp commit together, and
 	// ComputeContextDeferCareer's AimFacts reads them.
 	if _, err := encbuild.EncounterBuildStep(im.st, matchID, im.encounterSource()); err != nil {
+		return err
+	}
+	// The talk segments follow the same way: a stale CommSegments stamp rebuilds them from
+	// the analysis sidecar's voice section before the compute pass.
+	if _, err := commseg.Step(im.st, matchID, commseg.Source{MatchesDir: im.sidecarDir}); err != nil {
 		return err
 	}
 	if err := MarkAnalysisPending(matchID); err != nil {

@@ -8,7 +8,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"runtime/debug"
 	"strings"
 	"sync"
 
@@ -26,9 +25,9 @@ const (
 	renderOldSuffix     = ".old"
 )
 
-// HeavyKindMapDrawing is the kind of a render job's memory growth: the map's planning and drawing of its
-// render (budget.Heavy, measured per kind).
-const HeavyKindMapDrawing = "map-drawing"
+// renderHook, nil outside tests, is called with a map's name once its render job holds its budget job,
+// before its planning starts: the seam that lets a test observe two renders at once.
+var renderHook func(mapName string)
 
 // RenderFailure is a map whose render was not made: its name, the plain cause, and whether a cancel
 // (not a fault) stopped it. The map keeps the radar it had.
@@ -47,9 +46,8 @@ func (f RenderFailure) Text() string {
 }
 
 // RenderTiles draws the renders of the maps in root (each <root>/<map>, the render folder of the map) at
-// upp game units per px. Each map is drawn under ONE heavy token named for it (budget.AcquireHeavyNamed),
-// its memory growth is reported at the first drawn block of its last section, and the token is given back
-// on every path: a panic in a map's own work is that map's failure, and the run goes on. The events go to
+// upp game units per px. Each map is drawn under ONE budget job named for it (budget.Acquire, kind
+// budget.KindMapDrawing), and the job is given back on every path: a panic in a map's own work is that map's failure, and the run goes on. The events go to
 // WithMapEvents (serialized) and the progress to WithPartProgress (serialized, monotone). It returns the
 // maps not rendered, in the order of maps, each with its cause; their old render stays, and each one's
 // Finished event carries Err (the row's wording, RenderFailure.Text). The read's radar tiles and the pack
@@ -97,27 +95,29 @@ func RenderTiles(cs2Dir, root string, maps []string, upp float64, opts ...Extrac
 	return failed
 }
 
-// renderOne draws one map's render under its own heavy token and reports its events. It returns the map's
-// failure (nil on success). The token is given back by a deferred release inside the work's own func, so
+// renderOne draws one map's render under its own budget job and reports its events. It returns the map's
+// failure (nil on success). The job is given back by a deferred release inside the work's own func, so
 // a panic in the work gives it back too, and the panic is this map's failure.
 func renderOne(cfg extractConfig, cs2Dir, root, m string, upp float64, emit func(MapEvent), tick func(int)) (fail *RenderFailure) {
 	tilesW := TileWeight(upp)
 	ticked := 0
 	func() {
 		// A cancelled run gives the wait up: the map is not drawn and its old render stays.
-		heavy, ok := cfg.budget.AcquireHeavyNamedWait(cfg.context().Done(), HeavyKindMapDrawing, m)
+		job, ok := cfg.budget.Acquire(cfg.context().Done(), budget.KindMapDrawing, m)
 		if !ok || cfg.context().Err() != nil {
-			heavy.Release()
+			job.Release()
 			fail = &RenderFailure{Map: m, Cause: "cancelled", Cancelled: true}
 			return
 		}
-		defer heavy.Release()
+		defer job.Release()
 		defer func() {
-			doneGrowing(heavy) // the growth ends with the work, however it ends
 			if r := recover(); r != nil {
 				fail = &RenderFailure{Map: m, Cause: fmt.Sprint(r)}
 			}
 		}()
+		if renderHook != nil {
+			renderHook(m)
+		}
 		emit(MapEvent{Map: m, Kind: MapEventStep, Step: MapStepPlanning})
 		progress := func(frac float64) {
 			if t := int(float64(tilesW) * frac); t > ticked {
@@ -128,7 +128,6 @@ func renderOne(cfg extractConfig, cs2Dir, root, m string, upp float64, emit func
 		ctx := withTileStages(cfg.context(), func(stage string, frac float64, d, n int) {
 			emit(MapEvent{Map: m, Kind: MapEventStep, Step: stage, Fraction: frac, Done: d, Total: n})
 		})
-		ctx = withLastGrown(ctx, func() { doneGrowing(heavy) })
 		if err := RenderMapTiles(ctx, cs2Dir, m, root, upp, progress); err != nil {
 			fail = &RenderFailure{Map: m, Cause: plainCause(err), Cancelled: ctx.Err() != nil}
 		}
@@ -154,16 +153,6 @@ func plainCause(err error) string {
 		err = u
 	}
 	return strings.TrimSuffix(strings.TrimSpace(err.Error()), ".")
-}
-
-// doneGrowing is the ONE place a render job reports that its growth is done. The memory the job freed is
-// returned to the OS first, so it shows as free to the next start check. A nil heavy reports nothing.
-func doneGrowing(h *budget.Heavy) {
-	if h == nil {
-		return
-	}
-	debug.FreeOSMemory()
-	h.DoneGrowing()
 }
 
 // RenderMapTiles draws one map's render at upp into the render root (root/<map>). The sections are drawn

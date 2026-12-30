@@ -70,7 +70,8 @@
     utility: MATCH_TABS[5],
     positioning: MATCH_TABS[6],
     aim: MATCH_TABS[7],
-    reports: MATCH_TABS[8],
+    communication: MATCH_TABS[8],
+    reports: MATCH_TABS[9],
   });
   // Sub-tabs: a Match tab that holds more than one panel shows one panel at a time, with one
   // sub-tab per panel, labelled with the panel's title — and since 2026-12-11 the panel draws
@@ -327,6 +328,15 @@
       <SubTabs label={TAB.positioning} items={SUBS[TAB.positioning]} selected={subOf(TAB.positioning)} onselect={pickSub} />
       {@render subPanes(TAB.positioning)}
     </div>
+  </div>
+{/if}
+{#if isShown(TAB.communication)}
+  <div
+    class={["tab-pane", { "warm-hidden": tab !== TAB.communication }]}
+    data-tab={TAB.communication}
+    style:display={paneDisplay(TAB.communication)}
+  >
+    <spectra.Child name="match-comms" props={panelProps} />
   </div>
 {/if}
 {#if isShown(TAB.reports)}

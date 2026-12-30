@@ -16,10 +16,11 @@ import (
 
 // stampEncounterBuildLive writes the match's EncounterBuild stamp under the
 // live build fingerprint and the map's geometry hash, as a completed build does
-// beside its rows. The live
-// fingerprints are published first (the app does this at startup and on every
-// rule save): a stamp is current only against a published fingerprint, so
-// without it the match reads stale and the run would build its windows.
+// beside its rows, and the CommSegments stamp an import writes beside its talk
+// segments (no voice here, so no rows). The live fingerprints are published first
+// (the app does this at startup and on every rule save): a stamp is current only
+// against a published fingerprint, so without it the match reads stale and the run
+// would build its windows.
 func stampEncounterBuildLive(t *testing.T, st *store.Store, matchID int64) {
 	t.Helper()
 	if err := analytics.PublishLiveFingerprints(st); err != nil {
@@ -40,6 +41,13 @@ func stampEncounterBuildLive(t *testing.T, st *store.Store, matchID int64) {
 	if err := st.WriteDerivation(matchID, store.EncounterBuildDerivation, fp+":"+testMapGeometryHash, struct{}{}, store.Stamped[struct{}](nil)); err != nil {
 		t.Fatalf("stamp the encounter build: %v", err)
 	}
+	cfp, err := analytics.CommSegmentsFingerprint()
+	if err != nil {
+		t.Fatalf("CommSegmentsFingerprint: %v", err)
+	}
+	if err := st.WriteDerivation(matchID, store.CommSegmentsDerivation, cfp, []models.CommSegment(nil), store.Stamped(store.ReplaceCommSegmentsTx)); err != nil {
+		t.Fatalf("stamp the talk segments: %v", err)
+	}
 }
 
 // Visibility analysis is budgeted (owner, 2026-12-14): a run whose
@@ -50,8 +58,8 @@ func stampEncounterBuildLive(t *testing.T, st *store.Store, matchID int64) {
 // steady spectra:encounter-build state for its stale members.
 func TestVisibilityRunTakesTokenBeforeComputeSlot(t *testing.T) {
 	b := budget.New(1)
-	b.SetHeadroom(0) // memory gate off — this pin is about the token, not the gate
-	b.Acquire()      // a fake import holds the only token
+	b.SetHeadroom(0)                      // memory gate off — this pin is about the token, not the gate
+	hold, _ := b.Acquire(nil, "test", "") // a fake import holds the only token
 	var r recomputeRunner
 	r.useBudget(b)
 	r.useComputeLock(&sync.Mutex{})
@@ -84,9 +92,10 @@ func TestVisibilityRunTakesTokenBeforeComputeSlot(t *testing.T) {
 		}
 		// With one token: a free token grants at once (and must be handed
 		// back), a held one fails on the closed channel.
-		token := !b.AcquireWait(closed)
+		job, ok := b.Acquire(closed, "test", "")
+		token := !ok
 		if !token {
-			b.Release()
+			job.Release()
 		}
 		mu.Lock()
 		started++
@@ -116,7 +125,7 @@ func TestVisibilityRunTakesTokenBeforeComputeSlot(t *testing.T) {
 	}
 	r.gate().Unlock()
 
-	b.Release() // the import finishes — the stale run may now start
+	hold.Release() // the import finishes — the stale run may now start
 	for i := 0; i < 2; i++ {
 		select {
 		case <-done:
@@ -284,7 +293,7 @@ func TestRecomputeBatchClassifiesAReexportedMapAsVisibility(t *testing.T) {
 	// classified current takes the slot at once and runs.
 	b := budget.New(1)
 	b.SetHeadroom(0)
-	b.Acquire()
+	hold, _ := b.Acquire(nil, "test", "")
 	as.budget = b
 
 	if res, err := as.submitBehindBatch([]int64{id}); err != nil {
@@ -304,6 +313,6 @@ func TestRecomputeBatchClassifiesAReexportedMapAsVisibility(t *testing.T) {
 	}
 	as.rc.gate().Unlock()
 
-	b.Release()
+	hold.Release()
 	waitUntil(t, "the reexported map's run to drain", func() bool { return as.rc.inFlight() == 0 })
 }

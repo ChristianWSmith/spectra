@@ -68,7 +68,7 @@ export const common = {
   // tier 1 as rendered copy, its title explanation tier 2.
   workIndicatorHoldNote: 'System memory low — work starts when memory frees',
   workIndicatorHoldTitle:
-    'Background work is waiting to start until system memory rises above your Memory headroom setting.',
+    'Background work is waiting to start until enough memory is free above your Memory headroom setting.',
 
   // economy curve panel (EconCurve.svelte — the hand-rolled SVG chart)
   econCurveEquipHeading: 'Equip value per round', // panel heading, equip metric
