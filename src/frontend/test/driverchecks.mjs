@@ -890,6 +890,9 @@ export const EXPECTED = {
   // 226 → 233 (2026-12-28): the map row's size floor (a size no finer than its game radar, SD to 4K), and
   // the row-order check that the install is not the first row (measured: 233 ok lines).
   'map-pack-prompt.dom.mjs': 233,
+  // maps 9 → 15 (2026-12-30, the Maps tab lists every extracted map): the list reads
+  // ExtractedMaps too, a zero-match map is a disabled tile (D), and the directory is
+  // 3 rows, so A and C count the third tile.
   // maps is NEW at 6 (2026-12-11, the Maps header `?`): the Maps directory had
   // no driver of its own (the SQL console's precedent: a view header with no
   // surface driver gets one for the shared HelpButton's mount coverage) —
@@ -904,7 +907,7 @@ export const EXPECTED = {
   // announcement repaints the tiles with a fresh `?v=` URL, because a
   // first-run extraction is what WRITES those files), with the runtime-error
   // leg re-lettered to D. Measured by a plain run (ALL PASS, 9 ok lines).
-  'maps.dom.mjs': 9,
+  'maps.dom.mjs': 15,
   'match-picker.dom.mjs': 43,
   // player-card 174 → 177 (2026-12-11, the popover pre-warm): +1 the
   // card voice panel's preload structure pin (the mute button's popover
@@ -1086,12 +1089,18 @@ export const EXPECTED = {
   // markers, the resting note's text and marks, and play clearing them). Measured by a plain run.
   // replay 494 → 510 (2026-12-30, pause at notes): +16 section XP (the toggle, the stop list, a stop
   // that shows its note, off passing notes, theater, docked). Measured by a plain run.
-  'replay.dom.mjs': 510,
+  // replay 510 → 520 (2026-12-30, draw mode): +10 section XD (the draft's marks on the moment,
+  // the toolbar, play and a hidden panel leaving the mode, the saved marks still drawn, the draft
+  // back on reopen, Cancel). Measured by a plain run (520 executed `ok` lines, ALL PASS).
+  'replay.dom.mjs': 520,
   // annotation-sidebar: new harness for the notes panel (list states, select, resting, add /
   // edit / cancel / delete, the nickname ask, the draft, the change event, and the pictures: add,
   // paste, refusal, many at once, remove, save lock, draft, edit, resting strip, large view).
-  // Measured by a plain run: 100 checks, ALL PASS.
-  'annotation-sidebar.dom.mjs': 100,
+  // annotation-sidebar 100 → 129 (2026-12-30, draw mode: sections Q, Q2 and Q3 — the toolbar's tools,
+  // colours, undo and redo, delete, the save with its marks, Escape, play and leaving the moment,
+  // Draw pausing and seeking while playing, and a note taking many marks). Measured by a plain run:
+  // 129 checks, ALL PASS. The note text counter's checks left with the limit.
+  'annotation-sidebar.dom.mjs': 129,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

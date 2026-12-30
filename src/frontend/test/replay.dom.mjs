@@ -1180,6 +1180,14 @@ export function createRenderer() {
     setAnnotations(marks) {
       globalThis.__annMarks = marks || [];
     },
+    // The draft's mark in progress (renderer.setAnnotationDraft): recorded beside the saved marks.
+    setAnnotationDraft(mark) {
+      globalThis.__annDraftMark = mark || null;
+    },
+    // The canvas CSS px to the world (renderer.screenToWorld); the draw section sets globalThis.__toWorld.
+    screenToWorld(x, y) {
+      return globalThis.__toWorld ? globalThis.__toWorld(x, y) : null;
+    },
     setCameraMode() {},
     destroy() {},
   };
@@ -5689,6 +5697,82 @@ console.log('PL. volume popovers paint above the render canvas on either side');
   unmount(instXN);
   targetXN.remove();
   await sleep();
+}
+
+// XD. Draw mode in the replay (drawsession.svelte.js through the sidebar's editor): the open note's
+// marks are drawn from its draft, Draw needs the paused moment, play and hiding the panel leave the
+// mode, the draft is kept, and the saved marks stay drawn with the panel closed.
+console.log('XD. draw mode: the draft marks, play and a closed panel leave the mode, saved marks stay');
+{
+  const { encodeMarks } = await import(pathToFileURL(join(process.cwd(), 'src/lib/annotations/marks.js')).href);
+  const CIRCLE_XD = encodeMarks([{ id: '0190a1b2-0000-7000-8000-0000000000cc', kind: 'circle', layer: 'default', color: 'c2', center: [7, 8], radius: 4 }]);
+  const prevNotesXD = globalThis.__notesRecords;
+  const prevOpenXD = globalThis.__prefs?.['replay.notes_open'];
+  globalThis.__notesRecords = [
+    { id: 'd-a', tick: 320, commentary: 'drawn note', marks: CIRCLE_XD, createdAt: '2026-12-30T10:00:00Z', updatedAt: '2026-12-30T10:00:00Z' },
+  ];
+  globalThis.__prefs = globalThis.__prefs || {};
+  delete globalThis.__prefs['replay.notes_open'];
+  const targetXD = document.createElement('div');
+  document.body.appendChild(targetXD);
+  const harnessXDSrc = `<script>
+    import Replay from './views/Replay.js';
+    let query = $state({});
+  </script>
+  <Replay id={1} {query} nav={() => {}} />`;
+  const harnessXDOut = join(dir, 'harnessXD.js');
+  svelteCompile(harnessXDSrc, 'harnessXD.svelte', harnessXDOut);
+  const modXD = await import(pathToFileURL(harnessXDOut).href);
+  resetReplayPreload();
+  const instXD = mount(modXD.default, { target: targetXD });
+  for (let i = 0; i < 8; i++) await sleep();
+  const panelXD = () => targetXD.querySelector('.replay-notes');
+  if (!panelXD()) {
+    click(targetXD.querySelector('.rp-notes-toggle'));
+    for (let i = 0; i < 4; i++) await sleep();
+  }
+  const drawBtnXD = () => [...targetXD.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Draw on the map');
+  const barXD = () => targetXD.querySelector('.draw-bar');
+  targetXD.querySelector('[data-note-id="d-a"] .note-select')?.click();
+  for (let i = 0; i < 4; i++) await sleep();
+  const scrubXD = targetXD.querySelector('.scrubber');
+  scrubXD.value = '5';
+  scrubXD.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XD: the paused note draws its saved mark', (globalThis.__annMarks || []).length === 1, String((globalThis.__annMarks || []).length));
+  targetXD.querySelector('[data-note-id="d-a"] button[aria-label="Edit note"]').click();
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XD: Draw is offered on the paused moment', !!drawBtnXD() && !drawBtnXD().disabled);
+  click(drawBtnXD());
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XD: Draw shows the toolbar', !!barXD());
+  check('XD: the draft mark is not drawn twice (the note is drawn from its draft)', (globalThis.__annMarks || []).length === 1, String((globalThis.__annMarks || []).length));
+  // Hiding the panel mid-draw leaves the mode; the saved marks stay on the map, and the draft's marks
+  // are still drawn on their moment. Reopening brings the editor back, with draw mode off.
+  click(targetXD.querySelector('.rp-notes-toggle'));
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XD: hiding the panel leaves draw mode', !panelXD() && !barXD());
+  check('XD: saved and draft marks stay drawn with the panel hidden', (globalThis.__annMarks || []).length === 1, String((globalThis.__annMarks || []).length));
+  click(targetXD.querySelector('.rp-notes-toggle'));
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XD: reopening brings the editor back with its draft and draw mode off', !!targetXD.querySelector('.notes-editor') && !barXD());
+  // Draw again on the paused moment, then play: play leaves the mode and keeps the editor.
+  click(drawBtnXD());
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XD: Draw on again while paused', !!barXD());
+  click(targetXD.querySelector('button[aria-label="Play"]'));
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XD: play leaves draw mode and keeps the editor', !barXD() && !!targetXD.querySelector('.notes-editor'));
+  const cancelXD = [...targetXD.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancel');
+  cancelXD?.click();
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XD: cancel discards the editor and its draft', !targetXD.querySelector('.notes-editor'));
+  unmount(instXD);
+  targetXD.remove();
+  await sleep();
+  globalThis.__notesRecords = prevNotesXD;
+  if (prevOpenXD === undefined) delete globalThis.__prefs['replay.notes_open'];
+  else globalThis.__prefs['replay.notes_open'] = prevOpenXD;
 }
 
 // XP. Pause at notes: the control-group toggle (on by default, remembered as the pause_at_notes

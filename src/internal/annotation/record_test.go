@@ -26,15 +26,14 @@ func TestCleanCommentary(t *testing.T) {
 		"carriage\rreturn": CodeCommentaryInvalid,
 		"bell\x07":         CodeCommentaryInvalid,
 		"bad \xff utf-8":   CodeCommentaryInvalid,
-		strings.Repeat("x", MaxCommentaryRunes+1): CodeCommentaryTooLong,
 	}
 	for in, want := range bad {
 		if _, err := CleanCommentary(in); refusalOf(err) != want {
 			t.Errorf("CleanCommentary(%.20q) = %v; want %s", in, err, want)
 		}
 	}
-	if _, err := CleanCommentary(strings.Repeat("é", MaxCommentaryRunes)); err != nil {
-		t.Errorf("a commentary of exactly %d characters refused: %v", MaxCommentaryRunes, err)
+	if _, err := CleanCommentary(strings.Repeat("é", 5000)); err != nil {
+		t.Errorf("a long commentary refused: %v", err)
 	}
 }
 

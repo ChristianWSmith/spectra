@@ -23,9 +23,7 @@ const (
 	CodeTickOutOfRange    = "tick_out_of_range"
 	CodeRecordNotFound    = "record_not_found"
 	CodeInvalidMark       = "invalid_mark"
-	CodeCommentaryTooLong = "commentary_too_long"
 	CodeCommentaryInvalid = "commentary_invalid"
-	CodeTooManyRecords    = "too_many_records"
 	CodeEmptyRecord       = "empty_record"
 	CodeImageTooLarge     = "image_too_large"
 	CodeImageTooManyPixel = "image_too_many_pixels"
@@ -52,15 +50,9 @@ func (r *Refusal) Error() string {
 	return r.Code
 }
 
-// MaxCommentaryRunes is the most characters (runes) a record's commentary may hold.
-const MaxCommentaryRunes = 2000
-
-// MaxRecordsPerDocument is the most records one annotator may keep on one match.
-const MaxRecordsPerDocument = 500
-
-// CleanCommentary trims the commentary's ends and checks it: valid UTF-8, at most
-// MaxCommentaryRunes characters, and no control characters but line feeds (a
-// newline is kept, a tab or a carriage return is refused).
+// CleanCommentary trims the commentary's ends and checks it: valid UTF-8 and no
+// control characters but line feeds (a newline is kept, a tab or a carriage
+// return is refused).
 func CleanCommentary(text string) (string, error) {
 	text = strings.TrimSpace(text)
 	if !utf8.ValidString(text) {
@@ -70,9 +62,6 @@ func CleanCommentary(text string) (string, error) {
 		if r != '\n' && unicode.IsControl(r) {
 			return "", &Refusal{Code: CodeCommentaryInvalid}
 		}
-	}
-	if utf8.RuneCountInString(text) > MaxCommentaryRunes {
-		return "", &Refusal{Code: CodeCommentaryTooLong}
 	}
 	return text, nil
 }

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { CODES, MAX_ENCODED_BYTES, MarkError, encodeMarks, parseMarks, validateMarks } from './marks.js';
+import { CODES, MarkError, encodeMarks, parseMarks, validateMarks } from './marks.js';
 
 const fixture = JSON.parse(
   readFileSync(fileURLToPath(new URL('../../../test/fixtures/annotation-marks.json', import.meta.url)), 'utf8'),
@@ -68,16 +68,13 @@ test('an unknown field, including a stored time, is refused on encode too', () =
   );
 });
 
-test('the array caps: 50 marks is the most, and a 51st is refused', () => {
-  const fifty = Array.from({ length: 50 }, (_, i) => circle({ id: uuidFor(i) }));
-  assert.doesNotThrow(() => validateMarks(fifty));
-  assert.throws(() => validateMarks([...fifty, circle({ id: uuidFor(50) })]), (err) => err.code === CODES.TOO_MANY);
-  assert.throws(() => encodeMarks([...fifty, circle({ id: uuidFor(50) })]), (err) => err.code === CODES.TOO_MANY);
+test('a note holds any number of marks', () => {
+  const many = Array.from({ length: 300 }, (_, i) => circle({ id: uuidFor(i) }));
+  assert.doesNotThrow(() => validateMarks(many));
+  assert.equal(parseMarks(encodeMarks(many)).length, 300);
 });
 
-test('parseMarks checks the byte size before parsing', () => {
-  const big = ' '.repeat(MAX_ENCODED_BYTES + 1);
-  assert.throws(() => parseMarks(big), (err) => err.code === CODES.TOO_LARGE);
+test('parseMarks refuses what is not a marks array', () => {
   assert.throws(() => parseMarks('[1,'), (err) => err.code === CODES.MALFORMED);
   assert.throws(() => parseMarks('{}'), (err) => err.code === CODES.MALFORMED);
 });

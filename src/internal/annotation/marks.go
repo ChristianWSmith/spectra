@@ -25,10 +25,8 @@ import (
 // The caps and bounds of the format. Each value is a recommendation, frozen
 // with the format.
 const (
-	MaxMarks        = 50
-	MaxEncodedBytes = 64 << 10
-	MaxCoord        = 16384
-	MaxShapeSize    = 4096
+	MaxCoord     = 16384
+	MaxShapeSize = 4096
 	// MaxNesting is the deepest container a record may hold: the array (1), a
 	// mark (2), its points (3) and a point (4), with room for an unknown field
 	// to be refused before it is read.
@@ -40,9 +38,7 @@ const (
 type Code string
 
 const (
-	CodeTooLarge     Code = "marks.too_large"
 	CodeMalformed    Code = "marks.malformed"
-	CodeTooMany      Code = "marks.too_many"
 	CodeNotObject    Code = "marks.not_object"
 	CodeUnknownKind  Code = "marks.unknown_kind"
 	CodeUnknownField Code = "marks.unknown_field"
@@ -133,12 +129,9 @@ type wire struct {
 }
 
 // Decode parses and validates a marks array and returns it rounded to two
-// decimals. The byte length and the nesting depth are checked before anything
-// is parsed. Decode only returns marks that Encode accepts.
+// decimals. The nesting depth is checked before anything is parsed. Decode only
+// returns marks that Encode accepts.
 func Decode(data []byte) ([]Mark, error) {
-	if len(data) > MaxEncodedBytes {
-		return nil, &Error{Code: CodeTooLarge, Index: -1}
-	}
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 || trimmed[0] != '[' {
 		return nil, &Error{Code: CodeMalformed, Index: -1}
@@ -149,9 +142,6 @@ func Decode(data []byte) ([]Mark, error) {
 	var raws []json.RawMessage
 	if err := json.Unmarshal(trimmed, &raws); err != nil {
 		return nil, &Error{Code: CodeMalformed, Index: -1}
-	}
-	if len(raws) > MaxMarks {
-		return nil, &Error{Code: CodeTooMany, Index: -1}
 	}
 	marks := make([]Mark, 0, len(raws))
 	for i, raw := range raws {
@@ -479,9 +469,6 @@ func round2(v float64) float64 {
 // returns the canonical marks array. Rounding happens before validation, so a
 // value that rounds to zero length or to a zero radius is refused, not stored.
 func Encode(marks []Mark) ([]byte, error) {
-	if len(marks) > MaxMarks {
-		return nil, &Error{Code: CodeTooMany, Index: -1}
-	}
 	out := make([]Mark, len(marks))
 	for i, m := range marks {
 		out[i] = roundMark(m)
@@ -498,9 +485,6 @@ func Encode(marks []Mark) ([]byte, error) {
 	raw, err := json.Marshal(out)
 	if err != nil {
 		return nil, fmt.Errorf("annotation: encode marks: %w", err)
-	}
-	if len(raw) > MaxEncodedBytes {
-		return nil, &Error{Code: CodeTooLarge, Index: -1}
 	}
 	return raw, nil
 }
