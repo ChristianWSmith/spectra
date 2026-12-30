@@ -20,6 +20,16 @@ export const COUNTER_NEAR = 1800;
 // The preview keeps this many characters of the first two lines.
 export const PREVIEW_CHARS = 140;
 
+// imagesOf(record) is a note's images in order ([] when it has none).
+export function imagesOf(record) {
+  return Array.isArray(record?.images) ? record.images : [];
+}
+
+// imageAltText(n, total) is the alt text of the n-th of total images: "Image 1 of 3".
+export function imageAltText(n, total) {
+  return fill(T.imageAlt, { n, total });
+}
+
 // noteFrame(ticks, tick) is the frame a note rests on: the first index whose tick is at or after
 // tick, clamped to [0, n-1]. -1 when the stream has no frames.
 export function noteFrame(ticks, tick) {

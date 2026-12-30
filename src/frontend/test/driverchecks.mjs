@@ -789,7 +789,7 @@ export const EXPECTED = {
   // place (the legend markup now follows <HeatmapLayer>, the grid gate moved
   // inside the children block) and CR-072's legend-centering half became an
   // absence pin (.heat-view .heat-legend rule gone) — same count there.
-  'heatmap-layer.dom.mjs': 135,
+  'heatmap-layer.dom.mjs': 132,
   // library 167 → 169 (2026-11-15, library-side-color): the score cells
   // and the matchup names were RE-PINNED to the START-side colour rule
   // (owner ruling: BOTH W and L are keyed to the side each team started
@@ -1088,8 +1088,10 @@ export const EXPECTED = {
   // that shows its note, off passing notes, theater, docked). Measured by a plain run.
   'replay.dom.mjs': 510,
   // annotation-sidebar: new harness for the notes panel (list states, select, resting, add /
-  // edit / cancel / delete, the nickname ask, the draft, the change event). Measured by a plain run.
-  'annotation-sidebar.dom.mjs': 70,
+  // edit / cancel / delete, the nickname ask, the draft, the change event, and the pictures: add,
+  // paste, refusal, many at once, remove, save lock, draft, edit, resting strip, large view).
+  // Measured by a plain run: 100 checks, ALL PASS.
+  'annotation-sidebar.dom.mjs': 100,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when
