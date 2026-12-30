@@ -40,6 +40,16 @@ export const AppService = {
   SkipUpdateVersion: rec('SkipUpdateVersion'),
   // The quit gate's escape hatch (SavingDialog's Quit anyway button).
   QuitAnyway: rec('QuitAnyway'),
+  // The notes panel's signed-in nickname (annotator.go).
+  GetAnnotatorIdentity: rec('GetAnnotatorIdentity'),
+  SetAnnotatorNickname: rec('SetAnnotatorNickname'),
+};
+// The notes' record service (annotationservice.go): the sidebar's reads, saves and deletes.
+export const AnnotationService = {
+  GetMatchAnnotations: rec('GetMatchAnnotations'),
+  SaveAnnotationRecord: rec('SaveAnnotationRecord'),
+  DeleteAnnotationRecord: rec('DeleteAnnotationRecord'),
+  DeleteAnnotationDocument: rec('DeleteAnnotationDocument'),
 };
 export const MetricsService = {
   // Library-wide metric definitions (listMetrics — the read-cache tests).

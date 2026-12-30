@@ -419,22 +419,6 @@ const HINT_NONVERB = {
     kind: 'mini-label',
     why: 'the placeholder is the Query description field’s only visible label, so it is not a verb-style hint; the full name is its aria-label "Query description"',
   },
-  'common.filterBarFrom': {
-    kind: 'mini-label',
-    why: 'endpoint marker (ruling 2026-11-15) — the placeholder is the round-from field’s only visible label; the full name is its aria-label "First round"',
-  },
-  'common.filterBarTo': {
-    kind: 'mini-label',
-    why: 'endpoint marker (ruling 2026-11-15) — the placeholder is the round-to field’s only visible label; the full name is its aria-label "Last round"',
-  },
-  'common.filterBarMin': {
-    kind: 'mini-label',
-    why: 'endpoint marker (ruling 2026-11-15) — the placeholder is the distance-min field’s only visible label; the full name is its aria-label "Minimum distance"',
-  },
-  'common.filterBarMax': {
-    kind: 'mini-label',
-    why: 'endpoint marker (ruling 2026-11-15) — the placeholder is the distance-max field’s only visible label; the full name is its aria-label "Maximum distance"',
-  },
   'replay.loopStartPlaceholder': {
     kind: 'mini-label',
     why: 'endpoint marker (ruling 2026-11-15) — the placeholder is the loop-from field’s only visible label; the full name is its sr-only label "Loop start time"',

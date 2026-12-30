@@ -23,7 +23,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   // legend and the region drill. It holds NO match-bound logic: the host passes the
   // match's map, roster and rounds in, and the raster comes from
   // `generate(kind, filter)` (a grid promise). The drill hands its applied bbox,
-  // value, source and arrival filter to `onRegion`; the host decides the navigation.
+  // value and source; a list scope opens its popup table.
   //
   //   spectra       the frame's service handle (track, saveCanvasPNG, report)
   //   map           the match's map name ('' = unknown)
@@ -33,7 +33,6 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   //                 teamLabels the team names the selector shows
   //   loaded        the host's match read has landed (the pack note waits for it)
   //   generate      (kind, filter) => grid promise
-  //   onRegion      (bbox, value, source, filter) => void, optional (the Match card: the replay)
   //   listScope     the scope a drag or click lists the events of, optional: a popup table, no
   //                 navigation (Profile, Maps and the Match view). {kind:'career', steamId, window, map, side},
   //                 {kind:'map', map} or {kind:'match', matchId}
@@ -61,7 +60,6 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     teamLabels,
     loaded = true,
     generate,
-    onRegion,
     listScope = null,
     showMap = false,
     showTeam = true,
@@ -174,13 +172,9 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   let loading = $state(false);
   let error = $state('');
   let regionNote = $state('');
-  // The note's chip wording is decided WITH the note (onRegion): a drill
-  // that carried its bbox says so, a bbox-less kind's click says the
-  // region was NOT applied — and that one never navigates (the gate in
+  // A bbox-less kind's click says the region was NOT applied (the gate in
   // onRegionClick, mirroring the affordance HeatmapLayer hides).
-  let regionChip = $state(S.heatmaps.regionFiltered);
-
-  let navTimer = null;
+  let regionChip = $state(S.heatmaps.regionNotApplied);
 
   $effect(() =>
     whileCurrent((isCurrent) => {
@@ -234,10 +228,6 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
       zoneMeta = meta;
       if (changed && listOpen && listBox && listScope) fetchList(listKindNow, listOffset);
     });
-  });
-
-  $effect(() => () => {
-    if (navTimer) clearTimeout(navTimer);
   });
 
   // Whether the pack has a tile pyramid for the main level (radartiles.js): THE answer to
@@ -409,7 +399,6 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     loading = true;
     error = '';
     regionNote = '';
-    regionChip = S.heatmaps.regionFiltered;
     // The fetch is FOR the layer selected right now: the band it sends and
     // the gridLayer it records must be that one index, even if the radar
     // is flipped to another floor while the call is in flight.
@@ -534,13 +523,10 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
 
   // Region drill: the gesture's bbox (a 'cell' BBOX is the clicked cell,
   // expanded by grid.pad before it is queried; a 'drag' BBOX is the drawn
-  // box, never padded) plus the arrival filter composed from the raster's
-  // generating settings `src` (regionFilter, heatmapshared.js). The note
-  // renders first so the effect of the drill is visible before the route
-  // switch; the host's onRegion performs the navigation after 400ms.
-  // A kind that takes NO bbox (heatRegionTakesBBox — presence, and any future
-  // bbox-less kind) does not navigate: the gate reads the predicate, never a
-  // kind name — HeatmapLayer hides the click affordance for the SAME predicate.
+  // box, never padded) opens the list popup. A kind that takes NO bbox
+  // (heatRegionTakesBBox — presence, and any future bbox-less kind) lists
+  // nothing: the gate reads the predicate, never a kind name — HeatmapLayer
+  // hides the click affordance for the SAME predicate.
   function onRegionClick(bbox, value, source) {
     const carries = heatRegionTakesBBox(src.kind);
     if (!carries) {
@@ -548,31 +534,16 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
       regionNote = S.fill(S.heatmaps.noEventRows, { kind: src.kind });
       return;
     }
-    const { filter, pad } = regionFilter(src, value, source, grid);
+    const { pad } = regionFilter(src, value, source, grid);
     const applied = {
       minX: bbox.minX - pad,
       minY: bbox.minY - pad,
       maxX: bbox.maxX + pad,
       maxY: bbox.maxY + pad,
     };
-    if (listScope) {
-      // The list popup reads the SAME population the raster was generated from (the
-      // generating snapshot, fetchFilter's shape with the layer's band), never the arrival filter.
-      openList(applied, src.kind);
-      return;
-    }
-    regionChip = S.heatmaps.regionFiltered;
-    regionNote = S.fill(S.heatmaps.bboxLabel, {
-      x0: Math.round(applied.minX),
-      y0: Math.round(applied.minY),
-      x1: Math.round(applied.maxX),
-      y1: Math.round(applied.maxY),
-    });
-    if (navTimer) clearTimeout(navTimer);
-    navTimer = setTimeout(() => {
-      navTimer = null;
-      if (onRegion) onRegion(applied, value, source, filter);
-    }, 400);
+    // The list popup reads the SAME population the raster was generated from (the
+    // generating snapshot, fetchFilter's shape with the layer's band).
+    if (listScope) openList(applied, src.kind);
   }
 </script>
 
@@ -623,7 +594,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
       {pack}
       {zoneMeta}
       onRegion={onRegionClick}
-      region={!!(onRegion || listScope)}
+      region={!!listScope}
       {layer}
       {gridLayer}
       grid={voiceNote ? null : grid}

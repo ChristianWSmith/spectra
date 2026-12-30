@@ -30,7 +30,7 @@ import { playerSideAt, playerTeamClass, sideClassOf, pickPlayer, resolveSide } f
 import * as S from './strings/index.js';
 import { progressive } from './progressive.js';
 import { barRow, bySide, econColumns, econValue, gearLoadout, gearLoadoutLines, isKnife, lossPips, BUY_CLASSES } from './econ.js';
-import { asTick, entryLoopAround, entryLoopSpan, isSteam, openProfile, replayHash } from './nav.js';
+import { asTick, entryLoopAround, entryLoopSpan, isSteam, openProfile } from './nav.js';
 import { moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, separatorAfter, separatorFlags } from './rounds.js';
 import { synthTeamName, teamNames, teamClass, roundCutClasses, scoreline } from './teams.js';
 import { roundPlayRange } from './rounds.js';
@@ -57,9 +57,9 @@ export function roundsTabHash(matchId, round) {
 }
 // openReplay navigates to a match's replay with the given route extras (tick, loop,
 // follow, back); a missing or empty extra is left out of the route.
-export function openReplay(spectra, matchId, { filter, ...extras } = {}) {
+export function openReplay(spectra, matchId, extras = {}) {
   const kept = Object.fromEntries(Object.entries(extras).filter(([, v]) => v != null && v !== ''));
-  spectra.navigate(filter ? replayHash(matchId, filter, kept) : hashOf('/replay/' + matchId, kept));
+  spectra.navigate(hashOf('/replay/' + matchId, kept));
 }
 // openRoundsTab navigates to a match's rounds tab at a round.
 export function openRoundsTab(spectra, matchId, round) {

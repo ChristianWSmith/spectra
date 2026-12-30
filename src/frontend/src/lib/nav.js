@@ -1,7 +1,6 @@
 // Player-profile navigation helpers, shared by every view that links a
 // name/chip to #/player/:steamid. One Steam-id test, one navigation.
 import { buildHash, matchTabSlug, parseHash } from './router.js';
-import { serializeLandmarkFilter } from './replay/landmarks.js';
 
 // isSteam reports whether a name/id field holds a 17-digit Steam id
 // (bots, empty and malformed names are not linkable).
@@ -17,13 +16,7 @@ export function openProfile(nav, steam) {
 }
 
 // replayHash builds the canonical #/replay/:id URL for a contextual
-// entry point into THE event browser: a partial landmark filter (the
-// defaults fill every gap — serializeLandmarkFilter only emits non-
-// default keys) plus the entry context extras. The round scope in that
-// filter (roundFrom/roundTo) is FEED state only — it never positions
-// the replay (nav.entrySeekTick reads ?tick= alone); a link that means
-// to JUMP stamps `tick` BESIDE the scope (roundStartTick at the
-// watch/drill call sites):
+// entry point, with the entry context extras:
 //   tick   — initial replay position: the where-to-jump instruction —
 //            UNLESS a `loop` accompanies it: a seed carrying BOTH lands
 //            at the LOOP'S start (owner ruling 2026-11-18 — Replay's
@@ -41,26 +34,21 @@ export function openProfile(nav, steam) {
 //            the user edits a bound, so the URL keeps mirroring the
 //            engine's loop state. When it accompanies `tick`, its
 //            START is where playback lands (see `tick` above).
-//   sel    — selected landmark key (e:123 / c:4 / g:9)
 //   back   — origin path for the return trip ("match/5/rounds",
 //            "compare/5?rounds=3,5", …) — rendered as-is by buildHash
-// One navigation system: every event drill-down lands in Replay —
-// normally as a SEEK (?tick=, usually + ?loop=, empty filter), and for
-// the accepted filter-arrival exception (Heatmaps' region drill) with
-// its scope intact.
-export function replayHash(matchId, filter, extras) {
-  return buildHash(`/replay/${matchId}`, {
-    ...serializeLandmarkFilter(filter || {}),
-    ...(extras || {}),
-  });
+//   follow — the followed player's steam id (openReplay's callers)
+// Every contextual link lands in Replay: normally as a SEEK (?tick=,
+// usually + ?loop=).
+export function replayHash(matchId, extras) {
+  return buildHash(`/replay/${matchId}`, { ...(extras || {}) });
 }
 
 // expandReplayHash — THE mini-player expand path (the keep-alive's one
 // canonical way back into Replay; App.svelte calls it for BOTH expand
 // triggers: the dock panel's click and Match's header "Watch replay"
 // while the instance is alive). It takes the CAPTURED replay hash —
-// whatever the user last had open (filter/scope, ?loop=/?sel= entry
-// params, all preserved) — and rewrites its ?back= origin to the LATEST
+// whatever the user last had open (the ?loop= entry params, all
+// preserved) — and rewrites its ?back= origin to the LATEST
 // match path (keepalive.backOrigin), so the return trip out of the
 // expanded replay (the topbar's Minimize cell, and Close before its
 // teardown) lands on the tab the user was actually on instead of the
@@ -69,9 +57,8 @@ export function replayHash(matchId, filter, extras) {
 // captured tick is a consumed promise — re-applying it would yank the
 // playhead back on every expand — and clearing it resets the seed
 // baseline, so clicking the SAME watch link again re-seeks (the
-// repeat-click wart). ?loop= / ?sel= / the filter params stay as they
-// are (the loop promise re-arms only when distinct; sel/filter carry
-// live state). The fresh-entry builder stays replayHash above (it must
+// repeat-click wart). ?loop= stays as it is (the loop promise re-arms
+// only when distinct). The fresh-entry builder stays replayHash above (it must
 // never be used here: a same-id navigation keeps the instance, but a
 // re-minted query would drop the live state). A hash that does not
 // parse to a replay route is handed back unchanged — never minted into
@@ -106,8 +93,7 @@ export function expandReplayHash(replayHashValue, backPath) {
 // The loop LENGTH in the last two categories is LOOP_SECS below — never the engine's
 // own toggleLoop default, which belongs to a different feature (record
 // clip).
-// No loop at all: filter/nav-only entries (Heatmaps' region drill, player
-// rows with no tick) and fresh entries
+// No loop at all: nav-only entries (player rows with no tick) and fresh entries
 // (Match's header "Watch replay") stamp no ?loop= — they navigate, they
 // do not seek-with-loop.
 //
@@ -189,9 +175,7 @@ export function entryLoopSpanAround(firstTick, lastTick, tickRate) {
 // instance lives — entry-once PER DISTINCT SEED: identical-value
 // in-session churn keeps the playback position, a no-promise rewrite
 // never seeks). PARAMETER SEPARATION is the contract: ?tick= is the
-// where-to-jump instruction — ?roundFrom=?roundTo= are FEED
-// FILTER state ("what to show") and never a position, at mount or
-// mid-session — with ONE joint landing rule recorded here (owner
+// where-to-jump instruction — with ONE joint landing rule recorded here (owner
 // ruling 2026-11-18): when ?loop= ACCOMPANIES ?tick=, the appliers in
 // Replay (startEngine + the keep-alive seed watcher) seek the LOOP'S
 // START instead — this resolver still resolves the tick itself, and
@@ -213,15 +197,10 @@ export function entryLoopSpanAround(firstTick, lastTick, tickRate) {
 //               start position (the first round's start).
 //               Returning null instead of 0 keeps "no promise"
 //               distinguishable from an explicit first-frame target,
-//               which is the whole point of the load-time default —
-//               and it is why a scope-only URL (a saved/bookmarked
-//               filter, a deep link) lands at that default while its
-//               filter still applies. Watch links from OUTSIDE the
-//               replay (the Rounds tab's watch-round ▶, Combat's
-//               kill tag/clutch ▶, Utility's ▶, Economy's stat-card
-//               drill) stamp
-//               ?tick= EXPLICITLY and never carry a landmark filter —
-//               outside the replay, buttons seek, never filter; a
+//               which is the whole point of the load-time default.
+//               Watch links from OUTSIDE the replay (the Rounds tab's
+//               watch-round ▶, Combat's kill tag/clutch ▶, Utility's ▶,
+//               Economy's stat-card drill) stamp ?tick= EXPLICITLY; a
 //               malformed ?tick= (non-numeric, negative) is not a
 //               promise either — it resolves to null, never to a guess.
 // The loop range is a SEPARATE promise resolved by entryLoopRange below
@@ -257,8 +236,7 @@ export function entrySeekTick(query) {
 //     no span to check against — then the explicit finite bounds stand
 //     on their own). An open end (LAST_TICK) checks only its start.
 // Independent of entrySeekTick: ?tick= never reads ?loop= to decide
-// WHAT it loops over (the round scope is feed-filter state and never a
-// position) — the resolvers stay mutually independent; what they do
+// WHAT it loops over — the resolvers stay mutually independent; what they do
 // TOGETHER is the appliers' rule in Replay: with both promises present,
 // the loop's START is the landing (nav.replayHash's `tick`/`loop`
 // contract above states it for link authors).
@@ -306,7 +284,7 @@ function roundSpan(rounds) {
 // two could disagree about what the URL promised. Each half keeps its
 // own resolver's contract: seek is null when the URL carries no valid
 // ?tick= (the round scope never seeks — a scope-only URL resolves null
-// and lands at the pref-aware default, filter intact), loop null when
+// and lands at the pref-aware default), loop null when
 // it states no usable range. APPLY-time joint rule (owner ruling
 // 2026-11-18): when BOTH halves resolve, the landing is loop.from —
 // the loop's start — never the seek tick (a copied URL's `tick` then
@@ -323,7 +301,7 @@ export function entrySeed(query, rounds) {
 // at least one NON-NULL component resolves to a value the last-applied
 // seed does not carry. Distinctness is by VALUE (the seek tick; the
 // loop's from/to pair), never object identity, so a fresh query object
-// carrying the same seed — a filter edit that keeps ?tick=/?loop=, an
+// carrying the same seed — an edit that keeps ?tick=/?loop=, an
 // expandReplayHash round trip, a ?back= rewrite — applies NOTHING.
 // A null component is "no promise": it never seeks, never arms and
 // never disarms (absence clears nothing — the Loop toggle, Replay's
