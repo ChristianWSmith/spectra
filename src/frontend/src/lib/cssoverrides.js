@@ -92,17 +92,10 @@ const BODY = {
   large: [':root {', `  font-size: ${FONT_SIZE_PX.large} !important;`, '}'],
 };
 
-// The label names of the previous app version's markers. Those blocks have no
-// category and no end name of their own, so they are matched by exact text only.
-const LEGACY_NAME = { light: 'Light', dark: 'Dark', small: 'Small', medium: 'Medium', large: 'Large' };
-// (The colorblind block has no legacy form: it is new in this version.)
-
 const isKey = (key) => Object.prototype.hasOwnProperty.call(BODY, key);
 
 const beginMarker = (key) => `/* Spectra override start (${CATEGORY[key]}: ${key}) */`;
 const endMarker = (key) => `/* Spectra override end (${CATEGORY[key]}: ${key}) */`;
-const legacyBegin = (key) => `/* Spectra override: ${LEGACY_NAME[key]} */`;
-const legacyEnd = (key) => `/* end Spectra override: ${LEGACY_NAME[key]} */`;
 
 // blockText is the full CSS block a button inserts (begin marker, rules, end marker).
 export function blockText(key) {
@@ -110,20 +103,9 @@ export function blockText(key) {
   return [beginMarker(key), ...BODY[key], endMarker(key)].join('\n');
 }
 
-// legacyBlockText is the exact block the previous app version inserted. Only this
-// text is removed when it is found; an edited copy is left alone.
-const legacyBlockText = (key) => [legacyBegin(key), ...BODY[key], legacyEnd(key)].join('\n');
-
-// legacyRegExp matches legacyBlockText(key) with either line ending, so a CRLF
-// document still matches its old blocks.
-function legacyRegExp(key) {
-  const escaped = legacyBlockText(key).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(escaped.split('\n').join('\\r?\\n'), 'g');
-}
-
 // findBlocks returns { start, end } spans (end exclusive) of every block in the
-// category, in text order. A new-format block runs from its start marker to its
-// end marker, edited or not. A start with no end before the next start of the
+// category, in text order. A block runs from its start marker to its end marker,
+// edited or not. A start with no end before the next start of the
 // same variant is not a block: it is left alone, so it never swallows the text
 // that follows it.
 function findBlocks(text, category) {
@@ -139,9 +121,6 @@ function findBlocks(text, category) {
       const e = text.indexOf(end, s + begin.length);
       if (e >= 0 && e < limit) spans.push({ start: s, end: e + end.length });
     });
-    if (LEGACY_NAME[key]) for (const m of text.matchAll(legacyRegExp(key))) {
-      spans.push({ start: m.index, end: m.index + m[0].length });
-    }
   }
   return spans.sort((a, b) => a.start - b.start);
 }
@@ -161,8 +140,7 @@ function wholeLines(text, span) {
 
 // applyPreset is the one function every preset button uses: (text, key) -> text.
 // It removes every block of the key's category (theme: light, dark; size: small,
-// medium, large), current or from the previous version, then adds the chosen
-// block. The block goes where the first removed one was, or at the end when
+// medium, large), then adds the chosen block. The block goes where the first removed one was, or at the end when
 // there was none. Other categories and all user text are left as they are, so
 // clicking the active preset again gives the same text, with one copy.
 export function applyPreset(text, key) {
