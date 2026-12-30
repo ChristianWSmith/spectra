@@ -44,8 +44,7 @@ export const heatmaps = {
   mapNotFound: "map not found for {map} — overlay only, no map image",
   mapNoTransform: "map data for {map} has no transform — overlay only, no map image",
   zonesToggle: "Zones",
-  zonesMissing: "no zone set is active for {map} — the radar and heatmap still work",
-  zonesReextract: "zone outlines for {map} need the map pack re-extracted",
+  zonesMissing: "no zone outlines for {map} — the radar and heatmap still work",
   // The Positioning tab's sub-tabs: the Match, Profile and Maps surfaces draw the same pair.
   subTabHeatmaps: "Heatmaps",
   subTabZones: "Zones",
