@@ -87,7 +87,7 @@ const THROWER = '76561198000000001';
 const pin = (over) => ({
   matchId: 7, throwSeq: 11, throwTick: 500, thrower: THROWER, throwerName: 'Alice', kind: 'flash',
   map: 'de_mirage', round: 3, zone: 'A Site', pos: [1, 2, 3], ang: [0, 90], pinnedAt: '2026-12-21T10:00:00Z',
-  state: 'current', detTick: 600, damage: null, flashMs: 1500, affected: '["76561198000000002"]', ...over,
+  state: 'current', detTick: 600, damage: null, flashMs: 1500, affected: '["76561198000000002"]', eyeZ: 64.06, ...over,
 });
 const rows = [
   pin({ matchId: 7, throwTick: 500, throwSeq: 11, detail: JSON.stringify({ crouch: true, speed: 0, jump: false, dir: 'f', pos: [1, 2, 3], ang: [0, 90] }) }),
@@ -236,6 +236,13 @@ const utilPins = await import(pathToFileURL(resolve('src/lib/utilitypins.svelte.
 // A pin write flushes the read cache (pinUtility/unpinUtility call services.js invalidate()). The stub
 // changes below stand in for a write elsewhere, so each one flushes the same way before the refresh.
 const { invalidate } = await import(pathToFileURL(resolve('src/lib/services.js')).href);
+// setPins: the store's pin list changes the way a write elsewhere does (the stub list, then a flushed read).
+const setPins = async (list) => {
+  current = list;
+  invalidate();
+  utilPins.refreshUtilPins();
+  await settle();
+};
 await show(undefined);
 {
   const before = [...target.querySelectorAll('tbody tr')];
@@ -364,7 +371,7 @@ clickEl(tabButton('Lineup'));
 await settle();
 const stillCall = stillCalls()[callsBefore];
 check('the still is requested from the utility still route with the pin values',
-  stillCall && stillCall.url === '/api/utility-still/de_mirage?x=1&y=2&z=3&yaw=90&pitch=0', stillCall ? stillCall.url : 'no request');
+  stillCall && stillCall.url === '/api/utility-still/de_mirage?x=1&y=2&z=3&yaw=90&pitch=0&eye=64.06', stillCall ? stillCall.url : 'no request');
 const stillImg = dialog() && dialog().querySelector('img');
 check('the still shows as an image with the alt text',
   stillImg && stillImg.getAttribute('alt') === ALT && stillImg.getAttribute('src').startsWith('blob:'),
@@ -410,22 +417,21 @@ check('re-opening the Render tab reuses the cached still (no second request)',
   stillCalls().length === callsBefore + 1, String(stillCalls().length - callsBefore));
 check('the cached still is shown again', dialog() && dialog().querySelector('img') !== null);
 
-// The crouch state is the throw row's: a ducked row draws the crouched still (crouched=1), and the
-// lookup names the pin's own match and tick.
-bindings.handlers.ComponentQuery = (sql) => ({ columns: ['detail_json'], rows: [['{"crouch":true}']], sql });
+// The eye height is the pin's own: a pin the demo recorded a crouched eye for (46.3) requests the still with
+// that eye, and the still makes no detail_json lookup of its own (the eye is the pin row's, not the throw's).
+const lookupsBefore = bindings.callCount('ComponentQuery');
+await setPins([pin({ matchId: 7, throwTick: 500, throwSeq: 11, eyeZ: 46.3 })]);
 globalThis.__stillMode = 'png';
 callsBefore = stillCalls().length;
 await show({ pin: `7:500:${THROWER}` });
 clickEl(tabButton('Lineup'));
 await settle();
 const crouchCall = stillCalls()[callsBefore];
-check('a ducked throw row draws the crouched still', crouchCall && crouchCall.url.endsWith('&crouched=1'),
+check('a crouched pin requests the still with its own eye height', crouchCall && crouchCall.url.endsWith('&eye=46.3') && !crouchCall.url.includes('crouched'),
   crouchCall ? crouchCall.url : 'no request');
-const lookup = bindings.calls.filter((c) => c.method === 'ComponentQuery').pop();
-check('the crouch lookup reads the pin\'s own throw row',
-  lookup && /match_id = 7 AND kind = 'grenade_throw' AND tick = 500/.test(String(lookup.args[0])),
-  lookup ? String(lookup.args[0]) : 'no lookup');
-delete bindings.handlers.ComponentQuery;
+check('the still makes no detail_json lookup', bindings.callCount('ComponentQuery') === lookupsBefore,
+  String(bindings.callCount('ComponentQuery') - lookupsBefore));
+await setPins(rows);
 
 globalThis.__stillMode = 'notfound';
 callsBefore = stillCalls().length;
@@ -500,6 +506,40 @@ await settle();
 check('a different pin requests its own still', stillCalls().length === afterFirst + 1, String(stillCalls().length - afterFirst));
 unmount(routedB.app);
 routedB.t.remove();
+
+// A pin the demo recorded no eye height for has no still: no request to the route, the plain unavailable
+// text in the same overlay, no Save button and no error state. Switching from it to a pin with an eye loads
+// the still.
+const NO_EYE = 'No eye height recorded for this throw, so no picture.';
+await setPins([
+  pin({ matchId: 30, throwTick: 400, throwSeq: 31, eyeZ: null, throwerName: 'Hal' }),
+  pin({ matchId: 31, throwTick: 450, throwSeq: 32, eyeZ: 64.06, throwerName: 'Ivy' }),
+]);
+globalThis.__stillMode = 'png';
+callsBefore = stillCalls().length;
+const noEyeRoute = mountRouted({ pin: `30:400:${THROWER}` });
+await settle();
+clickEl(tabButton('Lineup'));
+await settle();
+const noEyeCalls = stillCalls().slice(callsBefore).filter((c) => c.url.startsWith('/api/utility-still/'));
+check('a pin without an eye height sends no request to the utility still route', noEyeCalls.length === 0, String(noEyeCalls.length));
+check('a pin without an eye height shows the unavailable text', dialog() && dialog().textContent.includes(NO_EYE),
+  dialog() ? dialog().textContent.slice(0, 200) : 'no dialog');
+check('a pin without an eye height shows no Save button', dialog() && dialog().querySelector('.utility-still-save') === null);
+check('a pin without an eye height shows no error state', dialog() && dialog().querySelector('.utility-still-overlay .error') === null
+  && !dialog().textContent.includes(ERR));
+check('a pin without an eye height shows no still image', dialog() && dialog().querySelector('img') === null);
+await noEyeRoute.go({ pin: `31:450:${THROWER}` });
+clickEl(tabButton('Lineup'));
+await settle();
+const eyedCall = stillCalls().slice(callsBefore).find((c) => c.url.startsWith('/api/utility-still/'));
+check('switching to a pin with an eye height requests its still', eyedCall && eyedCall.url.endsWith('&eye=64.06'),
+  eyedCall ? eyedCall.url : 'no request');
+check('switching to a pin with an eye height shows its still', dialog() && dialog().querySelector('img') !== null
+  && !dialog().textContent.includes(NO_EYE));
+unmount(noEyeRoute.app);
+noEyeRoute.t.remove();
+await setPins(rows);
 
 // 9. A pin row carries the throw's full state: its chips are the chips the match view's ThrowChips draws
 // for the same grenade_throw detail (the same component, the same labels), not only the stance chip.
