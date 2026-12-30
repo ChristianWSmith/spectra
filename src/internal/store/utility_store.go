@@ -37,6 +37,7 @@ type utilityPinPayload struct {
 	Zone        string
 	PosJSON     string
 	AngJSON     string
+	EyeZ        *float64
 	PinnedAt    time.Time
 }
 
@@ -54,10 +55,12 @@ func utilityKindOfWeapon(weapon string) string {
 	return models.UtilityWeaponKind(weapon)
 }
 
-// utilityThrowDetail is the throw contract's position and facing, read from grenade_throw detail_json.
+// utilityThrowDetail is the throw contract's position, facing and eye height, read from
+// grenade_throw detail_json. EyeZ is nil when the demo recorded no eye height for the throw.
 type utilityThrowDetail struct {
-	Pos []float64 `json:"pos"`
-	Ang []float64 `json:"ang"`
+	Pos  []float64 `json:"pos"`
+	Ang  []float64 `json:"ang"`
+	EyeZ *float64  `json:"eyeZ"`
 }
 
 // utilityThrow is the grenade_throw event a pin snapshots (ok false when the match has no such row).
@@ -189,6 +192,7 @@ func (s *Store) PinUtility(matchID int64, throwTick int, thrower, kind string) e
 			Zone:        scrub(zone.String),
 			PosJSON:     jsonOrEmpty(d.Pos),
 			AngJSON:     jsonOrEmpty(d.Ang),
+			EyeZ:        d.EyeZ,
 			PinnedAt:    time.Now(),
 		}
 		return writeback.Durable("pin-utility", "couldn't pin the throw", "",
@@ -212,9 +216,9 @@ func jsonOrEmpty(v []float64) string {
 // the admission; the UNIQUE backstop commits nothing rather than failing a Durable op.
 func applyPinUtility(tx *sql.Tx, p *utilityPinPayload) error {
 	if _, err := tx.Exec(`INSERT INTO utility_pins (match_id, throw_seq, throw_tick, thrower, thrower_name,
-		kind, map, round, zone, pos_json, ang_json, pinned_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		kind, map, round, zone, pos_json, ang_json, eye_z, pinned_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.MatchID, p.ThrowSeq, p.ThrowTick, p.Thrower, p.ThrowerName, p.Kind, p.Map, p.Round, p.Zone,
-		p.PosJSON, p.AngJSON, p.PinnedAt); err != nil {
+		p.PosJSON, p.AngJSON, p.EyeZ, p.PinnedAt); err != nil {
 		if isUniqueErr(err) {
 			return nil
 		}
@@ -261,7 +265,7 @@ func (s *Store) ListUtilityPins(kind string) ([]models.UtilityPinRow, error) {
 	// is the moment it came to rest, the decoy_activated row for the same thrower and round at or
 	// after the throw (the nearest one). No such row keeps the explosion tick.
 	q := `SELECT p.match_id, p.throw_seq, p.throw_tick, p.thrower, p.thrower_name, p.kind, p.map, p.round,
-		COALESCE(tz.zone, p.zone), p.pos_json, p.ang_json, p.pinned_at,
+		COALESCE(tz.zone, p.zone), p.pos_json, p.ang_json, p.eye_z, p.pinned_at,
 		m.id IS NOT NULL, ev.tick, ev.attacker, ev.weapon,
 		u.damage, u.flash_ms, u.affected,
 		COALESCE(CASE WHEN p.kind = 'decoy' THEN (
@@ -321,6 +325,7 @@ func (s *Store) scanUtilityPins(stmt string, args []any) ([]models.UtilityPinRow
 		var (
 			r                    models.UtilityPinRow
 			posJSON, angJSON     string
+			eyeZ                 sql.NullFloat64
 			pinnedAt             time.Time
 			matchOK              bool
 			evTick               sql.NullInt64
@@ -334,7 +339,7 @@ func (s *Store) scanUtilityPins(stmt string, args []any) ([]models.UtilityPinRow
 			scoreCT, scoreT      sql.NullInt64
 		)
 		if err := rows.Scan(&r.MatchID, &r.ThrowSeq, &r.ThrowTick, &r.Thrower, &r.ThrowerName, &r.Kind, &r.Map,
-			&r.Round, &r.Zone, &posJSON, &angJSON, &pinnedAt, &matchOK, &evTick, &evAttacker, &evWeapon,
+			&r.Round, &r.Zone, &posJSON, &angJSON, &eyeZ, &pinnedAt, &matchOK, &evTick, &evAttacker, &evWeapon,
 			&damage, &flashMs, &affected, &detTick, &ctName, &tName, &scoreCT, &scoreT, &r.Detail, &detZone, &explodeTick); err != nil {
 			return nil, fmt.Errorf("couldn't load the utility library: %w", err)
 		}
@@ -343,6 +348,10 @@ func (s *Store) scanUtilityPins(stmt string, args []any) ([]models.UtilityPinRow
 		r.ScoreCt, r.ScoreT = int(scoreCT.Int64), int(scoreT.Int64)
 		r.Pos = parseFloats(posJSON)
 		r.Ang = parseFloats(angJSON)
+		if eyeZ.Valid {
+			e := eyeZ.Float64
+			r.EyeZ = &e
+		}
 		switch {
 		case !matchOK:
 			r.State = models.UtilityPinMissing

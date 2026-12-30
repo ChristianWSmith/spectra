@@ -605,12 +605,15 @@ type UtilityPinRow struct {
 	Zone        string `json:"zone"`
 	// CtName and TName are the match's two team names (teams rows; "" when none was recorded),
 	// ScoreCt and ScoreT its final score: the score line a library row names the match with.
-	CtName   string    `json:"ctName"`
-	TName    string    `json:"tName"`
-	ScoreCt  int       `json:"scoreCt"`
-	ScoreT   int       `json:"scoreT"`
-	Pos      []float64 `json:"pos,omitempty"`
-	Ang      []float64 `json:"ang,omitempty"`
+	CtName  string    `json:"ctName"`
+	TName   string    `json:"tName"`
+	ScoreCt int       `json:"scoreCt"`
+	ScoreT  int       `json:"scoreT"`
+	Pos     []float64 `json:"pos,omitempty"`
+	Ang     []float64 `json:"ang,omitempty"`
+	// EyeZ is the demo's eye height above the feet origin at the throw (the pin's snapshot); nil
+	// when the demo recorded none, so the still reads as not available rather than guessed.
+	EyeZ     *float64  `json:"eyeZ,omitempty"`
 	PinnedAt time.Time `json:"pinnedAt"`
 	State    string    `json:"state"`
 	Damage   *int      `json:"damage,omitempty"`

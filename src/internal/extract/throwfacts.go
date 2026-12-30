@@ -27,6 +27,7 @@ type heldGrenade struct {
 	pitch    float64
 	air      bool
 	crouch   bool
+	eyeZ     float64  // the pawn's eye height above its origin; 0 when the demo records none
 	strength *float64 // m_flThrowStrength; nil when unreadable
 	prevTick int      // the holder's previous snapshot's tick (hasPrev)
 	prevPos  r3.Vector
@@ -47,6 +48,7 @@ func readHeldGrenade(pawn *common.Player, w *common.Equipment, tick int) (heldGr
 		pitch:  wrapDegrees(float64(pawn.ViewDirectionY())),
 		air:    pawn.IsAirborne(),
 		crouch: pawn.Flags().Ducking(),
+		eyeZ:   float64(pawnEyeZ(pawn)),
 	}
 	if pe := pawn.PlayerPawnEntity(); pe != nil {
 		if v, ok := pe.PropertyValue("m_pMovementServices.m_flDuckAmount"); ok && v.Float() != 0 {
@@ -105,6 +107,12 @@ func (a *agg) throwSnapshot(key uint64, eq common.EquipmentType) map[string]any 
 		"snapTick":  h.tick,
 		"snapType":  int(h.eq),
 		"throwType": int(eq),
+	}
+	// The eye height is the demo's own value for the pawn at the snapshot (the view's Z offset
+	// the engine keeps), so a projection draws the throw from the eye the demo recorded. The key is
+	// omitted when the demo records none: an absent eye is never guessed.
+	if h.eyeZ != 0 {
+		f["eyeZ"] = h.eyeZ
 	}
 	if h.strength != nil {
 		f["throwStrengthRaw"] = *h.strength
