@@ -57,7 +57,7 @@ func annotatorNickname(kvs *kvstore.KVStoreService) string {
 //
 //nolint:staticcheck // ST1005: the sentences are shown to the user as written
 var (
-	errNicknameEmpty   = errors.New("Enter a nickname for your annotations.")
+	errNicknameEmpty   = errors.New("Enter a nickname for your notes.")
 	errNicknameControl = errors.New("A nickname cannot contain control characters.")
 )
 
@@ -79,7 +79,7 @@ func cleanNickname(name string) (string, error) {
 	return name, nil
 }
 
-// setAnnotatorNickname stores the nickname the annotations are signed with and returns the
+// setAnnotatorNickname stores the nickname the notes are signed with and returns the
 // value as stored (trimmed and capped).
 func setAnnotatorNickname(kvs *kvstore.KVStoreService, name string) (string, error) {
 	clean, err := cleanNickname(name)

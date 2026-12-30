@@ -110,3 +110,15 @@ func TestAnnotatorIdentityService(t *testing.T) {
 		t.Fatalf("GetAnnotatorIdentity after set = %+v, %v; want the same UUID and Ann", after, err)
 	}
 }
+
+// TestAnnotatorNicknameRefusalsAreNotes pins the player-facing sentences of the nickname refusals:
+// the word is notes, and the frontend shows them as the binding passes them through.
+func TestAnnotatorNicknameRefusalsAreNotes(t *testing.T) {
+	kvs := testPrefs(t)
+	if _, err := setAnnotatorNickname(kvs, "   "); err == nil || err.Error() != "Enter a nickname for your notes." {
+		t.Errorf("empty nickname error = %v; want the notes sentence", err)
+	}
+	if _, err := setAnnotatorNickname(kvs, "a\x01b"); err == nil || err.Error() != "A nickname cannot contain control characters." {
+		t.Errorf("control nickname error = %v; want the control sentence", err)
+	}
+}
