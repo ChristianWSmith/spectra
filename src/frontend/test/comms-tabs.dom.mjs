@@ -135,24 +135,24 @@ for (const [n, f, t, s] of [
   ['match_comm_talk_over_teammates', 'percent', 'Talking over teammates', 'OVER %'],
 ]) def(n, 'match', f, t, s);
 for (const [n, f, t] of [
-  ['career_comm_talk_per_round', 'float2', 'Talk time per round (career)'],
-  ['career_comm_talk_per_round_ct', 'float2', 'Talk time per CT round (career)'],
-  ['career_comm_talk_per_round_t', 'float2', 'Talk time per T round (career)'],
-  ['career_comm_share_of_team_talk', 'percent', 'Share of team talk (career)'],
-  ['career_comm_callouts_per_round', 'float2', 'Call-outs per round (career)'],
-  ['career_comm_callout_seconds', 'float1', 'Call-out length (career)'],
-  ['career_comm_talk_over_teammates', 'percent', 'Talking over teammates (career)'],
+  ['career_comm_talk_per_round', 'float2', 'Talk time per round'],
+  ['career_comm_talk_per_round_ct', 'float2', 'Talk time per CT round'],
+  ['career_comm_talk_per_round_t', 'float2', 'Talk time per T round'],
+  ['career_comm_share_of_team_talk', 'percent', 'Share of team talk'],
+  ['career_comm_callouts_per_round', 'float2', 'Call-outs per round'],
+  ['career_comm_callout_seconds', 'float1', 'Call-out length'],
+  ['career_comm_talk_over_teammates', 'percent', 'Talking over teammates'],
   ['career_comm_readable_matches', 'int', 'Matches with readable voice'],
   ['career_matches', 'int', 'Matches'],
 ]) def(n, 'profile', f, t);
 for (const [n, f, t] of [
-  ['map_comm_talk_per_round', 'float2', 'Talk time per round (map)'],
-  ['map_comm_talk_per_round_ct', 'float2', 'Talk time per CT round (map)'],
-  ['map_comm_talk_per_round_t', 'float2', 'Talk time per T round (map)'],
-  ['map_comm_callouts_per_round', 'float2', 'Call-outs per round (map)'],
-  ['map_comm_callout_seconds', 'float1', 'Call-out length (map)'],
-  ['map_comm_talk_over_teammates', 'percent', 'Talking over teammates (map)'],
-  ['map_comm_readable_matches', 'int', 'Matches with readable voice (map)'],
+  ['map_comm_talk_per_round', 'float2', 'Talk time per round'],
+  ['map_comm_talk_per_round_ct', 'float2', 'Talk time per CT round'],
+  ['map_comm_talk_per_round_t', 'float2', 'Talk time per T round'],
+  ['map_comm_callouts_per_round', 'float2', 'Call-outs per round'],
+  ['map_comm_callout_seconds', 'float1', 'Call-out length'],
+  ['map_comm_talk_over_teammates', 'percent', 'Talking over teammates'],
+  ['map_comm_readable_matches', 'int', 'Matches with readable voice'],
   ['map_matches', 'int', 'Matches'],
 ]) def(n, 'map', f, t);
 const idOf = (name) => DEFS.find((d) => d.name === name).id;
@@ -318,6 +318,10 @@ let cards = cardsOf(root);
 check('the Communication card pile holds the seven career cards', cards.length === 7, String(cards.length));
 check('the basis line reads N of M matches with readable voice', text(root.querySelector('.prof-comms')).startsWith('2 of 3 matches with readable voice'),
   text(root.querySelector('.prof-comms')).slice(0, 80));
+const cardOf = (prefix) => cards.find((c) => c.startsWith(prefix)) ?? '';
+check('the career share and over-teammates cards read the stored fraction as a percent (40%, 50%), once',
+  /\b40(\.0)?%/.test(cardOf('Share of team talk')) && !/4000/.test(cardOf('Share of team talk')) && /\b50(\.0)?%/.test(cardOf('Talking over teammates')) && !/5000/.test(cardOf('Talking over teammates')),
+  JSON.stringify([cardOf('Share of team talk'), cardOf('Talking over teammates')]));
 check('the CT and T talk cards are both shown, beside the combined one', cards.some((c) => c.startsWith('Talk time per CT round')) && cards.some((c) => c.startsWith('Talk time per T round')));
 const basisAll = text(root.querySelector('.prof-comms'));
 const scopedRoot = await mountSurface({ which: 'profile', context: { matchId: null, steamId: ALPHA, round: null }, props: { tab: 'communication', scope: { window: '5', map: 'de_mirage', side: 'ct', baseline: 'all_other' } } });
