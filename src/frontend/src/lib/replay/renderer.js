@@ -90,11 +90,8 @@ import { LIFETIME_OVERLAY_ALPHA, remainingLifetimeFraction } from './lifetime.js
 import { cellsAt, fireCellKey } from './firecells.js';
 import { journalCellsAt, journalExtentU, smokeVoxKey, VOX_CELL_U, VOX_CENTER } from './smokevoxels.js';
 // fmt.js chatTag — the ONE chat display rule's tag spelling (drawChat).
-// The seconds clock (fmtClock over tickSeconds) used to ride here too,
-// aliased as fmtClockSecs for the bottom playback readout's `loop:`
-// line — that readout moved to the DOM control group
-// (Replay.svelte .rp-ctrl-list), which formats the SAME times through
-// fmt.js itself; the renderer no longer owns any clock text.
+// The renderer owns no clock text: the DOM control group (Replay.svelte
+// .rp-ctrl-list) formats times through fmt.js itself.
 import { chatTag } from '../fmt.js';
 import { chartToken, onChartThemeChange } from '../chartcolors.js';
 import { teamNames, teamIdentityRole } from '../teams.js';
@@ -1222,8 +1219,6 @@ export function unionArcs(discs) {
 // decay to 0 at `durS` seconds of DEMO time, 0 outside the window
 // (before the event — a scrub past it — and after it). Pure, tick-only:
 // seek-correct by construction and self-clearing (nothing to reset).
-// (The tracers no longer window through it — their lifetime is the
-// TRAVEL_S travel, see strokeTracer/tracerProgress.)
 // `tickRate <= 0` or a non-finite start yields 0 (never a stuck flash).
 export function windowAlpha(tick, startTick, tickRate, durS) {
   if (!Number.isFinite(tick) || !Number.isFinite(startTick)) return 0;
@@ -1338,10 +1333,8 @@ export function heRingRadius(k, screenPerUnit) {
   return HE_RING_START_PX + kk * (maxPx - HE_RING_START_PX);
 }
 
-// fireJump — the seek/frame-jump detector — was removed with the
-// attack-edge firing indicator: tracers no longer arm from state edges
-// (bullets.js's pre-derived rows are seek-correct by construction —
-// nothing to re-seed across a scrub). Shot derivation and its own
+// Tracers come from bullets.js's pre-derived rows, which are seek-correct by
+// construction (nothing to re-seed across a scrub). Shot derivation and its
 // continuity rules are pinned by src/lib/bullets.test.js.
 
 // killEndTick — the death-marker lifetime (spec 28): an X drawn for a kill
@@ -4688,10 +4681,8 @@ export function createRenderer(
     }
   }
 
-  // stepFiring / the attack-edge arming was removed with the tracer
-  // rework: tracers no longer arm per-draw from state edges. The rows
-  // come pre-derived from setBullets (lib/replay/bullets.js — the ONE
-  // shot filter, tested in src/lib/bullets.test.js), so there is no
+  // Tracers come pre-derived from setBullets (lib/replay/bullets.js — the
+  // ONE shot filter, tested in src/lib/bullets.test.js), so there is no
   // edge state to re-seed across a seek and no per-draw detector.
 
   // hvOutline — THE high vis outline call (replay/outline.js): the two-tone 1 px line around the
@@ -5488,12 +5479,9 @@ export function createRenderer(
   //                   measures no DOM either way), sized to this ONE
   //                   occupant: a small icon cell (~36 px, below) that
   //                   exists only while theater mode is on (the region
-  //                   is empty otherwise). It used to be the control
-  //                   group's 0.28 × cssW share (7450c5b, when
-  //                   .rp-ctrl-list sat TOP-LEFT); b5d21bf moved that
-  //                   group bottom-right and left this button behind —
-  //                   keeping the share skewed the score box rightward
-  //                   whenever the stage narrowed (events panel open).
+  //                   is empty otherwise). The control group does not
+  //                   reserve a share of cssW: the score box would skew
+  //                   rightward whenever the stage narrowed.
   //   top-center    — score + round clock box (drawHUD), HUD_PAD anchors.
   //   top-right     — kill feed (drawKillFeed), KILL_FEED_EDGE anchors —
   //                   the gameplay record: it NEVER ellipsizes, and the
@@ -5501,10 +5489,9 @@ export function createRenderer(
   //                   measured FIRST every frame (killFeedLayout) and the
   //                   box lays into [leftBound, feedLeft − SCORE_FEED_GAP].
   //   bottom-left   — in-game chat (drawChat), KILL_FEED_EDGE anchors.
-  //                   The bottom playback readout that used to
-  //                   stack above it is gone: follow / loop / skip-freeze
-  //                   / camera / packNote are DOM rows of the control
-  //                   group, so snapshots carry gameplay only.
+  //                   Follow / loop / skip-freeze / camera / packNote are
+  //                   DOM rows of the control group, so snapshots carry
+  //                   gameplay only.
   //   bottom-right  — CONTROL GROUP, DOM (Replay.svelte .rp-ctrl-list):
   //                   right/bottom 8 px, max-width 0.28 × stage — at its
   //                   widest its left edge lands at 72% of the stage,
@@ -6439,9 +6426,7 @@ export function createRenderer(
   // corner (adjacent to the edge) and the stack grows upward on the feed's PITCH. Returns { rows, top } where `top`
   // is the stack's top edge — cssH when nothing is in scope (the empty
   // rows short-circuit drawChat before `top` matters). The bottom-left
-  // corner is the CHAT's alone now: the playback readout that used to
-  // stack 8 px above this moved to the DOM control group, so nothing
-  // else reads `top`.
+  // corner is the CHAT's alone: nothing else reads `top`.
   function chatLayout() {
     if (!hud || !hud.round || !Number.isFinite(hud.round.number)) return { rows: [], top: cssH };
     const st = engine.state;
@@ -6687,8 +6672,8 @@ export function createRenderer(
     // entities at the followed player — a mismatched frame that NOTHING
     // repaints while PAUSED (the engine's per-frame draw stops and the
     // smart settle loop is disabled while following), which is why one
-    // zoom used to snap it back (input.js's zoomAt → draw is a second
-    // draw whose key now reads the follow-recentred camera). With the
+    // zoom would snap it back (input.js's zoomAt → draw is a second
+    // draw whose key reads the follow-recentred camera). With the
     // camera final before ANY layer paints, the radar key, the radar
     // paint and the entities all read ONE camera in one draw — and
     // radarMoving() sees follow motion on the frame it happens instead

@@ -940,9 +940,7 @@ func (s *Store) GetUtility(matchID int64) ([]models.UtilityEvent, bool, error) {
 // ClassCT/ClassT/ClassWhy* fields are the STORED round_side_classes rows,
 // fetched verbatim — a match with no stored rows (never analyzed) reads ""/"" for both sides, which
 // the UI renders as its honest "unknown" chip; this function never
-// re-classifies (the retired read-time fill lived in analytics.EconomyRows
-// and survives only as the reference oracle in internal/analytics' eco
-// equivalence test). PistolRound derives from the STORED round label
+// re-classifies. PistolRound derives from the STORED round label
 // (round_classifications.label = "pistol") — the same label the round
 // chips render, so the two can never disagree; it is a stored fact, not a
 // rule re-derivation. LossBonusCT/T are round_loss_bonus.loss_bonus (the

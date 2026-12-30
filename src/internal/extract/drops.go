@@ -19,9 +19,8 @@ import (
 // the victim's last per-frame sample before the death. So the kill-time
 // inventory read IS authoritative and there is deliberately NO
 // last-known-inventory fallback map here (a second path nothing can
-// exercise is dead code, not evidence — cf. the no-legacy-fallback rule
-// in AGENTS.md; the diag re-run is how a future parser bump re-verifies
-// the seam).
+// exercise is dead code, not evidence; the diag re-run is how a future
+// parser bump re-verifies the seam).
 //
 // The rules are the user's stated drop rules (implemented regardless of
 // the game's own defaults — see CS2.md "Death drops" for where CS2's

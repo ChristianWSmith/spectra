@@ -53,9 +53,8 @@ import { LAST_TICK } from '../nav.js';
 import { defaultVideoBitrate, VIDEO_BITRATE_FLOOR } from './exportSink.mp4.js';
 
 // The resolution choices, in the order the selector shows them. The key is the
-// stored value; the label (strings/export.js) is what the user reads. Settings
-// saved with an older key (480p, 720p, 1080p) fail validation and load as the
-// default (fhd), like any other unknown value.
+// stored value; the label (strings/export.js) is what the user reads. An unknown
+// stored value fails validation and loads as the default (fhd).
 export const EXPORT_RESOLUTIONS = Object.freeze({
   sd: Object.freeze({ width: 720, height: 480 }),
   hd: Object.freeze({ width: 1280, height: 720 }),
@@ -448,10 +447,6 @@ export function parseExportSettings(raw, fallback = defaultExportSettings()) {
   for (const k of EXPORT_DROP_KINDS) out.overlays.drops[k] = pickOf(dr[k], isBool, f.overlays.drops[k]);
   for (const t of EXPORT_TEAMS) {
     out.visibility.teams[t] = pickOf(vis[t], isBool, f.visibility.teams[t]);
-  }
-  // Both teams hidden (an older save) reads as none hidden: at most one is hidden.
-  if (EXPORT_TEAMS.every((t) => out.visibility.teams[t] === false)) {
-    for (const t of EXPORT_TEAMS) out.visibility.teams[t] = true;
   }
   for (const t of EXPORT_TEAMS) {
     const tv = obj(vt[t]);

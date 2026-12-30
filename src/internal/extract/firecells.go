@@ -29,7 +29,7 @@ import (
 // fires.go — the tracks stream's sibling, keyed by ROUND + inferno
 // entity id), never into SQLite: this is derived replay geometry and a
 // match without it simply draws the circle it draws today
-// (pre-release policy: absence is ordinary runtime behavior).
+// (absence is ordinary runtime behavior).
 //
 // Round scoping: inferno entities die with their round, and entity
 // ids are reused across the demo, so the sampler's change-compression

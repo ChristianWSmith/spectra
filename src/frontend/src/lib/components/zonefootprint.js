@@ -16,9 +16,7 @@ import { unionRects, unionPieces, convexMinus, convexContains, isConvex, areaOf,
 //
 // Status (what the zone layer can say about this pack):
 //   'ok'        — at least one zone has a footprint to draw.
-//   'reextract' — the pack has zone volumes but none has an outline to draw
-//                 (a volume with no area in the top-down view, so no footprint).
-//   'missing'   — the pack has no zone geometry, or no pack at all. Vertigo
+//   'missing'   — the pack has no zone geometry with a footprint, or no pack at all. Vertigo
 //                 reads this way only because it is a RESERVES map group in
 //                 the install (gamemodes.txt grouptype; CS2.md "Competitive
 //                 template map groups"), so it is outside the default map
@@ -35,11 +33,9 @@ import { unionRects, unionPieces, convexMinus, convexContains, isConvex, areaOf,
 export function zoneOutlines(meta) {
   const places = meta && Array.isArray(meta.places) ? meta.places : [];
   const zones = [];
-  let hasVolume = false;
   for (let i = 0; i < places.length; i++) {
     const p = places[i];
     if (!p || typeof p !== 'object') continue;
-    if (Array.isArray(p.planes) && p.planes.length) hasVolume = true;
     const poly = Array.isArray(p.footprint) ? p.footprint.filter(isPair) : [];
     if (poly.length < 3) continue;
     const c = Array.isArray(p.centroid) ? p.centroid : p.origin;
@@ -57,9 +53,7 @@ export function zoneOutlines(meta) {
       zMax: isFiniteN(p.zMax) ? p.zMax : null,
     });
   }
-  let status = 'ok';
-  if (!zones.length) status = hasVolume ? 'reextract' : 'missing';
-  return { status, zones };
+  return { status: zones.length ? 'ok' : 'missing', zones };
 }
 
 // Zone resolution does NOT live here: a point's zone is data, stored per event

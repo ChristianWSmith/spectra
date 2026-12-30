@@ -44,10 +44,7 @@ const (
 //
 // The buy thresholds are NOT here: they are the four loadout item-lists
 // (models.BuyLoadouts, persisted in buy_loadouts) DERIVED against the
-// current extracted prices on every read (models/buyloadouts.go). The
-// analysis_config eco_full_buy / eco_force columns are retired — nothing
-// reads them; an old database keeps them as dead columns (pre-release
-// policy: no ensure-column/ALTER path).
+// current extracted prices on every read (models/buyloadouts.go).
 type AnalysisConfig struct {
 	TradeWindowS float64 `json:"tradeWindowS"`
 	// BlindFloorMS is the user-settable flash blind floor (milliseconds): a blind

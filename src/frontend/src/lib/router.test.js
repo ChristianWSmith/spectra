@@ -78,18 +78,6 @@ test('the Match tabs are 9 (Weapons merged into Aim, CR3-070), with no Heatmaps 
   assert.equal(parseHash('#/match/42/positioning').tab, 'Positioning');
 });
 
-test('#/match/:id/round/:n — a round opens on the Rounds tab, expanded (negative rounds allowed)', () => {
-  // A round is no longer a page: the old round link lands on the Rounds tab with the round asked open.
-  assert.deepEqual(parseHash('#/match/42/round/7'), { name: 'match', id: 42, tab: 'Rounds', query: { round: 7 } });
-  assert.deepEqual(parseHash('#/match/42/round/0'), { name: 'match', id: 42, tab: 'Rounds', query: { round: 0 } });
-  // The redirected link keeps ?back= (the origin path for the return trip).
-  const rd = parseHash('#/match/5/round/7?back=match/5/rounds');
-  assert.deepEqual(rd, { name: 'match', id: 5, tab: 'Rounds', query: { round: 7, back: 'match/5/rounds' } });
-  // An empty query string is not a query.
-  assert.equal('query' in parseHash('#/replay/5?'), false);
-});
-
-
 // The standalone Reports page is gone (owner, 2026-12-13): its hash is an
 // unknown route and falls through to the library default, like any stale hash.
 test('#/reports and #/reports/:id are unknown routes (library default)', () => {
@@ -144,7 +132,7 @@ test('routes outside the table fall through to the library', () => {
     '#',
     '#/library',
     '#/match/42',
-    '#/match/42/round/7',
+    '#/match/42/scoreboard',
     '#/player/76561198012345678',
     '#/nope/42',
     '#/replay/42',
