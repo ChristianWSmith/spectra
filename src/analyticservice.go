@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -157,6 +158,10 @@ type HeatmapGrid struct {
 	// it, empty rasters included (one contract, no zero special case).
 	Pad   float64   `json:"pad"`
 	Cells []float64 `json:"cells"` // row-major w*h, time-weighted (seconds) or counts
+	// Voice is set on the comms grid of one match whose voice is not present
+	// (models.VoiceAbsent or models.VoiceUnknown): the cells are then empty and
+	// the view says why instead of showing an empty map. Empty otherwise.
+	Voice string `json:"voice,omitempty"`
 }
 
 // heatmapGridSide/heatmapPad and the raster arithmetic live in heatmap.go
@@ -1513,11 +1518,14 @@ func (s *AnalyticsService) GetKillTags(matchID int64, kind string) ([]models.Kil
 // DATA-BOUNDARY-EXCEPTION-6 — The presence/heatmap raster buckets raw import facts into cells in the service — never stored, never freshness-tracked, shared with no other surface; declared in PRODUCT.md carve-out 1 (service bucketing).
 func (s *AnalyticsService) GetHeatmap(matchID int64, kind string, f HeatmapFilter) (HeatmapGrid, error) {
 	switch kind {
-	case "presence", "kills", "deaths", "damage":
+	case "presence", heatmapKindComms, "kills", "deaths", "damage":
 	default:
 		if _, ok := grenadeHeatmapKinds[kind]; !ok {
 			return HeatmapGrid{}, fmt.Errorf("unknown heatmap type %q", kind)
 		}
+	}
+	if kind == heatmapKindComms {
+		return s.commsHeatmap(matchID, f)
 	}
 	if kind == "presence" {
 		// The one phase with real work (sidecar read + decode + two frame
@@ -1619,9 +1627,32 @@ func presenceSourceFor(st *store.Store, matchID int64) (presenceSource, error) {
 // heatmap's own: it does not import the replay sidecar's constant.
 const heatmapFrameRate = 64
 
+// sidecarData is one match's decoded sidecar inputs for a raster kind: its
+// frames in stored order and, for a kind that reads voice, its voice facts
+// sorted by tick.
+type sidecarData struct {
+	frames []asidecar.Frame
+	voice  []asidecar.VoiceFact
+}
+
+// sidecarKind is one heatmap kind read from the match sidecars. walk emits one
+// match's points for the bounds walk (extent) or the deposit walk; progress
+// reports (done, total) over the frames it has walked. The walk returns the
+// first error emit returns.
+type sidecarKind struct {
+	kind      string
+	readVoice bool
+	walk      func(src presenceSource, d sidecarData, extent bool,
+		progress func(done, total int), emit func(heatPoint) error) error
+}
+
+// presenceKind is the presence raster's kind (presenceWalk).
+var presenceKind = sidecarKind{kind: "presence", walk: presenceWalk}
+
 // presenceRaster accumulates time-weighted dwell per cell over one or more
 // matches into ONE shared raster (the career heatmap's single-grid rule; the
-// match heatmap is the one-source case).
+// match heatmap is the one-source case). See sidecarRaster for the shared
+// loading, progress and memory rules.
 //
 // FREEZE TIME IS NOT COUNTED: every frame whose tick falls inside its
 // match's round freeze window is skipped in BOTH passes (inFreezeTime — the
@@ -1630,10 +1661,50 @@ const heatmapFrameRate = 64
 // steam/team go through keep. The layer z band (f.zInBand) is applied in
 // BOTH passes, so the raster's bounds describe only the kept samples and no
 // dropped sample deposits dwell. dt is per match (its own sample rate).
-//
-// skipNoSidecar: a match with no sidecar (no replay positions) contributes
-// nothing when true; when false its load error stands (the match heatmap's
-// "couldn't load the heatmap").
+func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage string, done, total int), skipNoSidecar bool) (HeatmapGrid, error) {
+	return sidecarRaster(presenceKind, srcs, f, progress, skipNoSidecar)
+}
+
+// presenceWalk emits one match's presence points: every 8th frame in the
+// extent walk (the bounds), every counted frame in the deposit walk (the
+// dwell), each alive player's first sighting with its Z. Freeze frames and
+// rounds with no tick mapping are population rules of both walks.
+func presenceWalk(src presenceSource, d sidecarData, extent bool,
+	progress func(done, total int), emit func(heatPoint) error) error {
+	dt := 1.0 / heatmapFrameRate
+	n := len(d.frames)
+	for j, fr := range d.frames {
+		if j&63 == 0 && n > 0 {
+			progress(j, n)
+		}
+		if extent && j%8 != 0 {
+			continue
+		}
+		rn, found := store.RoundForTick(src.rounds, int(fr.Tick))
+		if !found {
+			continue
+		}
+		// Freeze frames are not live play (inFreezeTime): they set no bounds
+		// and deposit no dwell, so the per-player dt stays honest for the
+		// frames that DO count.
+		if inFreezeTime(src.rounds, int(fr.Tick)) {
+			continue
+		}
+		for _, p := range asidecar.FirstSightings(fr.Players) {
+			if err := emit(heatPoint{X: float64(p.X), Y: float64(p.Y), Z: float64(p.Z), HasZ: true,
+				Weight: dt, MatchID: src.matchID, Round: rn,
+				Subject: strconv.FormatUint(p.SteamID, 10)}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// sidecarRaster rasters one sidecar kind over one or more matches into ONE
+// shared raster. The point stream: the extent walk and the deposit walk both
+// come from kind.walk; the round range, the player list, the team side and the
+// z band are applied by rasterPoints to the points the walk yields.
 //
 // progress reports spectra:heatmap-progress as ONE figure over the whole
 // generate, load and raster alike. Every source owns two units (its load
@@ -1649,12 +1720,13 @@ const heatmapFrameRate = 64
 //
 // skipNoSidecar: a match with no sidecar (no replay positions) contributes
 // nothing when true; when false its load error stands (the match heatmap's
-// "couldn't load the heatmap").
+// "couldn't load the heatmap"). A corrupt or unreadable analysis file is the
+// same unreadable error for every kind.
 //
-// Memory: a one-source raster keeps its decoded stream between the passes
+// Memory: a one-source raster keeps its decoded data between the passes
 // (one decode). A multi-source raster decodes one match at a time and reloads
-// each sidecar for the add pass, so no more than one match's frames are held.
-func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage string, done, total int), skipNoSidecar bool) (HeatmapGrid, error) {
+// each sidecar for the add pass, so no more than one match's data is held.
+func sidecarRaster(kind sidecarKind, srcs []presenceSource, f HeatmapFilter, progress func(stage string, done, total int), skipNoSidecar bool) (HeatmapGrid, error) {
 	emit := progress
 	if emit == nil {
 		emit = func(string, int, int) {}
@@ -1680,22 +1752,28 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 	report()
 	// Whole analysis stream, read with honest per-block progress
 	// (asidecar.Open → Frames, one callback per block).
-	load := func(src presenceSource, cb func(done, total int)) ([]asidecar.Frame, bool, error) {
+	load := func(src presenceSource, cb func(done, total int)) (sidecarData, bool, error) {
 		dir := filepath.Join(data.MatchesDir(), strconv.FormatInt(src.matchID, 10))
 		r, err := asidecar.Open(dir)
 		if err == nil {
-			var frames []asidecar.Frame
-			if frames, err = r.Frames(math.MinInt32, math.MaxInt32, cb); err == nil {
-				return frames, true, nil
+			var d sidecarData
+			if d.frames, err = r.Frames(math.MinInt32, math.MaxInt32, cb); err == nil {
+				if !kind.readVoice {
+					return d, true, nil
+				}
+				if d.voice, err = r.Voice(math.MinInt32, math.MaxInt32); err == nil {
+					slices.SortStableFunc(d.voice, func(a, b asidecar.VoiceFact) int { return cmp.Compare(a.Tick, b.Tick) })
+					return d, true, nil
+				}
 			}
 		}
 		if skipNoSidecar && errors.Is(err, os.ErrNotExist) {
-			return nil, false, nil
+			return sidecarData{}, false, nil
 		}
 		if errors.Is(err, os.ErrNotExist) || errors.Is(err, asidecar.ErrCorrupt) {
-			return nil, false, asidecar.Unreadable(err)
+			return sidecarData{}, false, asidecar.Unreadable(err)
 		}
-		return nil, false, fmt.Errorf("couldn't load the heatmap: %w", err)
+		return sidecarData{}, false, fmt.Errorf("couldn't load the heatmap: %w", err)
 	}
 	sideOf := make(map[int64]func(steamID string, round int) string, len(srcs))
 	for _, src := range srcs {
@@ -1705,13 +1783,8 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 		return sideOf[matchID](steamID, round)
 	}
 
-	// The point stream: the extent walk yields every 8th frame's points (the
-	// bounds), the deposit walk every counted frame's (the dwell). Freeze frames
-	// and rounds with no tick mapping are population rules of both walks; the
-	// round range, the player list, the team side and the z band are applied by
-	// rasterPoints to the points this stream yields.
 	present := make([]bool, len(srcs))
-	var cachedFrames []asidecar.Frame // the one source's frames, held between the walks
+	var cached sidecarData // the one source's data, held between the walks
 	stream := func(extent bool, visit func([]heatPoint) error) error {
 		var buf []heatPoint
 		flush := func() error {
@@ -1722,9 +1795,15 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 			buf = buf[:0]
 			return err
 		}
-		dt := 1.0 / heatmapFrameRate
+		emitPoint := func(p heatPoint) error {
+			buf = append(buf, p)
+			if len(buf) == heatPointBatch {
+				return flush()
+			}
+			return nil
+		}
 		for i, src := range srcs {
-			var frames []asidecar.Frame
+			var d sidecarData
 			addBase, addWidth := 0.5, 0.5
 			if !single {
 				addBase, addWidth = 0.75, 0.25
@@ -1747,18 +1826,18 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 				}
 				frac[2*i] = 1
 				present[i] = true
-				frames = loaded
+				d = loaded
 				if single {
-					cachedFrames = frames
+					cached = d
 				}
 			} else {
 				if !present[i] {
 					continue
 				}
-				frames = cachedFrames
+				d = cached
 				if !single {
 					// A multi-source deposit walk reloads each sidecar (one match's
-					// frames held at a time); the reload fills the raster unit's
+					// data held at a time); the reload fills the raster unit's
 					// third quarter.
 					reloaded, _, err := load(src, func(done, total int) {
 						if total > 0 {
@@ -1769,42 +1848,19 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 					if err != nil {
 						return err
 					}
-					frames = reloaded
+					d = reloaded
 				}
 			}
-			n := float64(len(frames))
-			for j, fr := range frames {
-				if j&63 == 0 && n > 0 {
-					if extent {
-						frac[2*i+1] = 0.5 * float64(j) / n
-					} else {
-						frac[2*i+1] = addBase + addWidth*float64(j)/n
-					}
-					report()
+			walkProgress := func(j, n int) {
+				if extent {
+					frac[2*i+1] = 0.5 * float64(j) / float64(n)
+				} else {
+					frac[2*i+1] = addBase + addWidth*float64(j)/float64(n)
 				}
-				if extent && j%8 != 0 {
-					continue
-				}
-				rn, found := store.RoundForTick(src.rounds, int(fr.Tick))
-				if !found {
-					continue
-				}
-				// Freeze frames are not live play (inFreezeTime): they set no bounds
-				// and deposit no dwell, so the per-player dt stays honest for the
-				// frames that DO count.
-				if inFreezeTime(src.rounds, int(fr.Tick)) {
-					continue
-				}
-				for _, p := range asidecar.FirstSightings(fr.Players) {
-					buf = append(buf, heatPoint{X: float64(p.X), Y: float64(p.Y), Z: float64(p.Z), HasZ: true,
-						Weight: dt, MatchID: src.matchID, Round: rn,
-						Subject: strconv.FormatUint(p.SteamID, 10)})
-					if len(buf) == heatPointBatch {
-						if err := flush(); err != nil {
-							return err
-						}
-					}
-				}
+				report()
+			}
+			if err := kind.walk(src, d, extent, walkProgress, emitPoint); err != nil {
+				return err
 			}
 			if err := flush(); err != nil {
 				return err
@@ -1819,7 +1875,7 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 		return nil
 	}
 
-	grids, err := rasterPoints(stream, []string{"presence"}, f, sideAt)
+	grids, err := rasterPoints(stream, []string{kind.kind}, f, sideAt)
 	if err != nil {
 		return HeatmapGrid{}, err
 	}

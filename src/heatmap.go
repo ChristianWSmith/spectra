@@ -616,11 +616,18 @@ func rasterEventStream(stream eventRowStream, kinds []string, f HeatmapFilter,
 	return rasterPoints(eventHeatStream(stream, kinds), kinds, f, sideAt)
 }
 
-// validHeatmapKind rejects a kind no match-set heatmap rasters: presence, the
-// event kinds, the signed kd combine, and the per-grenade kinds.
+// emptyHeatGrid is the grid of a kind with no plotted point: the bounds are
+// zero, the cells are all zero, and the pad is the kernel reach as usual.
+func emptyHeatGrid(kind string) HeatmapGrid {
+	return HeatmapGrid{Kind: kind, W: heatmapGridSide, H: heatmapGridSide,
+		Pad: heatmapPad, Cells: make([]float64, heatmapGridSide*heatmapGridSide)}
+}
+
+// validHeatmapKind rejects a kind no match-set heatmap rasters: presence, comms,
+// the event kinds, the signed kd combine, and the per-grenade kinds.
 func validHeatmapKind(kind string) error {
 	switch kind {
-	case "presence", "kills", "deaths", "damage", "kd":
+	case "presence", heatmapKindComms, "kills", "deaths", "damage", "kd":
 		return nil
 	}
 	if _, ok := grenadeHeatmapKinds[kind]; !ok {
@@ -641,6 +648,26 @@ func validHeatmapKind(kind string) error {
 func matchSetHeatmap(st *store.Store, matchIDs []int64, kind string, f HeatmapFilter) (HeatmapGrid, error) {
 	if err := validHeatmapKind(kind); err != nil {
 		return HeatmapGrid{}, err
+	}
+	if kind == heatmapKindComms {
+		// A match whose voice is not present has no talk to plot (its status says
+		// why, on the match view); it adds nothing to the pool and is not loaded.
+		srcs := make([]presenceSource, 0, len(matchIDs))
+		for _, id := range matchIDs {
+			v, err := st.MatchVoice(id)
+			if err != nil {
+				return HeatmapGrid{}, err
+			}
+			if v.Status != models.VoicePresent {
+				continue
+			}
+			src, err := presenceSourceFor(st, id)
+			if err != nil {
+				return HeatmapGrid{}, err
+			}
+			srcs = append(srcs, src)
+		}
+		return sidecarRaster(commsKind(nil), srcs, f, nil, true)
 	}
 	if kind == "presence" {
 		srcs := make([]presenceSource, 0, len(matchIDs))

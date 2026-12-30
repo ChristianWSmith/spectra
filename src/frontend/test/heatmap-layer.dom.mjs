@@ -1154,7 +1154,9 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   // Re-pointed 2026-12-12 with the overlay: the gate moved INSIDE the
   // <HeatmapLayer> children block, so the nearest `{#if grid}` before the
   // legend markup is still that gate.
-  const legendGateAt = heatSrc.lastIndexOf('{#if grid}', legendAt);
+  // The gate also drops the legend for a voice-status grid (comms absent or unknown: the card
+  // says why in place of the map), so the nearest gate is `{#if grid && !voiceNote}`.
+  const legendGateAt = heatSrc.lastIndexOf('{#if grid', legendAt);
   check(
     'the legend is gated on the grid: no empty reserved band over the radar before a raster',
     legendGateAt > panelAt && legendGateAt < legendAt && heatSrc.indexOf('{/if}', legendAt) > legendAt,

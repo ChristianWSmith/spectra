@@ -21,6 +21,15 @@ import (
 // import key distinct.
 func seedCareerMatch(t *testing.T, st *store.Store, sha string, events []models.Event) int64 {
 	t.Helper()
+	return seedCareerMatchWith(t, st, sha, events,
+		[]models.Round{{Number: 1, Winner: "ct", StartTick: 0, EndTick: 1000}}, models.VoiceAbsent)
+}
+
+// seedCareerMatchWith is seedCareerMatch with the match's rounds and voice
+// status given (the voice raster reads both).
+func seedCareerMatchWith(t *testing.T, st *store.Store, sha string, events []models.Event,
+	rounds []models.Round, voice string) int64 {
+	t.Helper()
 	id, err := st.CreateMatchRow("/d-"+sha+".dem", sha, 1)
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
@@ -40,9 +49,10 @@ func seedCareerMatch(t *testing.T, st *store.Store, sha string, events []models.
 			{SteamID: "100", Side: "ct", Name: "a"},
 			{SteamID: "200", Side: "t", Name: "b"},
 		},
-		Rounds:     []models.Round{{Number: 1, Winner: "ct", StartTick: 0, EndTick: 1000}},
+		Rounds:     rounds,
 		RoundSides: []models.RoundPlayerSide{{Round: 1, SteamID: "100", Side: "ct"}, {Round: 1, SteamID: "200", Side: "t"}},
 		Events:     events,
+		Voice:      models.VoiceProvenance{Status: voice},
 	}
 	if err := st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)

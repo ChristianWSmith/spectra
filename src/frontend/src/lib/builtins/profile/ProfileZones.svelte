@@ -19,7 +19,7 @@
   import {
     S, errText, metricCatalog, settledValue, loadThen, whileCurrent,
     subscribeActiveZones, zoneEpoch, seed, remember,
-    ZonesRadar, HeatControls, ErrorBanner,
+    ZonesRadar, HeatControls, ErrorBanner, ZONE_KIND_GROUPS,
     filterKey, teamIdsFor, fetchFilter, zoneDefaults, zoneUnit,
     zoneRegion, heatRegionTakesBBox, ZoneEvents, zoneRasterName,
   } from 'spectra/helpers';
@@ -234,6 +234,7 @@
     <ErrorBanner ondismiss={() => (error = '')} dismissLabel={S.heatmaps.dismissError}>{error}</ErrorBanner>
   {/if}
   <HeatControls
+    kindGroups={ZONE_KIND_GROUPS}
     bind:kind
     bind:team
     layers={packLayers}

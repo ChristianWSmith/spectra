@@ -106,6 +106,12 @@ const (
 	// too: every replay opens with them, and Settings writes them.
 	// The Library's dismissed import-problem mark (library_problems_dismissed: {id, at})
 	// is frontend-owned too: read and written through the kvstore service (importproblems.js).
+
+	// prefsAnnotatorUUIDKey is this install's annotator id (a v4 UUID, created on first need by
+	// annotatorUUID) and prefsAnnotatorNicknameKey the nickname the annotations are signed with.
+	// Both are read and written only by annotator.go; annotation documents are keyed by the UUID.
+	prefsAnnotatorUUIDKey     = "annotator_uuid"
+	prefsAnnotatorNicknameKey = "annotator_nickname"
 )
 
 // prefsFilename returns the path of the on-disk prefs file, creating the
