@@ -44,11 +44,15 @@ could hear whom under alltalk/proximity).
 stream into `<matchDir>/voice/<steamid>.opus`, and one fixed 16-byte-record
 `<steamid>.idx` per player (tick, offset, section, len, flags bit0=caster)
 is written at Close — deliberately beside the audio, **not** in SQLite
-(`schema.sql`: voice is ~77% of a match's rows). SQLite keeps only the
-`voice_presence` header (`internal/store/voice.go`): chunk/player/caster
-counts, `key_found`, out sample rate. Golden baseline
-(`internal/integration/golden_test.go`): de_cache = **123,507 chunks / 10
-XUIDs / 0 casters**, with a "casters == 0" safety net.
+(`schema.sql`: voice is ~77% of a match's rows). The replay sidecar's
+`meta.json` holds the badge header (`VoiceHeader`: chunk/player/caster counts,
+`key_found`, out sample rate). There is no `voice_presence` table. SQLite
+keeps one per-match presence fact, `match_voice` (`internal/store/match_voice.go`,
+`status` present/absent/unknown, written by `SaveExtracted`). The analysis
+sidecar holds the voice facts (tick, speaker, caster, section; no audio) in its
+voice section. Golden baseline (`internal/integration/golden_test.go`): de_cache
+= **121,900 chunks / 10 XUIDs / 0 casters** (post-gate; 123,507 was the
+pre-gate count), with a "casters == 0" safety net.
 
 **Serve.** `src/voiceservice.go` (`VoiceService` bindings):
 `GetVoicePresence` (badge, gated on the sidecar index), `GetVoicePlayers`,
