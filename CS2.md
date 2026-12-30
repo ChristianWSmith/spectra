@@ -1590,7 +1590,8 @@ at the end of the section.
   2024-02-06 update; distinct final-10 s samples added 2023-10-17).
   Cadence: beeps/second over fraction p of the fuse
   `g(p) = 1.04865·e^(0.24402·p + 1.76380·p²)` — ≈1.05/s right after the
-  plant → ≈7.8/s (~128 ms apart) at the blast, ~125 ms per beep; fitted
+  plant → ≈7.8/s (~128 ms apart) where the ending sounds start (2.0 s
+  before the blast; the beeps stop there), ~125 ms per beep; fitted
   to CS:GO's 45 s fuse, NOT CS2-verified (spectra evaluates it against
   the observed plant→explode interval). Demos carry NO per-beep event
   (demoinfocs exposes no BombBeep; the `bomb_beep` game event has a nil

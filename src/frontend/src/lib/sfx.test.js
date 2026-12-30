@@ -1441,14 +1441,15 @@ test('c4BeepTicks: one deterministic, accelerating schedule per fuse', () => {
   const plant = 1000;
   const fuse = plant + 40 * tr;
   const ticks = c4BeepTicks(plant, fuse, tr);
-  // The whole schedule pinned: 103 beeps over a 40 s fuse, the first
+  // The whole schedule pinned: 97 beeps over a 40 s fuse, the first
   // ~0.95 s after the plant (one g(0) interval — never ON the plant
-  // tick), the last a tick before the detonation (never ON it — the
-  // explosion cue owns that tick), gaps shrinking from 61 ticks to ~8
+  // tick), the last 8 ticks before the ending starts (the beeping stops
+  // 2.0 s before the detonation, where the whine begins — the curve is
+  // squeezed into plant → ending), gaps shrinking from 61 ticks to ~8
   // (≈128 ms at 64 tps — the curve's 7.8/s end).
-  assert.equal(ticks.length, 103);
+  assert.equal(ticks.length, 97);
   assert.equal(ticks[0] - plant, 61);
-  assert.equal(ticks[ticks.length - 1] - plant, 40 * tr - 1);
+  assert.equal(ticks[ticks.length - 1] - plant, 40 * tr - 2 * tr - 8);
   assert.ok(
     ticks.every((t, i) => i === 0 || t > ticks[i - 1]),
     'strictly increasing',
@@ -1462,7 +1463,36 @@ test('c4BeepTicks: one deterministic, accelerating schedule per fuse', () => {
   // engine re-derives it on every re-arm).
   assert.deepEqual(c4BeepTicks(plant, fuse, tr), ticks);
   // The 41 s plant → blast the dev matches record carries a few more.
-  assert.equal(c4BeepTicks(plant, plant + 41 * tr, tr).length, 105);
+  assert.equal(c4BeepTicks(plant, plant + 41 * tr, tr).length, 100);
+});
+
+test('c4BeepTicks: the beeps stop where the ending starts, the fastest just before it', () => {
+  const tr = 64;
+  const plant = 1000;
+  const blast = plant + 40 * tr;
+  const end = blast - C4_WHINE_LEAD_S * tr; // the whine's first tick
+  const ticks = c4BeepTicks(plant, blast, tr);
+  assert.ok(ticks.length > 0);
+  assert.ok(ticks[0] > plant, 'the first beep comes after the plant');
+  assert.equal(ticks[0] - plant, 61, 'at 64 tick, the first interval is g(0)');
+  // Overlap: no beep at or after the ending's first tick.
+  assert.ok(ticks.every((t) => t < end), 'no beep inside the ending window');
+  // The last beep sits within one fastest interval (≈8.2 ticks at 7.8/s,
+  // plus a tick of rounding) of the ending: the curve ends where it should.
+  const fastest = tr / c4BeepRate(1);
+  assert.ok(end - ticks[ticks.length - 1] <= fastest + 1, `last beep ${end - ticks[ticks.length - 1]} ticks before the ending`);
+  // The last intervals are the curve's fastest ones.
+  const gaps = ticks.slice(1).map((t, i) => t - ticks[i]);
+  for (const g of gaps.slice(-3)) assert.ok(Math.abs(g - fastest) <= 1.5, `late gap ${g}`);
+  // Spacing never grows (1 tick of rounding allowed).
+  for (let i = 1; i < gaps.length; i++) assert.ok(gaps[i] <= gaps[i - 1] + 1, `gap ${i} grew`);
+});
+
+test('c4BeepTicks: a fuse no longer than the ending lead gives no beeps', () => {
+  const lead = C4_WHINE_LEAD_S * 64;
+  assert.deepEqual(c4BeepTicks(0, lead, 64), []);
+  assert.deepEqual(c4BeepTicks(0, lead - 10, 64), []);
+  assert.ok(c4BeepTicks(0, lead + 400, 64).length > 0, 'a longer fuse still beeps');
 });
 
 test('c4BeepTicks: hostile inputs yield no schedule (never a throw)', () => {
@@ -1756,8 +1786,8 @@ test('engine: the fuse’s tail still queues the normal beep — no phase switch
       (t) => t > tick && t <= tick + 1.5 * C4_TR * 8,
     );
     assert.ok(inWin.length > 0, 'the fuse’s tail is inside the lookahead window');
-    // Every beep of the tail — including the last one before the
-    // detonation — is the site’s one normal sample (c4BeepGroup has no
+    // Every beep of the tail — including the last one before the ending
+    // — is the site’s one normal sample (c4BeepGroup has no
     // phase: the whole fuse beeps at the established cadence).
     for (const t of inWin) {
       const src = ctx.sources.find((s) => s.started === (t - tick) / (C4_TR * 8));
@@ -1765,6 +1795,40 @@ test('engine: the fuse’s tail still queues the normal beep — no phase switch
       assert.equal(src.buffer.url, '/api/sounds/c4_beep2.wav', `beep ${t} sample`);
     }
     sfx.destroy();
+  } finally {
+    restoreFetch();
+  }
+});
+
+// The beeps and the ending sounds never overlap: the live scheduler queues
+// no normal beep at or after the ending's first tick (the whine's start).
+// Both fixtures run the scheduler over the last 12 replay-seconds of the
+// fuse, the whole ending window included.
+test('engine: no beep is queued inside the ending window (bomb_explode row, and the 40 s fallback)', async () => {
+  resetSoundManifest();
+  const restoreFetch = stubManifestFetch();
+  try {
+    const cases = [
+      { name: 'bomb_explode row', rows: c4Rows('A'), blast: C4_EXPLODE },
+      {
+        name: '40 s fallback',
+        rows: [{ kind: 'bomb_plant', bucket: 'plant', tick: C4_PLANT, round: 5, site: 'A' }],
+        blast: C4_PLANT + 40 * C4_TR,
+      },
+    ];
+    for (const { name, rows, blast } of cases) {
+      const { sfx, engine, ctx } = await makeSfx();
+      sfx.setLandmarks(rows);
+      const from = blast - 12 * C4_TR; // the lookahead (12 replay-s at 8×) reaches the blast
+      const end = blast - C4_WHINE_LEAD_S * C4_TR; // the ending's first tick
+      engine.emit({ playing: true, speed: 8, tick: from });
+      const beeps = ctx.sources.filter((s) => s.buffer.url === '/api/sounds/c4_beep2.wav');
+      assert.ok(beeps.length > 0, `${name}: beeps were queued`);
+      const ticks = beeps.map((s) => from + s.started * C4_TR * 8);
+      for (const t of ticks) assert.ok(t < end, `${name}: a beep at ${t} sits inside the ending window (${end})`);
+      assert.ok(Math.max(...ticks) >= end - 2 * C4_TR, `${name}: the beeps run up to the ending`);
+      sfx.destroy();
+    }
   } finally {
     restoreFetch();
   }

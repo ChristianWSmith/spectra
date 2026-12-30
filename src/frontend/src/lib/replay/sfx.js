@@ -1419,7 +1419,8 @@ export function c4BeepRows(rows) {
 //             start / the 40 s timer): bombEndTick, THE
 //             planted-C4 termination rule from lib/replay/bomb.js — it
 //             is imported, never re-implemented here;
-//   fuseEnd — the detonation timeline the cadence is measured AGAINST:
+//   fuseEnd — the detonation timeline the cadence is measured AGAINST
+//             (c4BeepTicks stops the beeps one ending lead before it):
 //             the plant's own bomb_explode row, else the 40 s C4 timer
 //             (mp_c4timer — CS2.md). Computed through the SAME
 //             bombEndTick call with only the explode list, so "earliest
@@ -1471,10 +1472,11 @@ export function bombSongOffset(win, tick, tr, duration) {
   return offset;
 }
 
-// c4BeepRate — beeps per second at fraction p of the fuse (0 at the
-// plant, 1 at the detonation): the CS:GO-measured fit
+// c4BeepRate — beeps per second at fraction p of the beeping span (0 at
+// the plant, 1 where the ending sound starts: c4BeepTicks maps the span
+// to the detonation minus the ending's lead): the CS:GO-measured fit
 // g(p) = 1.04865 · e^(0.24402·p + 1.76380·p²) — ≈1.05/s right after the
-// plant (first beep ~0.95 s in), ≈7.8/s (~128 ms apart) at the blast.
+// plant (first beep ~0.95 s in), ≈7.8/s (~128 ms apart) at p = 1.
 // APPROXIMATE FOR CS2: the curve was fitted to CS:GO's 45 s fuse
 // (gritter.nl/posts/csgo-bomb-beep-pattern, 2020-07-21) and is evaluated
 // here against CS2's 40 s timer — the shape is right, the exact spacing
@@ -1486,14 +1488,17 @@ export function c4BeepRate(p) {
 }
 
 // c4BeepTicks — the beep schedule of ONE fuse: every tick a beep fires
-// between the plant and the detonation, integrating c4BeepRate over the
+// from the plant up to the ENDING's start (the detonation minus the
+// longest ending lead, C4_ENDING_SLOTS), integrating c4BeepRate over the
 // tick domain (a beep fires when the accumulated beeps-per-second cross
-// 1). Deterministic — the same (plant, fuse, tickRate) always yields the
+// 1). The curve is squeezed into that span, so the fastest beeps land
+// just before the whine and no beep overlaps the ending sounds.
+// Deterministic — the same (plant, fuse, tickRate) always yields the
 // same ticks — and because the accumulation runs in TICKS, the whole
 // schedule compresses with the replay clock (8× → beeps 8× closer in
 // wall time; deliberate, like every other replay sound). No beep lands
-// ON the plant tick (the first arrives one interval in) or ON the
-// detonation (the explosion cue owns that tick). Pure — unit-tested by
+// ON the plant tick (the first arrives one interval in). A fuse no
+// longer than the lead yields no beeps. Pure — unit-tested by
 // frontend/src/lib/sfx.test.js.
 export function c4BeepTicks(plantTick, fuseEndTick, tr) {
   const out = [];
@@ -1506,9 +1511,14 @@ export function c4BeepTicks(plantTick, fuseEndTick, tr) {
   ) {
     return out;
   }
-  const fuse = fuseEndTick - plantTick;
+  // The ending starts this many ticks before the blast: the earliest
+  // (largest) lead among the ending cues.
+  const endingLead = Math.max(...C4_ENDING_SLOTS.map((s) => s.lead)) * tr;
+  const end = fuseEndTick - endingLead;
+  if (!(end > plantTick)) return out;
+  const fuse = end - plantTick;
   let acc = 0;
-  for (let t = Math.floor(plantTick) + 1; t < fuseEndTick; t++) {
+  for (let t = Math.floor(plantTick) + 1; t < end; t++) {
     acc += c4BeepRate((t - plantTick) / fuse) / tr;
     while (acc >= 1) {
       out.push(t);

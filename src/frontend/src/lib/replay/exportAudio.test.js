@@ -505,6 +505,40 @@ test('the C4 ending: a span split in blocks renders the same audio as one block'
   }
 });
 
+// The normal beeps alone: a one-sample tone, so every non-zero sample is a
+// beep (no whine or warning in this bank). The export must leave the ending
+// window (the whine's 2 s before the blast) free of beeps, the bomb_explode
+// row's blast and the 40 s fallback alike.
+test('the C4 beeps stop before the ending window, the bomb_explode row and the 40 s fallback', async () => {
+  const ONE = Float32Array.of(1);
+  const beepBank = () => bankOf({ 'C4 beep A': [ONE] });
+  const fallbackRows = [{ kind: 'bomb_plant', bucket: 'plant', tick: 1000, round: 5, site: 'A' }];
+  const cases = [
+    { name: 'bomb_explode row', rows: bombRows(), blast: BLAST },
+    { name: '40 s fallback', rows: fallbackRows, blast: 1000 + 40 * TR },
+  ];
+  for (const { name, rows, blast } of cases) {
+    const audio = createExportAudio({
+      matchId: 'm',
+      tickRate: TR,
+      cueInputs: { landmarkRows: rows },
+      settings: {},
+      bank: beepBank(),
+      rand: seeded(1),
+    });
+    const planes = await audio.render(block(0, blast + 100, blast + 100));
+    const end = blast - 2 * TR; // the whine's first tick
+    const hits = [];
+    for (let t = 0; t < planes[0].length; t++) if (planes[0][t] !== 0) hits.push(t);
+    assert.ok(hits.length > 0, `${name}: beeps were rendered`);
+    assert.ok(
+      hits.every((t) => t < end),
+      `${name}: a beep at ${hits.find((t) => t >= end)} sits inside the ending window (${end})`,
+    );
+    assert.ok(Math.max(...hits) >= end - 2 * TR, `${name}: the beeps run up to the ending`);
+  }
+});
+
 test('C4_GAIN_SCALE pins the bus the ending sounds ride', () => {
   assert.equal(C4_OUT, AUDIO_VOL_DEFAULT * C4_GAIN_SCALE);
 });
