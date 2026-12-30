@@ -9,6 +9,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/commseg"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
+	"github.com/ChristianWSmith/spectra/internal/zones"
 )
 
 // TestCommSegmentsGolden pins the talk segments of the golden demo: every delivered chunk
@@ -55,6 +56,21 @@ func TestCommSegmentsGolden(t *testing.T) {
 		t.Fatalf("Group: %v", err)
 	}
 	elapsed := time.Since(start)
+
+	// Every segment gets a positional anchor from the counted ticks, and each one is one of the
+	// three statuses. The counts are logged, not pinned: no zone set is loaded here.
+	anchored, err := commseg.Anchor(segs, rounds, ticks, int(math.Round(em.Match.TickRate)), zones.NewResolver(nil, nil), nil)
+	if err != nil {
+		t.Fatalf("Anchor: %v", err)
+	}
+	status := map[string]int{}
+	for _, s := range anchored {
+		status[s.PosStatus]++
+	}
+	if len(anchored) != len(segs) || status[models.PosSampled]+status[models.PosDead]+status[models.PosNoSample] != len(segs) {
+		t.Errorf("anchored %d of %d segments, statuses %v", len(anchored), len(segs), status)
+	}
+	t.Logf("golden talk anchors: sampled %d, dead %d, no_sample %d", status[models.PosSampled], status[models.PosDead], status[models.PosNoSample])
 
 	chunks := 0
 	speakers := map[string]bool{}

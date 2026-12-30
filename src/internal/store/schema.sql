@@ -1430,6 +1430,15 @@ CREATE TABLE IF NOT EXISTS match_voice (
 -- Ticks are demo ticks at handler time, so each boundary is accurate to about one tick.
 -- steam_id is the speaker's decimal SteamID64. The rows and the CommSegments stamp are
 -- written together; the table FKs to matches(id) ON DELETE CASCADE and joins childTables.
+-- Positional anchor (the speaker's place at the segment's start, read from the analysis
+-- sidecar's counted tick sample at the 1 s grid point at or before start_tick, same round;
+-- no interpolation, never the replay sidecar): pos_status is sampled (anchor_x/y/z hold the
+-- feet position), dead (the speaker's alive bit is off at that sample) or no_sample (no
+-- counted sample with a position: the speaker is absent from that tick, or it has none).
+-- The anchor_x/y/z columns are NULL unless sampled. anchor_zone is the zone label the point
+-- resolves to on the map's active zone set, floor-aware (zones.Resolver): NULL when the map
+-- has no zone set, the point is on no floor band, or it lies in no zone. A zone-set or
+-- map-pack change deletes the match's CommSegments stamp, so the anchor recomputes.
 CREATE TABLE IF NOT EXISTS comm_segments (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
@@ -1437,7 +1446,12 @@ CREATE TABLE IF NOT EXISTS comm_segments (
 	steam_id TEXT NOT NULL,
 	start_tick INTEGER NOT NULL,
 	end_tick INTEGER NOT NULL,
-	chunk_count INTEGER NOT NULL
+	chunk_count INTEGER NOT NULL,
+	pos_status TEXT NOT NULL CHECK (pos_status IN ('sampled', 'dead', 'no_sample')),
+	anchor_x REAL,
+	anchor_y REAL,
+	anchor_z REAL,
+	anchor_zone TEXT
 );
 -- (match_id, round): the talk-over probe reads one round's segments per call-out, not the whole match.
 CREATE INDEX IF NOT EXISTS idx_comm_segments_match ON comm_segments(match_id, round);

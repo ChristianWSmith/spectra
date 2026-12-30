@@ -1154,6 +1154,9 @@ func zoneSetChanged(tx *sql.Tx, mapName string, before zoneSetSnapshot) error {
 		if err := markZoneLinksBehind(tx, mapName); err != nil {
 			return err
 		}
+		if err := markCommAnchorsBehind(tx, mapName); err != nil {
+			return err
+		}
 		return bumpRuleAffectedMetrics(tx, zoneSetTouchedTables)
 	}
 	if after.definition != before.definition {
