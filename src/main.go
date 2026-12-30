@@ -334,6 +334,7 @@ func main() {
 		manual, _ := kvs.Get(prefsMapPackCS2PathKey).(string)
 		return mappack.FindCS2(manual)
 	})
+	annotationMedia := &AnnotationMediaService{st: st, dir: data.AnnotationMediaDir()}
 	assetsHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p := strings.TrimPrefix(r.URL.Path, "/api/probe/"); p != r.URL.Path {
 			probes.serve(w, r, p)
@@ -369,6 +370,10 @@ func main() {
 		}
 		if p := strings.TrimPrefix(r.URL.Path, "/api/icons/"); p != r.URL.Path {
 			handleIcons(w, r, p)
+			return
+		}
+		if p := strings.TrimPrefix(r.URL.Path, "/api/annotation-media/"); p != r.URL.Path {
+			handleAnnotationMedia(annotationMedia, w, r, p)
 			return
 		}
 		if p := strings.TrimPrefix(r.URL.Path, "/api/sounds/"); p != r.URL.Path {
@@ -530,6 +535,12 @@ func main() {
 	app.RegisterService(application.NewService(&ComponentService{st: st}))
 	app.RegisterService(application.NewService(&UtilityService{st: st}))
 	app.RegisterService(application.NewService(&AnnotationService{st: st, kvs: kvs, emit: appEmit(app)}))
+	// The picture sweep runs once at startup, off the startup path.
+	go func() {
+		if err := annotationMedia.Sweep(time.Now()); err != nil {
+			log.Printf("annotation pictures: sweep: %v", err)
+		}
+	}()
 	app.RegisterService(application.NewService(&PlatformService{st: st, app: app, zoneEmit: appEmit(app)}))
 	// A CS2 read can rewrite a map's floor file (the extraction writes the floor
 	// map). The streams built from the old file are marked pending here, so
