@@ -8,7 +8,6 @@
 import { draftOf, setDraft, subscribeDraft } from './drafts.js';
 import { buildMark, createHistory, nextLabel, LABEL_TOOLS } from './telestration.js';
 import { hitTest } from './geometry.js';
-import { MAX_MARKS } from './marks.js';
 
 // A drag shorter than this many CSS px is a click: it makes no mark.
 export const MIN_DRAG_PX = 4;
@@ -16,10 +15,13 @@ export const MIN_DRAG_PX = 4;
 export const HIT_PX = 8;
 export const BADGE_PX = 10;
 
-// createDrawSession({ matchId, toWorld, canDraw, onPause }) → the session. canDraw() says whether the
-// replay is at a moment that can be drawn on (paused, on the draft's frame); onPause() pauses it.
-export function createDrawSession({ matchId, toWorld, canDraw, onPause }) {
+// createDrawSession({ matchId, toWorld, canDraw, onPause, seek }) → the session. canDraw() says whether
+// the replay is at a moment that can be drawn on (paused, on the draft's frame); onPause() pauses it;
+// seek(tick) moves it to the draft's moment. Entering pauses and seeks, then waits (wanted) until the
+// replay reports the moment: the view calls settle() whenever its state changes.
+export function createDrawSession({ matchId, toWorld, canDraw, onPause, seek }) {
   let on = $state(false);
+  let wanted = $state(false);
   let tool = $state('line');
   let colour = $state('c1');
   let gesture = $state.raw(null);
@@ -27,7 +29,7 @@ export function createDrawSession({ matchId, toWorld, canDraw, onPause }) {
   let draft = $state.raw(draftOf(matchId));
   let canUndo = $state(false);
   let canRedo = $state(false);
-  let lastKey = draft?.key ?? null;
+  let lastKey = draftOf(matchId)?.key ?? null;
   const history = createHistory();
 
   const marksNow = () => draftOf(matchId)?.marks ?? [];
@@ -65,11 +67,27 @@ export function createDrawSession({ matchId, toWorld, canDraw, onPause }) {
     return Math.hypot(w2.x - w.x, w2.y - w.y);
   }
 
+  // enter() → true when draw mode is on at once. Otherwise draw mode waits for settle().
   function enter() {
     if (on) return true;
     if (!draftOf(matchId)) return false;
     onPause?.();
+    wanted = true;
+    if (!canDraw() && draft) seek?.(draft.tick);
+    return settle();
+  }
+
+  // settle() turns a pending draw mode on once the replay rests on the draft's moment. A draft that
+  // has gone drops the request.
+  function settle() {
+    if (on) return true;
+    if (!wanted) return false;
+    if (!draft) {
+      wanted = false;
+      return false;
+    }
     if (!canDraw()) return false;
+    wanted = false;
     on = true;
     gesture = null;
     preview = null;
@@ -78,6 +96,7 @@ export function createDrawSession({ matchId, toWorld, canDraw, onPause }) {
 
   function exit() {
     on = false;
+    wanted = false;
     gesture = null;
     preview = null;
   }
@@ -88,7 +107,7 @@ export function createDrawSession({ matchId, toWorld, canDraw, onPause }) {
   }
 
   function toggle() {
-    if (on) exit();
+    if (on || wanted) exit();
     else enter();
   }
 
@@ -113,7 +132,6 @@ export function createDrawSession({ matchId, toWorld, canDraw, onPause }) {
       if (hit) commit(marks.filter((m) => m.id !== hit.id));
       return true;
     }
-    if (marks.length >= MAX_MARKS) return true;
     if (LABEL_TOOLS.includes(tool)) {
       const text = nextLabel(marks, tool);
       const m = text ? buildMark({ tool, colour, layer: w.id, a: [w.x, w.y], text }) : null;
@@ -142,7 +160,7 @@ export function createDrawSession({ matchId, toWorld, canDraw, onPause }) {
     preview = null;
     if (short) return;
     const m = buildMark(g);
-    if (m && marksNow().length < MAX_MARKS) commit([...marksNow(), m]);
+    if (m) commit([...marksNow(), m]);
   }
 
   // cancel() drops a drag in progress (a pointer cancel); draw mode stays on.
@@ -211,9 +229,8 @@ export function createDrawSession({ matchId, toWorld, canDraw, onPause }) {
     get draftTick() {
       return draft ? draft.tick : null;
     },
-    // allowed: the replay is at a moment that can be drawn on right now (see canDraw).
-    get allowed() {
-      return canDraw();
+    get wanted() {
+      return wanted;
     },
     get canUndo() {
       return canUndo;
@@ -223,6 +240,7 @@ export function createDrawSession({ matchId, toWorld, canDraw, onPause }) {
     },
     enter,
     exit,
+    settle,
     check,
     toggle,
     setTool,

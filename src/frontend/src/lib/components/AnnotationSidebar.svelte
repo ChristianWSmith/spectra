@@ -15,7 +15,6 @@
   import {
     momentText,
     normaliseCommentary,
-    commentaryCounter,
     previewText,
     restingRecords,
     imagesOf,
@@ -76,7 +75,6 @@
 
   const records = $derived(notes.records);
   const restingIds = $derived(new Set(resting.map((r) => r.id)));
-  const counter = $derived(editor ? commentaryCounter(editor.text) : null);
 
   // A draft the session kept for this match comes back as the open editor, locked while its save
   // runs. It is read once, when the panel mounts.
@@ -282,11 +280,9 @@
   async function save() {
     const e = editor;
     if (!e || e.busy || adding) return;
+    // The marks are read at the save and must not change while it is in flight: draw mode ends here.
+    session?.exit();
     const text = normaliseCommentary(e.text);
-    if (commentaryCounter(text).over) {
-      editor = { ...e, error: A.commentaryTooLong };
-      return;
-    }
     editor = { ...e, busy: true, error: '' };
     persist({ saving: true });
     try {
@@ -434,15 +430,11 @@
             class="btn small"
             aria-pressed={drawOn}
             onclick={toggleDraw}
-            disabled={editor.busy || (!drawOn && !session.allowed)}
-            title={!drawOn && !session.allowed ? A.drawNeedsMoment : undefined}
+            disabled={editor.busy}
           >
             <span class="codicon codicon-edit" aria-hidden="true"></span>
             {drawOn ? A.drawStop : A.draw}
           </button>
-          {#if !drawOn && !session.allowed}
-            <span class="muted draw-note">{A.drawNeedsMoment}</span>
-          {/if}
         </div>
         {#if drawOn}
           <div class="draw-bar" role="toolbar" aria-label={A.drawToolbar}>
@@ -532,12 +524,9 @@
           <span class="codicon codicon-file-media" aria-hidden="true"></span>
           {adding ? A.addingImage : A.addImage}
         </button>
-        {#if counter?.show}
-          <span class={["muted num", { over: counter.over }]}>{fill(T.counter, { count: counter.count, limit: counter.limit })}</span>
-        {/if}
         <span class="spacer"></span>
         <button class="btn small" onclick={cancelEditor} disabled={editor.busy}>{A.cancel}</button>
-        <button class="btn small primary" onclick={save} disabled={editor.busy || adding || counter?.over}>{A.save}</button>
+        <button class="btn small primary" onclick={save} disabled={editor.busy || adding}>{A.save}</button>
       </div>
       {#if editor.error}<p class="error" role="alert">{editor.error}</p>{/if}
     </div>

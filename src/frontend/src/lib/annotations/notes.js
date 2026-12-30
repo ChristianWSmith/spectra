@@ -13,10 +13,6 @@ import { fmtMatchClock, tickSeconds } from '../fmt.js';
 import { annotations as A, annotationTemplates as T } from '../strings/annotations.js';
 import { fill } from '../strings/index.js';
 
-// The commentary limit (internal/annotation MaxCommentaryRunes): characters, counted as runes.
-export const COMMENTARY_LIMIT = 2000;
-// The counter shows once a text is this close to the limit.
-export const COUNTER_NEAR = 1800;
 // The preview keeps this many characters of the first two lines.
 export const PREVIEW_CHARS = 140;
 
@@ -87,17 +83,6 @@ export function normaliseCommentary(text) {
   return String(text ?? '')
     .replace(/\r\n?/g, '\n')
     .replace(/\t/g, ' ');
-}
-
-// commentaryCount is the length of a text in characters (runes, as the store counts it).
-export function commentaryCount(text) {
-  return [...String(text ?? '')].length;
-}
-
-// commentaryCounter(text) — the counter's state: its count, and whether it is shown and over.
-export function commentaryCounter(text) {
-  const count = commentaryCount(text);
-  return { count, limit: COMMENTARY_LIMIT, show: count >= COUNTER_NEAR, over: count > COMMENTARY_LIMIT };
 }
 
 // previewText is the first line or two of a note's text, cut to PREVIEW_CHARS with an ellipsis.

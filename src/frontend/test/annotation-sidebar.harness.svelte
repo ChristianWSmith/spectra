@@ -29,6 +29,14 @@
       globalThis.__calls.pauses += 1;
       ctl.playing = false;
     },
+    seek: (t) => {
+      ctl.frame = noteFrame(TICKS, t);
+      ctl.playing = false;
+    },
+  });
+  // A pending draw settles once the frame is the note's (the replay's own effect does this).
+  $effect(() => {
+    if (session.wanted) session.settle();
   });
   globalThis.__draw = session;
   $effect(() => {

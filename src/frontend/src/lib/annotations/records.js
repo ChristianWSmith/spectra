@@ -15,9 +15,7 @@ export const CODES = Object.freeze([
   'tick_out_of_range',
   'record_not_found',
   'invalid_mark',
-  'commentary_too_long',
   'commentary_invalid',
-  'too_many_records',
   'empty_record',
   'image_too_large',
   'image_too_many_pixels',
@@ -62,12 +60,8 @@ export function refusalText(err, fallback = annotations.saveFailed) {
       return annotations.recordNotFound;
     case 'invalid_mark':
       return annotations.invalidMark;
-    case 'commentary_too_long':
-      return annotations.commentaryTooLong;
     case 'commentary_invalid':
       return annotations.commentaryInvalid;
-    case 'too_many_records':
-      return annotations.tooManyRecords;
     case 'empty_record':
       return annotations.emptyRecord;
     case 'image_too_large':

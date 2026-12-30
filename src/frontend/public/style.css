@@ -3678,10 +3678,6 @@ button.rcut.rcut-side-hidden {
   outline-offset: 2px;
 }
 
-.notes-editor-foot .over {
-  color: var(--danger, #d64545);
-}
-
 .notes-moment {
   margin: 0;
 }

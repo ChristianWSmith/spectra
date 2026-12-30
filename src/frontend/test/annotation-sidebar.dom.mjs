@@ -817,6 +817,34 @@ console.log('Q2. draw mode: Escape leaves the mode and keeps the editor; play an
   await unmountPanel(qp);
 }
 
+console.log('Q3. draw mode: Draw while playing pauses, seeks to the moment and enters; a note takes many marks; a save ends draw mode');
+{
+  globalThis.__world = (x, y) => ({ id: 'default', x, y });
+  const qp = await mountPanel();
+  const draw = globalThis.__draw;
+  globalThis.__ctl.frame = globalThis.__frameOf(1400);
+  await flush();
+  buttonByText('Add note').click();
+  await flush();
+  globalThis.__ctl.frame = globalThis.__frameOf(1700);
+  globalThis.__ctl.playing = true;
+  await flush();
+  check('Draw is enabled while playing', !buttonByText('Draw on the map')?.disabled);
+  buttonByText('Draw on the map').click();
+  await flush();
+  check('Draw while playing pauses', globalThis.__ctl.playing === false);
+  check('Draw while playing seeks back to the note moment and enters draw mode', globalThis.__ctl.frame === globalThis.__frameOf(1400) && draw.on === true, String(globalThis.__ctl.frame));
+  buttonByText('Number').click();
+  for (let i = 0; i < 55; i++) draw.down(300 + i, 300);
+  await flush();
+  check('a note takes any number of marks', draw.marks.length === 55, String(draw.marks.length));
+  buttonByText('Save').click();
+  await flush();
+  check('save ends draw mode', draw.on === false && !document.querySelector('.draw-bar'));
+  await unmountPanel(qp);
+}
+
+
 if (live) await unmountPanel(live);
 
 if (errors.length) failures += errors.length;

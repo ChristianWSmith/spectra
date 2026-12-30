@@ -11,9 +11,7 @@ export const annotations = {
   tickOutOfRange: 'That moment is outside this match.',
   recordNotFound: 'That note was deleted or changed somewhere else.',
   invalidMark: 'One of the marks is not valid and was not saved.',
-  commentaryTooLong: 'A note can be at most 2000 characters.',
   commentaryInvalid: 'A note can only contain text and line breaks.',
-  tooManyRecords: 'This match already has 500 notes.',
   emptyRecord: 'Write something, draw a mark or add an image before saving.',
   imageTooLarge: 'That image is larger than 20 MB.',
   imageTooManyPixels: 'That image is too large to add (over 25 megapixels).',
@@ -67,7 +65,6 @@ export const annotations = {
   drawStop: 'Stop drawing',
   drawToolbar: 'Drawing tools',
   drawHint: 'Drag on the map to draw. Shift-drag pans. Escape stops.',
-  drawNeedsMoment: "Pause on this note's moment to draw.",
   toolGroup: 'Tool',
   colourGroup: 'Colour',
   undo: 'Undo',
@@ -99,7 +96,7 @@ export const annotations = {
 };
 
 // The copy with placeholders, filled with S.fill at the call site: {n} a number, {clock} a round
-// clock, {moment} a moment's copy, {name} a nickname, {count} and {limit} the commentary counter.
+// clock, {moment} a moment's copy, {name} a nickname,
 export const annotationTemplates = {
   marksCount: '{n} marks',
   momentRound: 'Round {n} · {clock}',
@@ -107,7 +104,6 @@ export const annotationTemplates = {
   momentAfter: 'After round {n}',
   editorNew: 'New note at {moment}',
   editorEdit: 'Editing the note at {moment}',
-  counter: '{count} / {limit}',
   signedAs: 'Signed as {name}',
   imageAlt: 'Image {n} of {total}',
   imageCount: '{n} images',

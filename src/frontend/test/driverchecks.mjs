@@ -1093,10 +1093,11 @@ export const EXPECTED = {
   // annotation-sidebar: new harness for the notes panel (list states, select, resting, add /
   // edit / cancel / delete, the nickname ask, the draft, the change event, and the pictures: add,
   // paste, refusal, many at once, remove, save lock, draft, edit, resting strip, large view).
-  // annotation-sidebar 100 → 124 (2026-12-30, draw mode: sections Q and Q2, the toolbar's tools,
-  // colours, undo and redo, delete, the save with its marks, Escape, play and leaving the moment).
-  // Measured by a plain run: 124 checks, ALL PASS.
-  'annotation-sidebar.dom.mjs': 124,
+  // annotation-sidebar 100 → 129 (2026-12-30, draw mode: sections Q, Q2 and Q3 — the toolbar's tools,
+  // colours, undo and redo, delete, the save with its marks, Escape, play and leaving the moment,
+  // Draw pausing and seeking while playing, and a note taking many marks). Measured by a plain run:
+  // 129 checks, ALL PASS. The note text counter's checks left with the limit.
+  'annotation-sidebar.dom.mjs': 129,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

@@ -737,9 +737,14 @@
       toWorld: (x, y) => renderer?.screenToWorld(x, y) ?? null,
       canDraw: drawAllowed,
       onPause: () => engine?.pause(),
+      seek: (tick) => seekToNote(tick),
     });
     draw = s;
     return () => s.destroy();
+  });
+  // A pending Draw waits for the replay to rest on the note's moment (the seek lands on a later frame).
+  $effect(() => {
+    if (draw?.wanted) draw.settle();
   });
   // The canvas's view of draw mode for input.js (its handlers read it at event time).
   const drawInput = {
