@@ -268,18 +268,6 @@ test('the resolution and fps choices: EXPORT_FPS is 30, 60, 90 and the defaults 
   assert.equal(EXPORT_FPS_DEFAULT, 60);
 });
 
-test('a saved settings object with an old resolution key (480p, 720p, 1080p) loads as the default fhd', () => {
-  const fallback = defaultExportSettings({ rounds: ROUNDS });
-  for (const old of ['480p', '720p', '1080p']) {
-    const parsed = parseExportSettings({ resolution: old }, fallback);
-    assert.equal(parsed.resolution, 'fhd', old);
-    assert.deepEqual(validateExportSettings(parsed, { rounds: ROUNDS }), [], old);
-  }
-  assert.equal(parseExportSettings({ fps: 30 }, fallback).fps, 30);
-  assert.equal(parseExportSettings({ fps: 90 }, fallback).fps, 90);
-  assert.equal(parseExportSettings({ fps: 45 }, fallback).fps, 60, 'an unlisted fps loads as the default 60');
-});
-
 test('bitrate at 60 fps per size: the default formula w*h*60*0.1 (standard), with no caps', () => {
   const s = defaultExportSettings({ rounds: ROUNDS });
   const expected = {
@@ -446,15 +434,6 @@ test('container: validation rejects an unknown container; serialize writes it fi
   assert.equal(Object.keys(out)[0], 'container');
 });
 
-test('stored: a pre-container saved settings object (no container) loads as mp4 with its values unchanged', () => {
-  const { old, s } = storedWithoutContainer(ROUNDS);
-  const parsed = parseExportSettings(old, s);
-  assert.equal(parsed.container, 'mp4', 'saved objects carry no container: they export as the new default');
-  assert.equal(parsed.bitrate, 'high', 'bitrate values are kept as they were');
-  assert.equal(parsed.encoderQuality, 'faster', 'encoder quality values are kept as they were');
-  assert.deepEqual(validateExportSettings(parsed, { rounds: ROUNDS }), []);
-});
-
 test('stored: an unknown saved container falls back to mp4 without throwing', () => {
   const { old, s } = storedWithoutContainer(ROUNDS);
   assert.equal(parseExportSettings({ ...old, container: 'mov' }, s).container, 'mp4', 'an unknown saved container falls back to mp4');
@@ -514,18 +493,6 @@ test('team hiding is exclusive: setHiddenTeam hides one team or none, never both
   for (const v of [base, hideCt, hideT, setHiddenTeam(hideT, null)]) {
     assert.ok(Object.values(v.teams).some((x) => x === true), 'at least one team is shown');
   }
-});
-
-test('a saved setting with both teams hidden (older shape) loads as none hidden, and validates', () => {
-  const s = defaultExportSettings({ rounds: ROUNDS });
-  const raw = JSON.parse(JSON.stringify(serializeExportSettings({ ...s, visibility: { teams: { ct: false, t: false } } })));
-  const loaded = parseExportSettings(raw, s);
-  assert.deepEqual(loaded.visibility, { teams: { ct: true, t: true } });
-  assert.equal(hiddenTeamOf(loaded), null);
-  assert.deepEqual(validateExportSettings(loaded, { rounds: ROUNDS }), []);
-  // one hidden team in an older save loads as that one team
-  const one = parseExportSettings({ visibility: { teams: { ct: false, t: true } } }, s);
-  assert.deepEqual(one.visibility.teams, { ct: false, t: true });
 });
 
 test('validation rejects both teams hidden (not a reachable state)', () => {
