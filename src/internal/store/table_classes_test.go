@@ -191,6 +191,7 @@ var wantMetricReadable = map[string]bool{
 	"jobs":               false,
 	"query_history":      false,
 	"saved_queries":      false,
+	"user_kinds":         false,
 	"report_templates":   false,
 	"plugins":            false,
 	"analysis_config":    false,

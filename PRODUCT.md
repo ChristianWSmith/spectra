@@ -262,6 +262,7 @@ into this document:
   import** swaps the bot's recorded identity for the human it covers —
   observed-identity honesty, not label precision. Rule: `AGENTS.md`
   "Import stores facts only".
+- **DATA-BOUNDARY-EXCEPTION-12: a heatmap may plot positions from a user's saved query over facts, run when viewed, bucketed for display and never stored. It plots records and is not a statistic.** Rule: `AGENTS.md` Conventions → **Heatmap raster bucketing runs in the service** (DATA-BOUNDARY-EXCEPTION-6).
 
 ### Defaults (violate only with strong reason)
 

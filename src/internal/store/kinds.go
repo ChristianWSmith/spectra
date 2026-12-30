@@ -88,6 +88,8 @@ func init() {
 	registerKind("clear-active-zone-set", 1, zoneSetOpWrites, applyClearActiveZoneSet)
 	registerKind("save-builtin-override", 1, []string{"builtin_overrides"}, applySaveBuiltinOverride)
 	registerKind("delete-builtin-override", 1, []string{"builtin_overrides"}, applyDeleteBuiltinOverride)
+	registerKind("save-user-kind", 1, []string{"user_kinds"}, applySaveUserKind)
+	registerKind("delete-user-kind", 1, []string{"user_kinds"}, applyDeleteUserKind)
 
 	// Metrics and plugins: payload values that carry out-slots.
 	registerSlotKind("metric.enable", 1, []string{"metrics"},
