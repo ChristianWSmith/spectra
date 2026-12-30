@@ -216,7 +216,6 @@ type Budget struct {
 	haveIdle    bool
 	peaks       map[string]int64
 	memory      func() uint64 // the sampling seam (nil = processMemory)
-	sampleEvery time.Duration
 	stopSampler chan struct{}
 
 	// The running named set (SetHeavyNotify, job.go): heavyNotify by mu;

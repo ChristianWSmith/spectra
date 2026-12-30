@@ -86,16 +86,6 @@ func jobWithin(t *testing.T, ch <-chan *Job, what string) *Job {
 	return nil
 }
 
-// noJobWithin fails if a parked acquire starts within holdWindow.
-func noJobWithin(t *testing.T, ch <-chan *Job, what string) {
-	t.Helper()
-	select {
-	case <-ch:
-		t.Fatalf("%s started, want it to wait", what)
-	case <-time.After(holdWindow):
-	}
-}
-
 // setup gives a budget with a fixed free memory and a pinned idle heap.
 func setup(t *testing.T, size int, avail int64, idle uint64) (*Budget, *fakeMem, *fakeRAM) {
 	t.Helper()

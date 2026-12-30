@@ -157,7 +157,7 @@ func (b *Budget) startLocked(j *Job, ph int64) {
 // idleNowLocked is the idle figure at a first start (b.mu held): the lower of
 // the last idle sample and the current reading.
 func (b *Budget) idleNowLocked() int64 {
-	cur := int64(b.read())
+	cur := b.read()
 	if b.haveIdle && b.idleSample < cur {
 		return b.idleSample
 	}
@@ -170,7 +170,7 @@ func (b *Budget) settleIdle() {
 	debug.FreeOSMemory()
 	b.mu.Lock()
 	if len(b.running) == 0 {
-		b.idleSample = int64(b.read())
+		b.idleSample = b.read()
 		b.haveIdle = true
 	}
 	b.mu.Unlock()
