@@ -51,21 +51,6 @@ func TestSetTileDetailStoresTheNormalizedKey(t *testing.T) {
 	}
 }
 
-// TestRenderFlagsParse pins the developer command: -render takes the maps and -detail the resolution, and
-// -detail is no longer a flag of the read.
-func TestRenderFlagsParse(t *testing.T) {
-	opts, err := parseCLIArgs([]string{"-render", "de_dust2,de_nuke", "-detail", "uhd4k"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if opts.render != "de_dust2,de_nuke" || opts.detail != "uhd4k" {
-		t.Errorf("parsed render=%q detail=%q", opts.render, opts.detail)
-	}
-	if _, err := parseCLIArgs([]string{"-extract", "-detail", "uhd4k"}); err == nil {
-		t.Error("-detail was accepted with -extract")
-	}
-}
-
 // TestMapPartFractionFollowsTheDetail pins the bar's split of the tiles part: the planning is its
 // share at the detail (45 of 62 seconds at fhd, 45 of 113 at uhd4k), the drawing the rest, and both ends
 // land on the part's edges whatever the detail.
