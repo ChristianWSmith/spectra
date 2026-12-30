@@ -874,32 +874,40 @@ func TestZoneCountEqualsZoneClick(t *testing.T) {
 	if err := analytics.ComputeContextDeferCareer(context.Background(), st, id, analytics.Config{}, nil); err != nil {
 		t.Fatalf("analysis pass: %v", err)
 	}
-	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
 	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
-	counts, err := zoneValuesForMatches(st, []int64{id}, "he_thrown", filter)
-	if err != nil {
-		t.Fatalf("zone values: %v", err)
+	// The unfiltered read, and the same read narrowed to the thrower's roster and a floor band
+	// (every throw sits at z 20, inside [10, 30)): the figure and the click agree under both.
+	lo, hi := 10.0, 30.0
+	filters := []HeatmapFilter{
+		{RoundFrom: -1, RoundTo: -1},
+		{RoundFrom: -1, RoundTo: -1, SteamIDs: []string{"100"}, ZMin: &lo, ZMax: &hi},
 	}
 	want := map[int]float64{0: 2, 1: 1, 2: 2}
-	for key := range zoneSet {
-		count := 0.0
-		for _, v := range counts {
-			if v.Subject == "" && v.Dim == fmt.Sprintf("de_test|%d", key) && v.Value != nil {
-				count = *v.Value
-			}
-		}
-		if count != want[key] {
-			t.Errorf("zone %d count = %v, want %v", key, count, want[key])
-		}
-		box := huge
-		k := key
-		box.Zone = &k
-		got, err := heatEventList(st, []int64{id}, "he_thrown", filter, box, 100, 0)
+	for _, filter := range filters {
+		counts, err := zoneValuesForMatches(st, []int64{id}, "he_thrown", filter)
 		if err != nil {
-			t.Fatalf("zone %d click: %v", key, err)
+			t.Fatalf("zone values: %v", err)
 		}
-		if float64(got.Total) != count {
-			t.Errorf("zone %d: count %v but click Total %d", key, count, got.Total)
+		for key := range zoneSet {
+			count := 0.0
+			for _, v := range counts {
+				if v.Subject == "" && v.Dim == fmt.Sprintf("de_test|%d", key) && v.Value != nil {
+					count = *v.Value
+				}
+			}
+			if count != want[key] {
+				t.Errorf("zone %d count = %v, want %v (filter %+v)", key, count, want[key], filter)
+			}
+			box := huge
+			k := key
+			box.Zone = &k
+			got, err := heatEventList(st, []int64{id}, "he_thrown", filter, box, 100, 0)
+			if err != nil {
+				t.Fatalf("zone %d click: %v", key, err)
+			}
+			if float64(got.Total) != count {
+				t.Errorf("zone %d: count %v but click Total %d (filter %+v)", key, count, got.Total, filter)
+			}
 		}
 	}
 }
