@@ -1,11 +1,13 @@
 <script>
-  // Maps: the Maps pillar's directory (#/maps) — every official map in the library, one click
-  // away from its own page (#/map/:name). The list is one read (services.js loadMapNames, the
-  // single place the map list is fetched, MapService.ListMaps); each row shows the map's own
-  // logo when the icon manifest has one, the bare name otherwise, and its match and round counts.
+  // Maps: the Maps pillar's directory (#/maps) — every official map that has extracted CS2 data
+  // or any match in the library, one click away from its own page (#/map/:name). A map with no
+  // match is a disabled tile. The two reads are the library's map list (services.js loadMapNames,
+  // MapService.ListMaps) and the extracted maps (services.js extractedMaps, MapPackService.ExtractedMaps).
+  // Each row shows the map's own logo when the icon manifest has one, the bare name otherwise, and
+  // its match and round counts.
   import * as S from '../strings/index.js';
-  import { loadMapNames, onLibraryChanged, onAssetsChanged, errText } from '../services.js';
-  import { mapPath } from '../maps.js';
+  import { loadMapNames, extractedMaps, onLibraryChanged, onAssetsChanged, errText } from '../services.js';
+  import { mapPath, mapIdFromName } from '../maps.js';
   import { mapIconURL } from '../replay/icons.js';
   import { liveIconManifest } from '../iconmanifest.svelte.js';
   import HelpButton from '../components/HelpButton.svelte';
@@ -23,10 +25,10 @@
   let gen = 0;
   function load() {
     const my = ++gen;
-    loadMapNames()
-      .then((rows) => {
+    Promise.all([loadMapNames(), extractedMaps()])
+      .then(([counted, extracted]) => {
         if (my !== gen) return;
-        maps = rows;
+        maps = directoryRows(counted, extracted);
         error = '';
         loaded = true;
       })
@@ -36,6 +38,18 @@
         loaded = true;
       });
   }
+  // The rows: every library map (its counts), plus every extracted map the library has no match on
+  // (zero counts, a disabled tile). Sorted by map id, as the library list is.
+  function directoryRows(counted, extracted) {
+    const byName = new Map(counted.map((r) => [r.map, r]));
+    for (const e of extracted || []) {
+      if (mapIdFromName(e.name) && !byName.has(e.name)) {
+        byName.set(e.name, { map: e.name, matchCount: 0, roundCount: 0 });
+      }
+    }
+    return [...byName.values()].sort((a, b) => (a.map < b.map ? -1 : a.map > b.map ? 1 : 0));
+  }
+
   $effect(() => {
     load();
     const off = onLibraryChanged(() => load());
@@ -82,13 +96,17 @@
   {:else if maps.length > 0}
     <ul class="maps-list">
       {#each maps as m (m.map)}
+        {@const none = m.matchCount === 0}
         <li>
           <MapTile
             map={m.map}
             logo={mapIconURL(m.map, iconManifest)}
             tick={assetsTick}
-            title={S.fill(S.maps.openMapTitle, { map: m.map })}
-            onclick={() => nav(mapPath(m.map))}
+            disabled={none}
+            title={none ? S.maps.noMatchesTitle : S.fill(S.maps.openMapTitle, { map: m.map })}
+            onclick={() => {
+              if (!none) nav(mapPath(m.map));
+            }}
           >
             {#snippet counts()}
               <span class="maps-counts muted">

@@ -636,7 +636,8 @@ export const mapsSections = [
 map as a square tile, four to a row, with the last row centred: its logo when Spectra has extracted it from your CS2
 install (the name alone when it has not), its name, and its match and round counts. Each tile carries that map's own
 loading-screen art from your CS2 install, blurred and dimmed behind the logo and name; a map without that art shows the
-plain tile.
+plain tile. The list has every map you have extracted from your CS2 install and every map you have a match on. A map
+with no match is a disabled tile, marked "No matches on this map", until you import a match on it.
 
 A map page opens with a back button to the list, then the map's logo and name, and the tabs **Overview**, **Economy**,
 **Player Advantage**, **Positioning**, **Communication** and **Reports**. Every statistic on the page pools the ready matches on that map across your library, and each
