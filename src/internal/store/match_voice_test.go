@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -18,8 +19,8 @@ func voiceRows(t *testing.T, s *Store, id int64) int {
 }
 
 // TestMatchVoiceStatusLifecycle pins the presence row: the three states round-trip, a match
-// with no row reads as unknown (never absent), a reprocess replaces the row, and deleting
-// the match data removes it.
+// with no row reports ErrNotFound, a reprocess replaces the row, and deleting the match data
+// removes it.
 func TestMatchVoiceStatusLifecycle(t *testing.T) {
 	s := openMem(t)
 	id, err := s.CreateMatchRow("/demos/voice.dem", "sha-voice", 1)
@@ -28,13 +29,9 @@ func TestMatchVoiceStatusLifecycle(t *testing.T) {
 	}
 	at := time.Now().Truncate(time.Microsecond)
 
-	// Before any save: no row, which the reader reports as unknown.
-	v, err := s.MatchVoice(id)
-	if err != nil {
-		t.Fatalf("MatchVoice before save: %v", err)
-	}
-	if v.Status != models.VoiceUnknown || voiceRows(t, s, id) != 0 {
-		t.Fatalf("no row: status %q, rows %d; want unknown and no row", v.Status, voiceRows(t, s, id))
+	// Before any save: no row, which the reader reports as not found.
+	if _, err := s.MatchVoice(id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("MatchVoice before save: err = %v, want ErrNotFound", err)
 	}
 
 	cases := []models.VoiceProvenance{
@@ -60,7 +57,7 @@ func TestMatchVoiceStatusLifecycle(t *testing.T) {
 		}
 	}
 
-	// A save without provenance (a hand-built extract output) writes no row.
+	// A save without provenance (a test double or hand-built match) writes no row.
 	em := testExtracted("sha-voice", at)
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted without provenance: %v", err)
@@ -68,8 +65,8 @@ func TestMatchVoiceStatusLifecycle(t *testing.T) {
 	if n := voiceRows(t, s, id); n != 0 {
 		t.Fatalf("rows after a save with no provenance = %d, want 0", n)
 	}
-	if v, _ := s.MatchVoice(id); v.Status != models.VoiceUnknown {
-		t.Fatalf("status with no row = %q, want unknown", v.Status)
+	if _, err := s.MatchVoice(id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("MatchVoice with no provenance: err = %v, want ErrNotFound", err)
 	}
 
 	// Delete removes the presence row with the rest of the match data.

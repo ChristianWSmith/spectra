@@ -54,12 +54,6 @@ func Open(matchDir string) (*Reader, error) {
 			}
 		}
 	}
-	// A file written before the voice section existed has no such section
-	// in its index, and its tick blocks predate the alive, has-position and
-	// Z fields. It must fail here, not decode as "no voice" or as dead players.
-	if ix.Voice.Len == 0 {
-		return nil, fmt.Errorf("%w: no voice section (written before the current layout)", ErrCorrupt)
-	}
 	return r, nil
 }
 

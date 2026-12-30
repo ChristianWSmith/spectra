@@ -105,17 +105,37 @@ var openTileSource = func(ctx context.Context, cs2Dir, mapName string, upp float
 	return t, nil
 }
 
-// loadRadarLevel reads a map's render geometry, collision, spawns, ladders and overview frame from the
-// installed game, then decides the level (radartiles.NewMapAt). level is the vertical section's name, ""
-// for a map with one floor. upp is the finest units per px the level will be rendered at (the textures
-// keep only the mip levels that sampling there needs). ctx cancels between the steps.
-func loadRadarLevel(ctx context.Context, cs2Dir, mapName, level string, upp float64) (*radarLevel, error) {
+// radarBase is what the sections of one map share: the render geometry and its textures, the collision,
+// the spawns, ladders, zones and nav mesh, and the overview frame. None of it depends on the section, so it
+// is read once per map (radarTiles.Level) and released after the last section is decided (radarTiles.Close
+// or the last Level). Nothing downstream writes to it: NewMapAt, BuildWalk and tableSetBad only read.
+type radarBase struct {
+	b             *tileBase
+	ov            *Overview
+	solids, clips []radartiles.Tri
+	spawns        [][3]float64
+	landings      [][][3]float64
+	zones         []radartiles.Zone
+	areas         [][][3]float64
+	geo           orthodraw.Geometry
+	leafy, needed []bool
+}
+
+// loadRadarBase reads a map's render geometry, collision, spawns, ladders, zones, nav mesh and overview
+// frame from the installed game, once for all of its sections. On any error, or a panic, what it opened is
+// closed again before it returns.
+func loadRadarBase(cs2Dir, mapName string) (*radarBase, error) {
 	b, err := buildTileBase(cs2Dir, mapName)
 	if err != nil {
 		return nil, err
 	}
-	defer b.Close()
-	reportTileStage(ctx, MapStepPlanning, 0.1, 0, 0)
+	base := &radarBase{b: b}
+	ok := false
+	defer func() {
+		if !ok {
+			base.close()
+		}
+	}()
 	var ov *Overview
 	for _, v := range b.files {
 		if ov, err = readOverview(v, mapName); err != nil || ov != nil {
@@ -136,7 +156,6 @@ func loadRadarLevel(ctx context.Context, cs2Dir, mapName, level string, upp floa
 	if err != nil {
 		return nil, fmt.Errorf("radar spawns: %w", err)
 	}
-	lo, hi := sectionZRange(ov, level)
 	landings, _ := LadderLandings(col)
 	zones, err := WorldZones(cs2Dir, mapName)
 	if err != nil {
@@ -146,33 +165,69 @@ func loadRadarLevel(ctx context.Context, cs2Dir, mapName, level string, upp floa
 	if err != nil {
 		return nil, fmt.Errorf("radar nav: %w", err)
 	}
+	base.ov = ov
+	base.solids = collisionTris(Solids(col, false))
+	base.clips = collisionTris(Solids(col, true))
+	base.spawns = spawns
+	base.landings = landings
+	base.zones = radarZones(zones)
+	base.areas = navAreas(nav)
+	base.geo = tileOrthoGeometry(b.Geo)
+	base.leafy = append([]bool(nil), b.Holes...)
+	base.needed = make([]bool, len(b.Holes))
+	for i := range base.needed {
+		base.needed[i] = b.Holes[i] || b.Clear[i]
+	}
+	ok = true
+	return base, nil
+}
+
+// close releases the archives the base reads its textures from, and drops the base's arrays.
+func (base *radarBase) close() {
+	if base == nil {
+		return
+	}
+	if base.b != nil {
+		base.b.Close()
+	}
+	*base = radarBase{}
+}
+
+// planRadarSection is the radarTiles.plan of the game: the section's decided map.
+func planRadarSection(ctx context.Context, base *radarBase, section string, upp float64) (*radartiles.Map, error) {
+	lv, err := base.level(ctx, section, upp)
+	if err != nil {
+		return nil, err
+	}
+	return lv.Map, nil
+}
+
+// level decides one section of the base's map (the vertical section's name, "" for a map with one floor).
+// upp is the finest units per px the level will be rendered at (the textures keep only the mip levels that
+// sampling there needs). ctx cancels between the steps.
+func (base *radarBase) level(ctx context.Context, section string, upp float64) (*radarLevel, error) {
+	reportTileStage(ctx, MapStepPlanning, 0.1, 0, 0)
+	lo, hi := sectionZRange(base.ov, section)
 	reportTileStage(ctx, MapStepPlanning, 0.15, 0, 0)
 	in := &radartiles.Input{
-		Scale: ov.Scale, PosX: ov.PosX, PosY: ov.PosY, Z0: lo, Z1: hi,
-		Solids: collisionTris(Solids(col, false)),
-		Clips:  collisionTris(Solids(col, true)),
-		Spawns: spawns, Landings: landings,
+		Scale: base.ov.Scale, PosX: base.ov.PosX, PosY: base.ov.PosY, Z0: lo, Z1: hi,
+		Solids: base.solids, Clips: base.clips,
+		Spawns: base.spawns, Landings: base.landings,
 	}
 	w, err := radartiles.BuildWalk(in)
 	if err != nil {
 		return nil, fmt.Errorf("radar floor: %w", err)
 	}
 	reportTileStage(ctx, MapStepPlanning, 0.2, 0, 0)
-	geo := tileOrthoGeometry(b.Geo)
-	leafy := append([]bool(nil), b.Holes...)
-	needed := make([]bool, len(b.Holes))
-	for i := range needed {
-		needed[i] = b.Holes[i] || b.Clear[i]
-	}
 	var m *radartiles.Map
 	err = tileRetry(func(bad map[tileTexKey]bool) error {
 		var err error
-		m, err = radartiles.NewMapAt(ctx, upp, in, w, geo, leafy, needed, func(used []bool) ([]orthodraw.Material, orthodraw.TextureSource, error) {
+		m, err = radartiles.NewMapAt(ctx, upp, in, w, base.geo, base.leafy, base.needed, func(used []bool) ([]orthodraw.Material, orthodraw.TextureSource, error) {
 			// the geometry passes are done, the textured ones follow
 			reportTileStage(ctx, MapStepPlanning, 0.4, 0, 0)
-			set := b.tableSetBad(used, 1024, bad)
+			set := base.b.tableSetBad(used, 1024, bad)
 			return orthoMaterials(tileTable{Mats: set.Mats}), set, nil
-		}, radarZones(zones), navAreas(nav))
+		}, base.zones, base.areas)
 		return err
 	})
 	if err != nil {
@@ -181,12 +236,18 @@ func loadRadarLevel(ctx context.Context, cs2Dir, mapName, level string, upp floa
 	return &radarLevel{Map: m}, nil
 }
 
-// radarTiles is a map's tile source read from the installed game. Each section is loaded and decided on
-// its own (Level), so only one section's render geometry and shot arrays are alive at a time.
+// radarTiles is a map's tile source read from the installed game. The sections share one radarBase, read on
+// the first section and released once every section is decided (or at Close), so a map's geometry is read
+// once, not once per section.
 type radarTiles struct {
 	upp             float64 // the finest units per px the levels are decided at (the detail)
 	cs2Dir, mapName string
 	sections        []string
+	base            *radarBase      // nil until the first section, and after the last one is decided
+	decided         map[string]bool // the sections decided so far
+	// the seams of the base and of a section's decision: the install's reads by default, fakes in tests
+	load func(cs2Dir, mapName string) (*radarBase, error)
+	plan func(ctx context.Context, base *radarBase, section string, upp float64) (*radartiles.Map, error)
 }
 
 // openRadarTiles reads a map's overview frame for its section names (the same read the level loads do).
@@ -198,7 +259,8 @@ func openRadarTiles(ctx context.Context, cs2Dir, mapName string, upp float64) (*
 	if err != nil {
 		return nil, err
 	}
-	return &radarTiles{cs2Dir: cs2Dir, mapName: mapName, upp: upp, sections: packSectionNames(ov.Sections)}, nil
+	return &radarTiles{cs2Dir: cs2Dir, mapName: mapName, upp: upp, sections: packSectionNames(ov.Sections),
+		load: loadRadarBase, plan: planRadarSection}, nil
 }
 
 // Sections lists the section names in draw order.
@@ -206,20 +268,43 @@ func (t *radarTiles) Sections() []string {
 	return append([]string(nil), t.sections...)
 }
 
-// Level decides one section (loadRadarLevel at tileUnitsPerPx, the finest detail the tiles are drawn at).
+// Level decides one section at tileUnitsPerPx, the finest detail the tiles are drawn at. The map's base is
+// read for the first section and released after the last one is decided, on success or failure.
 func (t *radarTiles) Level(ctx context.Context, section string) (tileLevel, error) {
 	if !slices.Contains(t.sections, section) {
 		return nil, fmt.Errorf("no section %s", section)
 	}
-	lv, err := loadRadarLevel(ctx, t.cs2Dir, t.mapName, section, t.upp)
+	if t.base == nil {
+		base, err := t.load(t.cs2Dir, t.mapName)
+		if err != nil {
+			return nil, err
+		}
+		t.base = base
+	}
+	m, err := t.plan(ctx, t.base, section, t.upp)
+	if t.decided == nil {
+		t.decided = map[string]bool{}
+	}
+	t.decided[section] = true
+	if len(t.decided) >= len(t.sections) {
+		t.releaseBase()
+	}
 	if err != nil {
 		return nil, err
 	}
-	return lv.Map, nil
+	return m, nil
 }
 
-// Close has nothing to release: every level loads and releases its own archives.
-func (t *radarTiles) Close() {}
+// releaseBase closes the map's base; the next Level reads it again.
+func (t *radarTiles) releaseBase() {
+	t.base.close()
+	t.base = nil
+}
+
+// Close releases the map's base if the sections have not already done so (a failed or cancelled run).
+func (t *radarTiles) Close() {
+	t.releaseBase()
+}
 
 // readMapOverview reads the overview frame of a map from its archive, or the shared one (the same order
 // buildTileBase reads them in). It opens and closes the archives itself.
