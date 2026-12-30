@@ -589,7 +589,7 @@ func buildBombActions(st *store.Store, matchID int64) ([]sidecar.AnalysisAction,
 //   - dmg: a live damage event counts when damage_credit counts = 1 (the
 //     enemy-only rule, analytics.DamageCredit), with its capped damage;
 //   - rounds: the counted rounds (every rounds row; the extractor discards
-//     knife/warmup at ingest, see analytics.CountedRounds), cumulative by start
+//     knife/warmup at ingest), cumulative by start
 //     tick — the ADR denominator the scoreboard's match_adr divides by.
 func buildScoreStats(st *store.Store, matchID int64) (sidecar.AnalysisStats, error) {
 	var out sidecar.AnalysisStats

@@ -177,10 +177,9 @@ func Classify(eco []RoundEconomyView, rounds []RoundInfo, freeze map[int]map[str
 	// freeze (the Hero input) is keyed round → side and absent for a round
 	// with no stored per-player samples.
 
-	real := CountedRounds(rounds)
-	out := make([]Classification, 0, len(real))
-	sides := make([]RoundSideClass, 0, 2*len(real))
-	for idx, r := range real {
+	out := make([]Classification, 0, len(rounds))
+	sides := make([]RoundSideClass, 0, 2*len(rounds))
+	for idx, r := range rounds {
 		ctEquip, tEquip := r.EquipCT, r.EquipT
 		if ctEquip == 0 {
 			ctEquip = equipCT[r.Number]

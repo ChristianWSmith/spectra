@@ -23,8 +23,7 @@ const (
 // ContentFacts is the distinct content one match's counted play uses:
 // the map header and the names on its weapon_fire (firearm shots) and
 // grenade_throw rows in counted rounds. Every fact is read from the stored
-// rows, so matches imported before a Spectra update get the same answer as
-// new ones, and the answer changes with the data, never with a re-parse.
+// rows, so the answer changes with the data, never with a re-parse.
 type ContentFacts struct {
 	Map      string
 	Guns     []string

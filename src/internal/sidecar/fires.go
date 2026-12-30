@@ -23,11 +23,11 @@ import (
 //
 // Why a sidecar file and not rows: this is derived replay geometry
 // that only ever serves the replay's draw path (tracks.json's reasoning
-// verbatim) — the schema stays untouched. A match whose parse predates
-// the stream — or whose demo never caught fire — simply has no file:
+// verbatim) — the schema stays untouched. A match whose demo never caught
+// fire simply has no file:
 // readers fail soft with ErrNoFires and the replay draws the
-// fixed-radius circle it draws today (pre-release policy: absence is
-// ordinary runtime behavior, never a version branch).
+// fixed-radius circle it draws today (absence is ordinary runtime
+// behavior, never a version branch).
 //
 // Wire format (one JSON document, written at Writer.Close):
 //
@@ -44,17 +44,14 @@ import (
 // `o` is the fire's FLAME-OUT tick — events.InfernoFireOut, the frame
 // the fire's last cell died (AddFireOut), strictly before the inferno
 // entity's destruction. It is ADDITIVE and OPTIONAL: a fire whose event
-// never arrived (a parse before the stamp existed, an event the demo
-// never sent) carries NO `o` key — the document byte-identical to what
-// that parse wrote before the field existed — and the replay falls back
-// to the end logic it has today. It is written only for a fire whose
+// never arrived (an event the demo never sent) carries NO `o` key, and
+// the replay falls back to its end logic for that fire. It is written only for a fire whose
 // cell stream this document carries (an `o` with no `s` would describe
 // a fire the document does not hold).
 const FiresName = "fires.json"
 
 // ErrNoFires is ReadFires' absence answer: the match directory has no
-// fires.json (a parse before the stream existed, or one with no fire
-// in a counted round). Absence is not corruption — callers fail soft.
+// fires.json (a parse with no fire in a counted round). Absence is not corruption — callers fail soft.
 var ErrNoFires = errors.New("no recorded inferno cell streams for this match")
 
 // wireFire / wireFires describe fires.json (see the file header).
@@ -194,8 +191,8 @@ func quantFire(v float32) float64 {
 // ReadFires reads a match's fires.json as the raw JSON document the
 // replay consumes (the wire format in the file header — no layer
 // re-encodes it). ErrNoFires is absence, not failure: a match
-// directory without the file (a parse before the stream existed)
-// answers it, and the caller fails soft.
+// directory without the file (a parse with no fire) answers it, and the
+// caller fails soft.
 func ReadFires(dir string) (json.RawMessage, error) {
 	if err := checkDirFormat(dir); err != nil {
 		return nil, err

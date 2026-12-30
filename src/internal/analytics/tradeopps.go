@@ -103,7 +103,7 @@ func tradeOppCounts(
 		}
 	}
 	counted := map[int]bool{}
-	for _, r := range CountedRounds(rounds) {
+	for _, r := range rounds {
 		counted[r.Number] = true
 	}
 	window := cfg.ticks(cfg.TradeWindowS)

@@ -756,8 +756,8 @@ type ExtractedMatch struct {
 	// (FreezeGearItem — one row per item type per player per round),
 	// written to round_player_freeze_gear: the gear list behind the Economy
 	// rounds expansion's per-player loadout columns. Same sample instant
-	// (and the same key) as RoundFreezeEquip; a match imported before this
-	// table existed has no rows, so its expansion shows no gear (never a
+	// (and the same key) as RoundFreezeEquip; a match with no freeze-end
+	// samples has no rows, so its expansion shows no gear (never a
 	// guessed loadout).
 	RoundFreezeGear []FreezeGearItem `json:"roundFreezeGear"`
 	// DeathInventory is the full inventory each victim held at the kill

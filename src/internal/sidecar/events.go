@@ -24,7 +24,7 @@ import (
 // Each document is written at import from the parsed match (library.ReplayEvents,
 // built on the store helpers that mirror the SaveExtracted inserts) and served
 // as raw JSON by /api/sidecar/<id>/<name>. An absent document is ErrNoStream: a
-// match imported before the stream existed, which Replay reports as
+// match whose parse wrote no such document, which Replay reports as
 // unavailable.
 //
 // After an analysis run the producer patches the round column of the three

@@ -14,8 +14,7 @@ import (
 
 // ErrNoVoiceIndex reports that a match holds no voice chunk index (the
 // voice directory has no <steamid>.idx files). Absence is NOT corruption: a
-// demo without voice — or a match imported before the index moved out of
-// the database — yields it, and callers treat it as "no voice", exactly
+// demo without voice yields it, and callers treat it as "no voice", exactly
 // like ErrNoSidecar ("no replay data" is not a failure).
 var ErrNoVoiceIndex = errors.New("this match has no voice data")
 

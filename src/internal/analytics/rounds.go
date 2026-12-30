@@ -68,8 +68,7 @@ func KillTierOf(kills int) int {
 }
 
 func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef, sides map[int]map[string]string, money map[int]map[string]models.RoundPlayerMoney, answered map[DeathKey]bool) []PlayerRound {
-	real := CountedRounds(rounds)
-	if len(real) == 0 {
+	if len(rounds) == 0 {
 		return nil
 	}
 	byRound := map[int][]models.Event{}
@@ -90,8 +89,8 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 	leavers := leaverDisconnectKeys(events)
 	sorted := sortedPlayerRefs(players)
 
-	out := make([]PlayerRound, 0, len(real)*len(sorted))
-	for _, r := range real {
+	out := make([]PlayerRound, 0, len(rounds)*len(sorted))
+	for _, r := range rounds {
 		teamR := resolveRoundSides(sides, r.Number)
 		roundEvents := byRound[r.Number]
 		var kills, assists, deaths = map[string]int{}, map[string]int{}, map[string]int{}
@@ -132,7 +131,7 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 			// can address a bot (frontend listedPlayers filters them), so
 			// a bot's rows were read by nothing while claiming
 			// survived/kast for rounds the bot never existed. Bots keep
-			// their player_stats row (their real participation).
+			// their player_stats row (their rounds participation).
 			if p.SteamID == "" || p.IsBot {
 				continue
 			}

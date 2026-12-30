@@ -158,8 +158,8 @@ func (im *Importer) RemoveManagedDemo(sha string) (bool, error) {
 
 // resolveDemoFile picks the file a match's demo is read from: spectra's
 // own copy when one exists (stable — never moved or deleted by the user),
-// else the stored path. Rows imported without a copy — copy-on-import
-// off, or imported before it existed — point at the user's original file
+// else the stored path. Rows imported without a copy (copy-on-import off)
+// point at the user's original file
 // and must keep working; that is the fallback, and the source of the
 // Reprocess "Demo file not found" pre-check when neither file is there.
 func (im *Importer) resolveDemoFile(sha, storedPath string) string {

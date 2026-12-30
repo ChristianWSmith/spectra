@@ -43,8 +43,7 @@ import (
 // zone. Order preservation is the load-bearing invariant of this function.
 //
 // centerOK is false when the manifest carries no radar size or transform to
-// map the center through (community packs without an overview; a legacy
-// meta.json): every name is then left unchanged.
+// map the center through (a pack without an overview): every name is then left unchanged.
 func dedupPlaceNames(places []packPlace, center [2]float64, centerOK bool) {
 	if !centerOK || len(places) < 2 {
 		return

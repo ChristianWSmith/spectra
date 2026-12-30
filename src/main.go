@@ -1169,7 +1169,7 @@ func serveSoundFile(w http.ResponseWriter, r *http.Request, dir, name string) {
 //	                                             no cell stream)
 //	/api/sidecar/<matchID>/events               replay chat and blind
 //	                                             durations (events.json; 404
-//	                                             when the match predates them)
+//	                                             when the parse wrote none)
 //	/api/sidecar/<matchID>/sounds                replay player sound rows
 //	                                             (sounds.json; 404 likewise)
 //	/api/sidecar/<matchID>/rows                  replay draw and connection
@@ -1327,7 +1327,7 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		}
 	case "events", "sounds", "generic", "rows", "analysis", "details":
 		// The replay's import-time event documents (sidecar events.go): raw JSON,
-		// one per kind. A match imported before the streams existed is 404 —
+		// one per kind. A match whose parse wrote no such document is 404 —
 		// absence, and Replay reports the stream as unavailable.
 		var doc json.RawMessage
 		var err error
@@ -1535,8 +1535,7 @@ func handleVoice(w http.ResponseWriter, r *http.Request, matchDir, idStr, kind s
 		if from < 0 {
 			from = 0
 		}
-		// A sidecar without a recorded duration (written before the field)
-		// clamps nothing: the caller's explicit toTick bounds the window.
+		// A sidecar without a recorded duration clamps nothing: the caller's explicit toTick bounds the window.
 		if meta.DurationTicks > 0 && to > meta.DurationTicks {
 			to = meta.DurationTicks
 		}

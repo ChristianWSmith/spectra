@@ -144,8 +144,8 @@ func voiceHeader(matchID int64) (sidecar.Meta, error) {
 // with no voice is not an error: it yields the badge-off shape (HasVoice=
 // false, zero counts) so a Valve-MM demo degrades gracefully. The presence
 // block is the sidecar's meta.json voice header; a sidecar written before
-// that header carries none, and the badge is off for it (honest: the
-// counts are unknown until a reprocess). The badge is additionally GATED on
+// that header carries none, and the badge is off for it (the counts are
+// unknown). The badge is additionally GATED on
 // the sidecar index: a header whose voice/*.idx is absent describes a
 // match nothing can play, so it reports badge-off too.
 func (s *VoiceService) GetVoicePresence(matchID int64) (VoicePresence, error) {
@@ -207,7 +207,7 @@ func orderVoiceIndex(idx []sidecar.VoicePlayerIndex) {
 
 // GetVoicePlayers returns per-player voice summaries (empty slice when no
 // voice — never an error). Names come from the sidecar's roster names (a
-// caster, or a match whose sidecar predates the names, maps to ""). Thin
+// caster, or a match whose sidecar carries no names, maps to ""). Thin
 // wrapper over the one index pass.
 func (s *VoiceService) GetVoicePlayers(matchID int64) ([]VoicePlayer, error) {
 	meta, err := voiceHeader(matchID)

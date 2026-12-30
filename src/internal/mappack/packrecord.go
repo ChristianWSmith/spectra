@@ -37,11 +37,6 @@ type PackRecord struct {
 // LibraryService.mapPackState.
 const ExtractorVersion = 1
 
-// UnrecordedAssetExtractorVersion is the extractor version an asset family reads as when no record exists
-// (asset_extractor_versions has no row): the data predates the record, so it was made by the first extractor.
-// It makes a family without a record current, never stale, so no re-read is asked for.
-const UnrecordedAssetExtractorVersion = 1
-
 // recordFromMeta turns one map's extracted manifest into its record. The manifest's places become
 // the zones — after dedupPlaceNames gives every duplicated place name its own form (the radar
 // center through the transform picks which member keeps the name); every other field is kept as its

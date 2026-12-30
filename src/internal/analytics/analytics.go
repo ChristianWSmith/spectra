@@ -46,9 +46,8 @@
 //     The rule runs HERE at analyze time (tradeopps.go — AGENTS.md
 //     "Analysis-rule derived values").
 //
-// Round eligibility: CountedRounds is the canonical filter and today an
-// identity — the extractor discards knife/warmup rounds at ingest, so
-// every stored round is counted play (index-based rules such as the MR12
+// Round eligibility: the extractor discards knife/warmup rounds at ingest,
+// so every stored round is counted play (index-based rules such as the MR12
 // pistol stride therefore never see a knife round).
 package analytics
 
@@ -191,21 +190,6 @@ func sortedEvents(events []models.Event) []models.Event {
 	out := make([]models.Event, len(events))
 	copy(out, events)
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Seq < out[j].Seq })
-	return out
-}
-
-// CountedRounds returns the rounds eligible for stats, preserving number
-// order. It is today an IDENTITY over its input: the extractor discards
-// knife/warmup/post-match rounds at ingest (extract.agg.roundStart — the
-// rows are never stamped), so the rounds table holds only counted play.
-// The function survives as THE canonical Go predicate — its callers
-// iterate its result — with the extract discard as its cross-reference
-// (the SQL twin `warmup = 0 AND pregame = 0` in store.GetEconomy died
-// with the columns). If a non-counted round ever reaches this input
-// again, this is the ONE place the filter returns.
-func CountedRounds(rounds []RoundInfo) []RoundInfo {
-	out := make([]RoundInfo, len(rounds))
-	copy(out, rounds)
 	return out
 }
 
