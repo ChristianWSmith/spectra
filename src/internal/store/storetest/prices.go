@@ -8,6 +8,15 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
+// CompetitiveGameSettings are the competitive game settings the install's
+// gamemode_competitive.cfg carries (the loss bonus base and step), the set the
+// extraction delivers beside the prices. Tests that extract prices extract these too.
+var CompetitiveGameSettings = map[string]int{
+	models.GameSettingLossBonus:     1400,
+	models.GameSettingLossBonusStep: 500,
+	models.GameSettingHEBlastReach:  350,
+}
+
 // SetEquipmentPrices writes an extracted price set the way the
 // weapon-data extraction does: through ApplyExtraction, the production
 // price writer (the extraction carries the prices and their sides in
@@ -35,6 +44,8 @@ func SetEquipmentPrices(t testing.TB, st *store.Store, prices map[string]int) er
 	}
 	buy := models.DeriveBuyThresholds(in.Loadouts, prices)
 	buy.WeaponSpeeds = store.WeaponSpeedsOf(weapons)
+	buy.FreePistolPrices = models.FreeSpawnPistolPrices(prices)
+	buy.GameSettings = CompetitiveGameSettings
 	fps, err := analytics.LiveFingerprintsByRate(st, store.AnalysisInput{
 		Config:   in.Config,
 		Loadouts: in.Loadouts,
@@ -46,6 +57,7 @@ func SetEquipmentPrices(t testing.TB, st *store.Store, prices map[string]int) er
 	_, err = st.ApplyExtraction(store.ExtractionWrite{
 		Prices:       prices,
 		PricesSet:    true,
+		GameSettings: CompetitiveGameSettings,
 		Fingerprints: fps,
 	})
 	return err

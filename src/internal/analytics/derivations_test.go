@@ -77,6 +77,8 @@ var configInputs = map[string]string{
 	"UtilityPrices":     InUtilPrices,
 	"WeaponSpeeds":      InWeaponSpeeds,
 	"EncounterRule":     InEncounterRule,
+	"FreePistolPrices":  InFreePistolPrices,
+	"GameSettings":      InGameSettings,
 }
 
 // TestConfigFieldsAreMapped fails when Config grows a field the registry does

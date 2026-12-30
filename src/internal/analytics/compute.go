@@ -358,10 +358,10 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// The CS2 loss-bonus level per side (round_loss_bonus) and the held free
 	// spawn-issued pistol value per side (round_free_pistols): both derived
 	// here from the stored facts, never at ingest or read time.
-	if err := stamp(env, "LossBonus", LossBonus(eco, rounds, sides), store.Stamped(store.ReplaceRoundLossBonusTx)); err != nil {
+	if err := stamp(env, "LossBonus", lossBonusFor(cfg, eco, rounds, sides), store.Stamped(store.ReplaceRoundLossBonusTx)); err != nil {
 		return err
 	}
-	if err := stamp(env, "FreePistols", FreePistols(gear, sides), store.Stamped(store.ReplaceRoundFreePistolsTx)); err != nil {
+	if err := stamp(env, "FreePistols", freePistolsFor(cfg, gear, sides), store.Stamped(store.ReplaceRoundFreePistolsTx)); err != nil {
 		return err
 	}
 	if err := stamp(env, "KillCredit", credits, store.Stamped(store.ReplaceKillCreditTx)); err != nil {

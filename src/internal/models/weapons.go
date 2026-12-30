@@ -47,6 +47,34 @@ func UtilityPrices(prices map[string]int) map[string]int {
 	return out
 }
 
+// FreeSpawnPistolPrices is the extracted price of each free spawn-issued default
+// sidearm (FreeSpawnPistolItems) the price set carries. A sidearm with no positive
+// price is absent, never estimated.
+func FreeSpawnPistolPrices(prices map[string]int) map[string]int {
+	out := make(map[string]int, len(FreeSpawnPistolItems))
+	for _, name := range FreeSpawnPistolItems {
+		if p, ok := prices[name]; ok && p > 0 {
+			out[name] = p
+		}
+	}
+	return out
+}
+
+// The extracted game values (game_settings). The two loss bonus amounts are CS2 convars read
+// from gamemode_competitive.cfg; the HE blast reach is the weapon_hegrenade m_flRange of the
+// weapon data (weapons.vdata_c), a whole number of world units.
+const (
+	GameSettingLossBonus     = "cash_team_loser_bonus"
+	GameSettingLossBonusStep = "cash_team_loser_bonus_consecutive_rounds"
+	GameSettingHEBlastReach  = "weapon_hegrenade.m_flRange"
+)
+
+// CfgSettingKeys are the convars read from gamemode_competitive.cfg.
+var CfgSettingKeys = []string{GameSettingLossBonus, GameSettingLossBonusStep}
+
+// GameSettingKeys is every extracted game value, in the order the extraction delivers them.
+var GameSettingKeys = []string{GameSettingLossBonus, GameSettingLossBonusStep, GameSettingHEBlastReach}
+
 // IsUtilityWeapon reports whether weapon is one of CS2's six utility
 // grenades. Matching is exact on the canonical names (every writer of
 // events.weapon emits EquipmentType.String(); case variants never occur).

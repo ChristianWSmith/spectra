@@ -170,6 +170,9 @@ func databaseRows(st *store.Store, maps []string) (cs2data.Database, error) {
 	if db.Sides, err = st.EquipmentSides(); err != nil {
 		return db, err
 	}
+	if db.GameSettings, err = st.GameSettings(); err != nil {
+		return db, err
+	}
 	return db, nil
 }
 
@@ -266,7 +269,7 @@ func importCS2Data(st *store.Store, src string, swap sync.Locker) (importSummary
 	for _, p := range db.Packs {
 		batch.packs = append(batch.packs, mappack.PackRecord{Pack: p.Pack, Zones: p.Zones})
 	}
-	wd := mappack.WeaponData{Stats: map[string]data.WeaponStats{}, Prices: db.Prices, Sides: db.Sides}
+	wd := mappack.WeaponData{Stats: map[string]data.WeaponStats{}, Prices: db.Prices, Sides: db.Sides, GameSettings: db.GameSettings}
 	for _, w := range db.Weapons {
 		wd.Stats[w.Key] = data.WeaponStats{MaxRunSpeed: float32(w.MaxRunSpeed), MoveInaccuracy: float32(w.MoveInaccuracy)}
 	}

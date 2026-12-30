@@ -19,6 +19,9 @@ type Database struct {
 	Weapons []WeaponRow       `json:"weapons"`
 	Prices  map[string]int    `json:"prices"`
 	Sides   map[string]string `json:"sides"`
+	// GameSettings are the competitive game settings (game_settings): the loss bonus amounts,
+	// keyed by CS2 convar name. Both models.GameSettingKeys must be present.
+	GameSettings map[string]int `json:"gameSettings"`
 }
 
 // PackRow is one map's pack record: its map_packs row and its extracted zones.
@@ -98,6 +101,11 @@ func (d Database) validate(maps []string) error {
 	}
 	if len(d.Prices) == 0 {
 		return errors.New("the equipment prices are missing")
+	}
+	for _, name := range models.GameSettingKeys {
+		if _, ok := d.GameSettings[name]; !ok {
+			return fmt.Errorf("the game setting %s is missing", name)
+		}
 	}
 	for k, v := range d.Prices {
 		if k == "" || v < 0 {

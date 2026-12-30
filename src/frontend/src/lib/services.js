@@ -957,6 +957,12 @@ export function setAnalysisConfig(cfg) {
 export function getEquipmentCatalog() {
   return recordIn('library', 'GetEquipmentCatalog', [], {}, () => AnalyticsService.GetEquipmentCatalog());
 }
+// getGameSettings is the extracted CS2 game values (game_settings) by name: the loss bonus
+// amounts and the HE blast reach (models.GameSettingKeys). A name that is absent is unknown.
+// A READ through the routed pattern the other extracted-data reads take.
+export function getGameSettings() {
+  return recordIn('library', 'GetGameSettings', [], {}, () => AnalyticsService.GetGameSettings());
+}
 // Recompute SUBMITS a background recompute — Go (analyticservice.go
 // RecomputeAll) returns as soon as the runs are queued, so the caller
 // resolves at SUBMISSION and the compute keeps running behind it. The

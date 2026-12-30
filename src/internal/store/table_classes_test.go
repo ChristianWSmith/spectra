@@ -199,6 +199,7 @@ var wantMetricReadable = map[string]bool{
 	// freshness is gated on.
 	"buy_loadouts":     false,
 	"equipment_prices": false,
+	"game_settings":    false,
 	"metrics":          false,
 	"metric_deps":      false,
 	"component_refs":   false,

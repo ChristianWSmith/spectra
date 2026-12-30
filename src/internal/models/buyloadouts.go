@@ -94,6 +94,15 @@ type BuyRules struct {
 	// table's max_run_speed): the AimFacts counter-strafe threshold reads them. Excluded
 	// from the Buy fingerprint (json:"-"); AimFacts declares its own input (InWeaponSpeeds).
 	WeaponSpeeds map[string]float64 `json:"-"`
+	// FreePistolPrices are the extracted prices of the free spawn-issued default
+	// sidearms (FreeSpawnPistolPrices: canonical name -> $). Absent = unpriced. Excluded
+	// from the Buy fingerprint (json:"-"); FreePistols declares its own input
+	// (InFreePistolPrices).
+	FreePistolPrices map[string]int `json:"-"`
+	// GameSettings are the extracted CS2 game settings (GameSettingKeys: CS2 convar name
+	// -> value, from gamemode_competitive.cfg). Excluded from the Buy fingerprint
+	// (json:"-"); LossBonus declares its own input (InLossBonusSettings).
+	GameSettings map[string]int `json:"-"`
 }
 
 // loadoutSides is the deterministic iteration order of a side pair.

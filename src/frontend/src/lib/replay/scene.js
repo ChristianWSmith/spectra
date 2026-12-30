@@ -42,6 +42,8 @@ export function createReplayScene({
   // so it reaches the renderer whenever the renderer is (re)built, and so a
   // gate set before the renderer exists still lands.
   let soundPulseGate = null;
+  // The HE blast reach (setHeBlastReach), held so it lands whenever the renderer is built.
+  let heBlastReachU = null;
   let soundPulseKeyOf = null;
   let playerSoundCuesOf = null;
 
@@ -49,6 +51,12 @@ export function createReplayScene({
     engine,
     get renderer() {
       return renderer;
+    },
+
+    // setHeBlastReach(u) — the extracted HE blast reach (world units), or null while unknown.
+    setHeBlastReach(u) {
+      heBlastReachU = Number.isFinite(u) && u > 0 ? u : null;
+      if (renderer && typeof renderer.setHeBlastReach === 'function') renderer.setHeBlastReach(heBlastReachU);
     },
 
     // setSoundPulseGate(fn) — the live sfx engine's heardAt, or null (no pulses).
@@ -77,6 +85,7 @@ export function createReplayScene({
         onUserCamera,
         ...rendererOptions,
       });
+      if (typeof renderer.setHeBlastReach === 'function') renderer.setHeBlastReach(heBlastReachU);
       renderer.setPack(inputs.pack, inputs.packTf, inputs.layerTiles);
       // The map's door geometry and the learned elevation index (fail-soft null).
       renderer.setDoorGeom(inputs.doorGeom);

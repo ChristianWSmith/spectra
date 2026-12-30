@@ -544,8 +544,14 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	if err != nil {
 		return AnalysisConfigView{}, err
 	}
+	settings, err := s.st.GameSettings()
+	if err != nil {
+		return AnalysisConfigView{}, err
+	}
 	buy := models.DeriveBuyThresholds(loadouts, prices)
 	buy.WeaponSpeeds = store.WeaponSpeedsOf(weapons)
+	buy.FreePistolPrices = models.FreeSpawnPistolPrices(prices)
+	buy.GameSettings = settings
 	fps, err := analytics.LiveFingerprintsByRate(s.st, store.AnalysisInput{
 		Config:   next,
 		Loadouts: loadouts,
@@ -653,6 +659,13 @@ func validateLoadoutThresholds(l models.BuyLoadouts, prices map[string]int) erro
 			v.Full.CT, v.Force.CT)
 	}
 	return nil
+}
+
+// GetGameSettings returns the extracted CS2 game values by name (game_settings,
+// models.GameSettingKeys): the loss bonus amounts and the HE blast reach. A name
+// that is absent is unknown, never a default.
+func (s *AnalyticsService) GetGameSettings() (map[string]int, error) {
+	return s.st.GameSettings()
 }
 
 // GetEquipmentCatalog returns every loadout-able item with its CURRENT

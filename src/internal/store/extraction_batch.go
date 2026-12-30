@@ -33,8 +33,12 @@ type ExtractionWrite struct {
 	Prices     map[string]int
 	// Sides is each priced item's purchase side (equipment_prices.sides), delivered with the
 	// prices: a side change alone is written too, with no fingerprint (it feeds no analysis).
-	Sides     map[string]string
-	PricesSet bool
+	Sides map[string]string
+	// GameSettings are the extracted CS2 game settings (game_settings: the loss bonus amounts),
+	// delivered with the prices. An empty set is never a wipe; a changed set is a rule-input change
+	// exactly like a changed price (it moves the fingerprints this write carries).
+	GameSettings map[string]int
+	PricesSet    bool
 	// Fingerprints are the prospective analysis fingerprints for every tick
 	// rate a publish covers (analytics.LiveFingerprintsByRate), computed by
 	// the caller from the NEW price state BEFORE the write: they commit in
@@ -70,11 +74,12 @@ func AssetFamilies() []string { return slices.Clone(assetFamilies) }
 // rulesChanged answer never depends on the apply (admit.go: the call
 // ends at the acknowledgement).
 type extractionPayload struct {
-	Write          ExtractionWrite
-	PricesChanged  bool
-	SidesChanged   bool
-	WeaponsChanged bool
-	ZoneSetIDs     []int64
+	Write           ExtractionWrite
+	PricesChanged   bool
+	SidesChanged    bool
+	SettingsChanged bool
+	WeaponsChanged  bool
+	ZoneSetIDs      []int64
 }
 
 // applyExtraction writes the payload in one transaction (the body of
@@ -89,6 +94,11 @@ func applyExtraction(tx *sql.Tx, p *extractionPayload) error {
 	}
 	if p.PricesChanged || p.SidesChanged {
 		if err := writePricesTx(tx, w.Prices, w.Sides); err != nil {
+			return err
+		}
+	}
+	if p.SettingsChanged {
+		if err := writeGameSettingsTx(tx, w.GameSettings); err != nil {
 			return err
 		}
 	}
@@ -145,7 +155,7 @@ func applyExtraction(tx *sql.Tx, p *extractionPayload) error {
 // bumps, the pack and zone-set rows, the ZoneLinks stamps a changed zone
 // set deletes, and the pending marker the apply clears.
 var extractionWrites = append([]string{
-	"weapons", "equipment_prices", "analysis_config", "analysis_fingerprints",
+	"weapons", "equipment_prices", "game_settings", "analysis_config", "analysis_fingerprints",
 	"map_packs", "zone_sets", "zone_set_zones",
 	"match_derivation_stamps", "extraction_pending", "asset_extractor_versions",
 }, metricBumpTables...)
@@ -215,12 +225,19 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 			if err != nil {
 				return writeback.Op{}, err
 			}
-			p.PricesChanged = !samePrices(old, w.Prices)
 			oldSides, err := s.EquipmentSides()
 			if err != nil {
 				return writeback.Op{}, err
 			}
 			p.SidesChanged = !sameSides(oldSides, w.Sides)
+			if len(w.GameSettings) > 0 {
+				oldSettings, err := s.GameSettings()
+				if err != nil {
+					return writeback.Op{}, err
+				}
+				p.SettingsChanged = !sameGameSettings(oldSettings, w.GameSettings)
+			}
+			p.PricesChanged = !samePrices(old, w.Prices) || p.SettingsChanged
 		}
 		if p.PricesChanged && w.Fingerprints == nil {
 			// The crash window this parameter exists for: price rows without

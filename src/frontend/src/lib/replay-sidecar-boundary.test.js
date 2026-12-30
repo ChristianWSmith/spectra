@@ -60,6 +60,7 @@ const SERVICE_RATCHET = {
   onSpatialPrefChanged: { wave: 'allowed', reason: 'spatial-audio pref change event subscription (replays re-apply attenuation live), no data read' },
   subscribeEncounterBuild: { wave: 'allowed', reason: 'encounter-build event subscription, no data read' },
   getVoicePresence: { wave: 'allowed', reason: 'voice header reads the replay sidecar meta.json' },
+  getGameSettings: { wave: 'allowed', reason: 'extracted CS2 game values (game_settings: the HE blast reach), not match data; the replay draws no HE circle until it is read' },
   tileDetailNote: { wave: 'allowed', reason: 'export note: the replay map\'s radar tile detail, read from the maps folder, no DB read' },
   getVoiceIndex: { wave: 'allowed', reason: 'voice index reads the replay sidecar voice streams' },
   getPref: { wave: 'allowed', reason: 'UI prefs from the Wails kvstore (JSON file, not SQLite); Replay-owned keys in lib/replay/prefs.js' },

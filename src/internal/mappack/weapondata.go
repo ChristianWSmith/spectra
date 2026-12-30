@@ -164,6 +164,9 @@ type WeaponData struct {
 	// Sides is each priced loadout item's purchase side from items_game.txt: "t", "ct", or ""
 	// for both sides (equipmentSidesFromText).
 	Sides map[string]string
+	// GameSettings are the competitive game settings (gamemode_competitive.cfg, models.GameSettingKeys:
+	// the loss bonus amounts), delivered with the prices (gamesettings.go).
+	GameSettings map[string]int
 }
 
 // ExtractWeaponData reads the weapon stats AND the equipment prices from the CS2 install:
@@ -200,7 +203,16 @@ func ExtractWeaponData(cs2Dir string, opts ...ExtractOption) (WeaponData, error)
 	if err != nil {
 		return WeaponData{}, err
 	}
-	return WeaponData{Stats: stats, Prices: prices, Sides: sides}, nil
+	settings, err := ExtractGameSettings(cs2Dir)
+	if err != nil {
+		return WeaponData{}, err
+	}
+	reach, err := heBlastReachFromTree(root)
+	if err != nil {
+		return WeaponData{}, err
+	}
+	settings[models.GameSettingHEBlastReach] = reach
+	return WeaponData{Stats: stats, Prices: prices, Sides: sides, GameSettings: settings}, nil
 }
 
 // equipmentSidesFromItems reads scripts/items/items_game.txt from the CS2 install (cs2 is the

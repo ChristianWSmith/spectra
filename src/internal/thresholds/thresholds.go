@@ -166,18 +166,13 @@ const (
 	// CS2's is unpublished, so it is an approximation (see encounter.SmokeRadius).
 	SmokeRadius = 144.0
 
-	// Loss bonus (CS2.md "Loss bonus"): a lost round pays LossBonusBase plus
-	// LossBonusStep per loss in the team's count, the count capped at LossBonusMax.
-	// Every half starts the count at LossBonusStart (mp_starting_losses).
-	LossBonusBase  = 1400
-	LossBonusStep  = 500
+	// Loss bonus (CS2.md "Loss bonus"): a lost round pays the extracted base
+	// (cash_team_loser_bonus) plus the extracted step (cash_team_loser_bonus_consecutive_rounds)
+	// per loss in the team's count, the count capped at LossBonusMax. Every half starts the
+	// count at LossBonusStart (mp_starting_losses). The base and step are read from the
+	// game files, never written here.
 	LossBonusMax   = 4 // mp_consecutive_loss_max
 	LossBonusStart = 1 // mp_starting_losses
-
-	// FreePistolValue is the equipment value a free spawn-issued default
-	// pistol (USP-S / P2000 / Glock-18) counts at when held at freeze time
-	// end (CS2.md "Free spawn-issued default pistol").
-	FreePistolValue = 200
 )
 
 // All is every threshold, in the order the generated files list them.
@@ -489,18 +484,6 @@ var All = []Entry{
 		Doc: "defuse-kit rule: a kit pickup further than this (2D) from a kit death drop never claims it",
 	},
 	{
-		Name: "LOSS_BONUS_BASE", Value: LossBonusBase, Unit: "$",
-		Source:    Source{Kind: KindGame, Ref: "Loss bonus"},
-		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
-		Doc: "the CS2 loser bonus paid for a lost round at loss count 0 (cash_team_loser_bonus)",
-	},
-	{
-		Name: "LOSS_BONUS_STEP", Value: LossBonusStep, Unit: "$",
-		Source:    Source{Kind: KindGame, Ref: "Loss bonus"},
-		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
-		Doc: "added per loss in the team's loss count (cash_team_loser_bonus_consecutive_rounds)",
-	},
-	{
 		Name: "LOSS_BONUS_MAX", Value: LossBonusMax, Unit: "losses",
 		Source:    Source{Kind: KindGame, Ref: "Loss bonus"},
 		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
@@ -541,12 +524,6 @@ var All = []Entry{
 		Source:    Source{Kind: KindTuning, Ref: "throw snapshot pairing (analytics ThrowFacts)"},
 		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
 		Doc: "the widest gap between a grenade throw and the thrower's last held-grenade snapshot that still describes the throw (the same grenade type only)",
-	},
-	{
-		Name: "FREE_PISTOL_VALUE", Value: FreePistolValue, Unit: "$",
-		Source:    Source{Kind: KindGame, Ref: "Free spawn-issued default pistol"},
-		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
-		Doc: "the equipment value a held free spawn-issued default pistol counts at (the game's price for the sidearm the round start issues)",
 	},
 }
 

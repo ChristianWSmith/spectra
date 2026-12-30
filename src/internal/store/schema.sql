@@ -1397,6 +1397,17 @@ CREATE TABLE IF NOT EXISTS equipment_prices (
 	sides TEXT NOT NULL DEFAULT '' CHECK (sides IN ('', 't', 'ct'))
 );
 
+-- Extracted CS2 game settings: the game's own convar values read from gamemode_competitive.cfg
+-- (name = the CS2 convar, value = its integer), e.g. cash_team_loser_bonus. Delivered with the
+-- prices at weapon job completion (writeGameSettingsTx, the same rule-input family as
+-- equipment_prices: a changed value moves the LossBonus fingerprint and marks the round classes
+-- and the loss-bonus rows behind). Empty until the CS2 data has been read: no loss bonus rows are
+-- stored (never an estimated amount).
+CREATE TABLE IF NOT EXISTS game_settings (
+	name TEXT PRIMARY KEY,
+	value INTEGER NOT NULL
+);
+
 -- Communications: the voice presence header + encrypted-chat provenance.
 -- The voice CHUNK index is deliberately NOT here: it is one fixed-record
 -- <steamid>.idx per player beside its Opus payloads in the match's sidecar
