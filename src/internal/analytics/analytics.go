@@ -22,7 +22,7 @@
 //     of rule outputs is forbidden).
 //   - Pistol rounds (round_classifications.label = "pistol") are round 1
 //     and the first round after the first side switch, never an overtime
-//     round (classify.go pistolRound; rules.RegulationRounds bounds it).
+//     round (classify.go pistolRound; the match's regulation length bounds it).
 //   - Per-player money_start/equip/spent come from the extractor's
 //     round-end prop samples (m_iStartAccount / m_unRoundStartEquipmentValue
 //     / m_iCashSpentThisRound — round_player_money; owner ruling

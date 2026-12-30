@@ -50,6 +50,8 @@ func (a *agg) build() *models.ExtractedMatch {
 		ParseMS:           a.meta.parseMS,
 		WarningsCount:     len(a.warnings),
 		EncryptedMessages: a.encrypted,
+		MpMaxRounds:       a.meta.mpMaxRounds,
+		MpStartingLosses:  a.meta.mpStartingLosses,
 	}
 
 	out.Teams = []models.Team{

@@ -8,6 +8,19 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
+// LossBonusRules are the loss-bonus numbers LossBonus reads: Base and Step from
+// the thresholds constants, Start from the match's mp_starting_losses. A match
+// whose Start is unknown gets no rows (the caller passes no economy rows).
+type LossBonusRules struct {
+	Base, Step, Start int
+}
+
+// LossBonusThresholdRules is the thresholds half of LossBonusRules: the per-loss
+// base and step (CS2.md "Loss bonus"). The starting count is the match's own.
+func LossBonusThresholdRules() LossBonusRules {
+	return LossBonusRules{Base: thresholds.LossBonusBase, Step: thresholds.LossBonusStep}
+}
+
 // LossBonus derives round_loss_bonus: for every economy row (round, side)
 // whose round is a counted round, the side's CS2 loss-bonus level — the
 // team's loss count BEFORE the round and the bonus that count pays on a loss
@@ -17,8 +30,8 @@ import (
 // The walk:
 //   - a per-TEAM loss count: +1 after a loss, -1 after a win (floor 0, cap
 //     LossBonusMax — mp_consecutive_loss_aversion = 1, a win steps down);
-//   - every half starts both teams at LossBonusStart (mp_starting_losses);
-//   - a lost round pays LossBonusBase + LossBonusStep × count.
+//   - every half starts both teams at rules.Start (the match's mp_starting_losses);
+//   - a lost round pays rules.Base + rules.Step × count.
 //
 // Sides are not teams: they swap at every side switch, so the walk tracks
 // two teams (A opens CT, B opens T) and maps sides per round. A switch is
@@ -27,14 +40,14 @@ import (
 // side of the boundary reports no switch). rounds are the counted rounds in
 // chronological order. An economy row whose round is not a counted round
 // gets NO row: the reader's LEFT JOIN reads NULL, never 0.
-func LossBonus(eco []models.RoundEconomyView, rounds []models.RoundInfo, exact map[int]map[string]string) []models.RoundLossBonus {
+func LossBonus(eco []models.RoundEconomyView, rounds []models.RoundInfo, exact map[int]map[string]string, rules LossBonusRules) []models.RoundLossBonus {
 	type sideLoss struct{ count, bonus int }
 	pre := make(map[int]map[string]sideLoss, len(rounds))
 	bonus := func(count int) int {
 		if count > thresholds.LossBonusMax {
 			count = thresholds.LossBonusMax
 		}
-		return thresholds.LossBonusBase + thresholds.LossBonusStep*count
+		return rules.Base + rules.Step*count
 	}
 	stepDown := func(c int) int {
 		if c > 0 {
@@ -48,12 +61,12 @@ func LossBonus(eco []models.RoundEconomyView, rounds []models.RoundInfo, exact m
 		}
 		return thresholds.LossBonusMax
 	}
-	counts := [2]int{thresholds.LossBonusStart, thresholds.LossBonusStart} // team A, team B
-	flip := false                                                          // sides swapped vs the first half
+	counts := [2]int{rules.Start, rules.Start} // team A, team B
+	flip := false                              // sides swapped vs the first half
 	for i, r := range rounds {
 		if i > 0 && roundSidesFlipped(exact, rounds[i-1].Number, r.Number) {
 			flip = !flip
-			counts = [2]int{thresholds.LossBonusStart, thresholds.LossBonusStart}
+			counts = [2]int{rules.Start, rules.Start}
 		}
 		// A opens CT: before the first switch CT names A, afterwards B.
 		ctTeam, tTeam := 0, 1

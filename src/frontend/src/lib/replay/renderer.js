@@ -1621,6 +1621,10 @@ export function createRenderer(
   let plants = [];
   let explodes = [];
   let defuses = [];
+  // The defuse length the demo carried for each defuse attempt, keyed by its
+  // start tick and actor (rows.json defuseS on bomb_defuse_start). The ring's
+  // denominator reads it; an attempt with no entry has no ring.
+  let defuseStartS = new Map();
   let drops = []; // bomb_drop evidence rows (carrier position — bomb.js)
   let pickups = []; // bomb_pickup evidence rows
   // round_start rows (bucket 'start') — the death-X NEXT-round
@@ -1678,14 +1682,6 @@ export function createRenderer(
   // until setKitEvidence pushes the view's build — no evidence → no
   // kit marker, never a guessed window.
   let kitWins = new Map();
-  // kitHasAt — the kit-POSSESSION probe from the same bundle (kits.js
-  // buildKitEvidence's tri-state hasKitAt(steamId, tick) → true | false |
-  // null), retained by setKitEvidence for the defuse ring's duration
-  // (bomb.js actionDurationTicks: only an answered `true` buys the 5 s
-  // denominator). null until evidence arrives / a match with no kit rows
-  // → the ring reads NO kit (10 s), the conservative side.
-  let kitHasAt = null;
-
   // --- setIcons / setVoices / setStateIndex inputs (all optional) -----------
   // icons: canonical equipment name ('C4', 'Smoke Grenade', …) → a
   // preloaded HTMLImageElement (or null when the pipeline has none for
@@ -2173,6 +2169,7 @@ export function createRenderer(
     plants = [];
     explodes = [];
     defuses = [];
+    defuseStartS = new Map();
     drops = [];
     pickups = [];
     wdrops = [];
@@ -2300,6 +2297,9 @@ export function createRenderer(
           break;
         case 'defuse':
           defuses.push(l);
+          break;
+        case 'defuse_start':
+          if (Number.isFinite(l.defuseS) && l.defuseS > 0) defuseStartS.set(`${l.tick}|${l.steamId}`, l.defuseS);
           break;
         case 'drop':
           drops.push(l);
@@ -2971,21 +2971,11 @@ export function createRenderer(
   // it beside setLandmarks). ev.drops is Map<kit drop row, {from, to}>;
   // anything else (absent / malformed / a match with no kit rows) reads
   // as an EMPTY map, so drawDrops draws no kit marker — fail-soft to
-  // nothing, never a guessed window. ev.hasKitAt (the tri-state
-  // possession probe) is RETAINED too: the defuse ring's denominator
-  // (bomb.js actionDurationTicks — 5 s with a kit, 10 s without) resolves
-  // it for the defuser at the attempt's start tick. Both inputs are
-  // match-static, so a repeat push just rebuilds the same lookups.
-  //
-  // TWO-SETTER ORDERING: setBombActions builds actionBySlot (the stored
-  // intervals) and this arrives separately, in either order. The ring's
-  // duration is therefore stamped LAZILY AT DRAW, where both are in
-  // scope — no rebuild-on-arrival coupling, and whichever setter lands
-  // last just triggers the next draw with everything present. Absent
-  // hasKitAt reads as NO kit (10 s) — the conservative side.
+  // nothing, never a guessed window. The defuse ring's length no longer
+  // reads the kit probe: it is the demo's defuseS for the attempt
+  // (setLandmarks defuseStartS).
   function setKitEvidence(ev) {
     kitWins = ev && ev.drops instanceof Map ? ev.drops : new Map();
-    kitHasAt = ev && typeof ev.hasKitAt === 'function' ? ev.hasKitAt : null;
     draw();
   }
 
@@ -5397,23 +5387,20 @@ export function createRenderer(
       // round end; bomb.js actionIntervals is the pinned reference).
       // Progress is elapsed over the FIXED game duration, not the
       // interval's span (bomb.js actionDurationTicks — the registry's
-      // PLANT_DURATION_S plant, DEFUSE_DURATION_S / DEFUSE_KIT_DURATION_S
-      // defuse): the span bounds VISIBILITY only, so
+      // PLANT_DURATION_S plant, the attempt's demo defuseS defuse): the span
+      // bounds VISIBILITY only, so
       // a tapped/faked attempt shows a brief sliver instead of racing
-      // to full. The kit resolves HERE at draw — see the two-setter
-      // ordering note in setKitEvidence (setBombActions owns the
-      // interval, setKitEvidence owns hasKitAt; both are closure state
-      // by the time any frame renders). The defuser's kit is read at
-      // the attempt's START tick; null (unanswerable) → NO kit → 10 s.
+      // to full. The defuse length is the demo's defuseS on the attempt's
+      // start row (defuseStartS, filled by setLandmarks); no defuseS → no ring.
       // Drawn after the follow ring (r+4 sits inside the follow ring's
       // r+5) and before the carried-C4 badge (which the second pass
       // after the loop paints above everything).
       const actionIvs = actionBySlot.get(slot);
       if (actionIvs) {
         for (const iv of actionIvs) {
-          const kit =
-            iv.action === 'defuse' && kitHasAt ? kitHasAt(iv.steamId, iv.start) : null;
-          const p = actionProgressAt(iv, tick, actionDurationTicks(iv.action, kit, tr));
+          const defuseS =
+            iv.action === 'defuse' ? (defuseStartS.get(`${iv.start}|${iv.steamId}`) ?? null) : null;
+          const p = actionProgressAt(iv, tick, actionDurationTicks(iv.action, defuseS, tr));
           if (p == null) continue;
           drawActionRing(c.x, c.y, r + ACTION_RING_GAP, iv.action, p);
           break; // at most one live attempt per player
@@ -5617,7 +5604,8 @@ export function createRenderer(
       if (!l || l.round !== roundNumber || !Number.isFinite(l.tick)) continue;
       if (tick < l.tick) continue;
       const end = bombEndTick(l, tr, explodes, defuses, roundStarts);
-      if (tick <= end) return end;
+      // An unknown end (no timer in the demo, no terminator) has no countdown.
+      if (tick <= end && Number.isFinite(end)) return end;
     }
     return null;
   }

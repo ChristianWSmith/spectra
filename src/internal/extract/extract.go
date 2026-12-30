@@ -13,6 +13,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strconv"
+	"strings"
 	"time"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
@@ -24,6 +26,21 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
+
+// convarInt reads a server setting the demo carries as an integer. It returns
+// nil when the convar is absent or not an integer: the value is unknown, and no
+// consumer may substitute a default for it.
+func convarInt(convars map[string]string, name string) *int {
+	raw, ok := convars[name]
+	if !ok {
+		return nil
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil {
+		return nil
+	}
+	return &n
+}
 
 // DemoinfocsVersion is the bundled demoinfocs-golang module version. It is
 // the single runtime source: go.mod pins the same version, and a test
@@ -464,6 +481,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		})
 	}
 	p.RegisterEventHandler(func(events.FrameDone) {
+		a.resolvePlantedC4(plantedC4Value(p.GameState(), "m_flTimerLength"))
 		frames++
 		a.flushRaw()
 		// Deferred World self-kills (agg.flushWorldSelf): each is a death.
@@ -777,13 +795,15 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	a.setFinalTeam("t", tTeam)
 
 	a.setMeta(metaInfo{
-		tickRate:       p.TickRate(),
-		durationTicks:  gs.IngameTick(),
-		frames:         frameTotal(p),
-		entityClasses:  len(p.ServerClasses().All()),
-		endEntityCount: len(gs.Entities()),
-		parseMS:        time.Since(parseStart).Milliseconds(),
-		extractedAt:    time.Now().UTC(),
+		tickRate:         p.TickRate(),
+		durationTicks:    gs.IngameTick(),
+		frames:           frameTotal(p),
+		entityClasses:    len(p.ServerClasses().All()),
+		endEntityCount:   len(gs.Entities()),
+		mpMaxRounds:      convarInt(gs.Rules().ConVars(), "mp_maxrounds"),
+		mpStartingLosses: convarInt(gs.Rules().ConVars(), "mp_starting_losses"),
+		parseMS:          time.Since(parseStart).Milliseconds(),
+		extractedAt:      time.Now().UTC(),
 	})
 
 	pt.finish(frames, frameTotal(p))

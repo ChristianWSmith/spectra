@@ -22,7 +22,8 @@ func ReplayRows(st *store.Store, matchID int64) ([]sidecar.RowFact, error) {
 	}
 	var detailIDs []int64
 	for _, r := range rows {
-		if isGrenadeRowKind(r.Kind) || r.Kind == models.EventWeaponPickup || r.Kind == models.EventItemLand {
+		if isGrenadeRowKind(r.Kind) || r.Kind == models.EventWeaponPickup || r.Kind == models.EventItemLand ||
+			r.Kind == models.EventBombPlant || r.Kind == models.EventBombDefuseStart {
 			detailIDs = append(detailIDs, r.ID)
 		}
 	}
@@ -57,6 +58,12 @@ func ReplayRows(st *store.Store, matchID int64) ([]sidecar.RowFact, error) {
 		}
 		if r.Kind == models.EventItemLand {
 			f.Weapon = itemLandCategory(details[r.ID])
+		}
+		if r.Kind == models.EventBombPlant {
+			f.C4TimerS = detailFloat(details[r.ID], "c4TimerS")
+		}
+		if r.Kind == models.EventBombDefuseStart {
+			f.DefuseS = detailFloat(details[r.ID], "defuseS")
 		}
 		out = append(out, f)
 	}
@@ -95,6 +102,21 @@ func grenadeEntity(detail string) *int {
 	}
 	e := int(n)
 	return &e
+}
+
+// detailFloat reads one numeric key of a detail payload (extract's bomb rows
+// store c4TimerS / defuseS only when the demo carried the value). A missing key,
+// a payload that does not parse or a non-positive value is nil: unknown.
+func detailFloat(detail, key string) *float64 {
+	var p map[string]any
+	if detail == "" || json.Unmarshal([]byte(detail), &p) != nil {
+		return nil
+	}
+	v, ok := p[key].(float64)
+	if !ok || !(v > 0) {
+		return nil
+	}
+	return &v
 }
 
 // itemLandCategory reads an item_land row's category (detail_json category,

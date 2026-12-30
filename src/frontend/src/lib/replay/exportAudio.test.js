@@ -443,7 +443,7 @@ const WHINE = Float32Array.from({ length: 480 }, () => 1);
 const WARN = Float32Array.from({ length: 240 }, () => 1);
 const endingBank = () => bankOf({ [C4_WHINE_GROUP]: [WHINE], [C4_WARN_GROUP]: [WARN] });
 const bombRows = (extra = []) => [
-  { kind: 'bomb_plant', bucket: 'plant', tick: 1000, round: 5, site: 'A' },
+  { kind: 'bomb_plant', bucket: 'plant', tick: 1000, round: 5, site: 'A', c4TimerS: 40 },
   { kind: 'bomb_explode', bucket: 'explode', tick: BLAST, round: 5 },
   ...extra,
 ];
@@ -512,7 +512,7 @@ test('the C4 ending: a span split in blocks renders the same audio as one block'
 test('the C4 beeps stop before the ending window, the bomb_explode row and the 40 s fallback', async () => {
   const ONE = Float32Array.of(1);
   const beepBank = () => bankOf({ 'C4 beep A': [ONE] });
-  const fallbackRows = [{ kind: 'bomb_plant', bucket: 'plant', tick: 1000, round: 5, site: 'A' }];
+  const fallbackRows = [{ kind: 'bomb_plant', bucket: 'plant', tick: 1000, round: 5, site: 'A', c4TimerS: 40 }];
   const cases = [
     { name: 'bomb_explode row', rows: bombRows(), blast: BLAST },
     { name: '40 s fallback', rows: fallbackRows, blast: 1000 + 40 * TR },

@@ -342,7 +342,7 @@ func buildAnalysisDoc(st *store.Store, m *models.Match, fp, matchesDir string) (
 	}
 	doc.Doors = doors
 	doc.Smokes = smokes
-	teams, err := buildTeamBlock(st, m.ID)
+	teams, err := buildTeamBlock(st, m.ID, m.MpMaxRounds)
 	if err != nil {
 		return doc, err
 	}
@@ -356,7 +356,11 @@ func buildAnalysisDoc(st *store.Store, m *models.Match, fp, matchesDir string) (
 // round_player_sides.team); the clinch flags are rules.MatchPoint over the team scoreline,
 // the one copy of the regulation and overtime rule. A round's scoreline is null once an
 // earlier round has no settled verdict: a clinch is never guessed.
-func buildTeamBlock(st *store.Store, matchID int64) ([]sidecar.AnalysisTeamRound, error) {
+func buildTeamBlock(st *store.Store, matchID int64, mpMaxRounds *int) ([]sidecar.AnalysisTeamRound, error) {
+	reg := 0 // unknown regulation length: no clinch flags (nothing assumed)
+	if mpMaxRounds != nil {
+		reg = *mpMaxRounds
+	}
 	rounds, err := st.GetRounds(matchID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the rounds: %w", err)
@@ -378,7 +382,7 @@ func buildTeamBlock(st *store.Store, matchID int64) ([]sidecar.AnalysisTeamRound
 		if settled {
 			score := wins
 			row.ScoreBefore = &score
-			row.MatchPointCT, row.MatchPointT = rules.MatchPoint(score[0], score[1])
+			row.MatchPointCT, row.MatchPointT = rules.MatchPoint(score[0], score[1], reg)
 		}
 		switch {
 		case r.WinnerTeam == "ct":

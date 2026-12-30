@@ -4,11 +4,11 @@
 //  1. bombEndTick    — how long a PLANTED C4 marker stays on the map:
 //                      plant → first same-round terminator (detonation,
 //                      defuse), capped by the NEXT round's start (see
-//                      killEndTick), with the C4 timer (the registry's
-//                      C4_TIMER_S, 40 s) as the fallback when NO
-//                      terminator row is loaded — never a cap over a
-//                      present row (the recorded plant → blast interval
-//                      is 41 s; see bombEndTick).
+//                      killEndTick), with the plant's own C4 timer
+//                      (plantTimerS) as the fallback when NO terminator
+//                      row is loaded — never a cap over a present row
+//                      (the recorded plant → blast interval is 41 s; see
+//                      bombEndTick). Unknown timer: no fallback end.
 //                      The round's win is not a terminator: the C4 keeps
 //                      ticking and explodes after it.
 //
@@ -30,9 +30,8 @@
 //                      streamrules.test.js). The interval bounds the
 //                      ring's VISIBILITY; the ring's FRACTION is
 //                      elapsed over the fixed game duration
-//                      (actionDurationTicks — the thresholds registry's
-//                      DEFUSE_KIT_DURATION_S / DEFUSE_DURATION_S /
-//                      PLANT_DURATION_S), never over the attempt's own
+//                      (actionDurationTicks — the attempt's defuseS and
+//                      the thresholds registry's PLANT_DURATION_S), never over the attempt's own
 //                      observed span (a fake defuse aborts in 3–152
 //                      ticks and would race to full otherwise).
 //                      Sibling of bombEndTick, never a part of it — that
@@ -58,10 +57,16 @@ import { nextRoundStartTick, roundCutTick } from './roundcut.js';
 import {
   UTIL_DEFAULT_TICK_RATE,
   PLANT_DURATION_S,
-  DEFUSE_DURATION_S,
-  DEFUSE_KIT_DURATION_S,
-  C4_TIMER_S,
 } from '../thresholds.generated.js';
+
+// plantTimerS — the planted C4's own timer in seconds, read from the plant row
+// (rows.json c4TimerS: the demo's CPlantedC4 m_flTimerLength). Null when the
+// demo did not carry it: the timer is then UNKNOWN, and nothing may stand in
+// for it (no countdown, no beeps, no invented end).
+export function plantTimerS(plant) {
+  const s = plant ? plant.c4TimerS : null;
+  return Number.isFinite(s) && s > 0 ? s : null;
+}
 
 // hasBombPos reports whether a row carries a usable world position
 // (normalizeEvent aliases posX/posY → x/y; missing evidence stays
@@ -77,10 +82,12 @@ export function hasBombPos(row) {
 // up to the next round's start, and winning it does not end the bomb). The
 // round_end is NOT a terminator: a round the Ts win with the C4 still
 // ticking keeps the marker, and it explodes after the win. With no
-// terminator row loaded the C4 timer (40 s) is the fallback; a terminator
-// row that lands past it is real evidence and must win, never be capped by
-// the estimate. The recorded plant → blast interval is 41 s (2624 ticks), so
-// a 40 s cap would truncate the marker before the real explosion. Terminators
+// terminator row loaded the plant's own C4 timer (plantTimerS, 40 s in the
+// golden demos) is the fallback, and with it unknown there is no end but the
+// round's start; a terminator row that lands past the timer is real evidence
+// and must win, never be capped by the estimate. The recorded plant → blast
+// interval is 41 s (2624 ticks), so a 40 s cap would truncate the marker
+// before the real explosion. Terminators
 // from another round, before the plant, or a round_start at/before the plant
 // are ignored, and a round_start never LENGTHENS the window. Pure —
 // head-tested in src/lib/bomb.test.js; drawn by renderer.js drawBomb and
@@ -100,11 +107,15 @@ export function bombEndTick(plant, tr, explodes, defuses, roundStarts) {
   };
   consider(explodes);
   consider(defuses);
-  // No same-round terminator rows loaded → the C4 timer (the registry's
-  // C4_TIMER_S, 40 s) is the hard fallback. Present rows are evidence,
-  // never capped: the 41 s recorded plant → blast (above) would
-  // otherwise truncate before the real explosion.
-  if (end === null) end = plant.tick + C4_TIMER_S * tr;
+  // No same-round terminator rows loaded → the plant's own C4 timer is the
+  // hard fallback (plantTimerS). Present rows are evidence, never capped: the
+  // 41 s recorded plant → blast (above) would otherwise truncate before the
+  // real explosion. With the timer unknown too, there is no end but the round's
+  // next start (below): the marker has no invented end.
+  if (end === null) {
+    const timer = plantTimerS(plant);
+    end = timer === null ? Number.POSITIVE_INFINITY : plant.tick + timer * tr;
+  }
   // The next round's start (rows are chronological, so the earliest
   // start strictly after the plant IS the next round's). Strictly after,
   // like killEndTick: a round_start on the plant's own tick is the
@@ -326,17 +337,16 @@ export function actionIntervals(rows) {
 }
 
 // actionDurationTicks — the FIXED game duration of an attempt in ticks:
-// the ring's denominator (CS2.md "Plant / defuse durations": plant
-// 3.125 s = 200 ticks @64; defuse 10 s = 640 / 5 s = 320 with a kit).
+// the ring's denominator. The plant's is PLANT_DURATION_S (CS2.md "Plant /
+// defuse durations": 3.125 s = 200 ticks @64). The defuse's is the defuse
+// length the demo carried for THAT attempt (defuseS on its bomb_defuse_start
+// row: 10 s without a kit, 5 s with one; any other value is honoured). With no
+// defuseS the length is unknown and the defuse has no ring (null).
 //
 //   plant   3.125 s × tickRate
-//   defuse  (hasKit === true ? 5 : 10) s × tickRate
+//   defuse  defuseS × tickRate        (null when defuseS is unknown)
 //
-// Kit is TRI-STATE (kits.js hasKitAt: true | false | null): only an
-// answered `true` buys the 5 s denominator — false and null (rows cannot
-// answer: no player key, before the first round_start) both read as NO
-// kit, the conservative side: a fake must never fill fast. An invalid
-// tickRate reads as 64 (the killEndTick rule).
+// An invalid tickRate reads as 64 (the killEndTick rule).
 //
 // WHY a constant and not the observed span: for a COMPLETED attempt the
 // span equals the real duration (640/320/200), so the two agree — but a
@@ -347,9 +357,9 @@ export function actionIntervals(rows) {
 // Pure — unit-tested by src/lib/bomb.test.js; consumed by renderer.js
 // drawPlayers at draw time (see the setKitEvidence / setLandmarks
 // ordering note there).
-export function actionDurationTicks(action, hasKit, tickRate) {
+export function actionDurationTicks(action, defuseS, tickRate) {
   const tr = tickRate > 0 ? tickRate : UTIL_DEFAULT_TICK_RATE;
-  if (action === 'defuse') return (hasKit === true ? DEFUSE_KIT_DURATION_S : DEFUSE_DURATION_S) * tr;
+  if (action === 'defuse') return Number.isFinite(defuseS) && defuseS > 0 ? defuseS * tr : null;
   if (action === 'plant') return PLANT_DURATION_S * tr;
   return null; // unknown family — no ring rather than a guessed duration
 }
@@ -357,7 +367,7 @@ export function actionDurationTicks(action, hasKit, tickRate) {
 // actionProgressAt — the ring's fraction at `tick`: elapsed / fixed game
 // duration —
 //
-//   defuse  (tick − start) / (hasKit ? 5 s : 10 s)      [actionDurationTicks]
+//   defuse  (tick − start) / defuseS                    [actionDurationTicks]
 //   plant   (tick − start) / 3.125 s
 //
 // CLAMPED to ≤ 1: an attempt that outlives its duration (the round-end

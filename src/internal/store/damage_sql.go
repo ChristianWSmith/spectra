@@ -52,14 +52,13 @@ const utilityWeaponsPlaceholder = "{{UTILITY_WEAPONS}}"
 // detonation at or before the blind's tick whose inclusive [detonation, detonation + 5 s]
 // window covers it, so a blind inside two overlapping windows pairs with the nearer one
 // only (one fseq per row, never a second row for an overlapping flash) — with the floor
-// flag (counts), the capped
-// (flash, victim) blind time (capped_ms) and the kill that followed the blind
+// flag (counts), the (flash, victim) blind time (blind_ms) and the kill that followed the blind
 // (killed, killer_is_thrower, killer_on_thrower_side, kill_seq) — analytics.FlashBlinds,
 // written at analyze time — so this is a thin read. fl is the match's flash detonations
 // (utility_events kind 'flash'; every one, paired or not). fb adds only the sides of the
 // thrower and victim and a missing duration read as 0. The metrics add their own enemy/team/self
 // filter and victim <> ”.
-const flashPairCTE = `fl AS (SELECT u.match_id AS match_id, u.round AS round, u.seq AS fseq, u.thrower AS thrower, st.side AS t_side FROM utility_events AS u LEFT JOIN round_player_sides AS st ON st.match_id = u.match_id AND st.round = u.round AND st.steam_id = u.thrower WHERE u.match_id = :match_id AND u.kind = 'flash'), fb AS (SELECT fl.fseq AS fseq, fl.match_id AS match_id, fl.round AS round, fl.thrower AS thrower, fl.t_side AS t_side, b.flash_end_tick AS dend, b.victim AS victim, b.blind_tick AS btick, COALESCE(b.dur_ms, 0) AS dur, b.counts AS floor_ok, b.capped_ms AS capped_ms, b.killed_while_blind AS killed, b.killer_is_thrower AS killer_is_thrower, b.killer_on_thrower_side AS killer_on_thrower_side, b.kill_seq AS kill_seq, b.assist_seq AS assist_seq, sa.side AS a_side, sv.side AS v_side FROM fl JOIN utility_flash_blinds AS b ON b.match_id = fl.match_id AND b.flash_seq = fl.fseq {{SIDE_JOIN:sa:b:thrower}} {{SIDE_JOIN:sv:b:victim}})`
+const flashPairCTE = `fl AS (SELECT u.match_id AS match_id, u.round AS round, u.seq AS fseq, u.thrower AS thrower, st.side AS t_side FROM utility_events AS u LEFT JOIN round_player_sides AS st ON st.match_id = u.match_id AND st.round = u.round AND st.steam_id = u.thrower WHERE u.match_id = :match_id AND u.kind = 'flash'), fb AS (SELECT fl.fseq AS fseq, fl.match_id AS match_id, fl.round AS round, fl.thrower AS thrower, fl.t_side AS t_side, b.flash_end_tick AS dend, b.victim AS victim, b.blind_tick AS btick, COALESCE(b.dur_ms, 0) AS dur, b.counts AS floor_ok, b.blind_ms AS blind_ms, b.killed_while_blind AS killed, b.killer_is_thrower AS killer_is_thrower, b.killer_on_thrower_side AS killer_on_thrower_side, b.kill_seq AS kill_seq, b.assist_seq AS assist_seq, sa.side AS a_side, sv.side AS v_side FROM fl JOIN utility_flash_blinds AS b ON b.match_id = fl.match_id AND b.flash_seq = fl.fseq {{SIDE_JOIN:sa:b:thrower}} {{SIDE_JOIN:sv:b:victim}})`
 
 // flashPairCTEOver is flashPairCTE over the matches in scope: the per-match form (set "")
 // binds :match_id, a set name reads the matches of that CTE (see matchScope). Only the fl

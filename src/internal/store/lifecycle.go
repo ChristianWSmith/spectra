@@ -1065,7 +1065,7 @@ func applySaveExtracted(tx *sql.Tx, p *saveExtractedPayload) error {
 		scrub(m.ServerName), scrub(m.ClientName), scrub(m.GameDir), scrub(m.NetProto), b2i(m.IsPOV),
 		m.RealRounds, m.ScoreCT, m.ScoreT, m.HalfCT, m.HalfT, m.SideSwitches,
 		m.EntityClasses, m.EndEntityCount, scrub(m.ParserVersion), m.ExtractedAt, m.ParseMS,
-		m.WarningsCount, models.StatusParsing, "", m.EncryptedMessages, matchID,
+		m.WarningsCount, models.StatusParsing, "", m.EncryptedMessages, m.MpMaxRounds, m.MpStartingLosses, matchID,
 	)
 	if err != nil {
 		return fmt.Errorf("saving the match data: %w", err)

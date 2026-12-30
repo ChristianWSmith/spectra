@@ -174,15 +174,16 @@ var Derivations = []Derivation{
 	// key (rounds.winner_team, matches.winner_team, player_stats.team and won, round_economy.team,
 	// round_player_sides.team) and the switch indexes Classify places its pistol rounds with.
 	// It reads the stored sides and scores only, so the switch rule is its one input.
-	{Name: "TeamSides", Version: 2,
+	{Name: "TeamSides", Version: 3,
 		Tables: []string{"matches", "rounds", "player_stats", "round_economy", "round_player_sides"},
 		Inputs: []string{InSideSwitchRule, InMoneyResetRule}, Entry: []string{"TeamSides"}},
 	// LossBonus and FreePistols read the stored facts only (the counted rounds,
 	// the round sides and the freeze-end loadouts); their rule values are the
 	// thresholds registry's code constants.
-	{Name: "LossBonus", Version: 1, Tables: []string{"round_loss_bonus"},
-		Thresholds: []string{"LOSS_BONUS_BASE", "LOSS_BONUS_STEP", "LOSS_BONUS_MAX", "LOSS_BONUS_START"},
-		Entry:      []string{"LossBonus"}},
+	// The starting count is the match's mp_starting_losses (matches row), not a constant.
+	{Name: "LossBonus", Version: 2, Tables: []string{"round_loss_bonus"},
+		Thresholds: []string{"LOSS_BONUS_BASE", "LOSS_BONUS_STEP", "LOSS_BONUS_MAX"},
+		Entry:      []string{"LossBonus", "LossBonusThresholdRules"}},
 	{Name: "FreePistols", Version: 2, Tables: []string{"round_free_pistols"},
 		Thresholds: []string{"FREE_PISTOL_VALUE"}, Entry: []string{"FreePistols"}},
 	{Name: "KillCredit", Version: 3, Tables: []string{"kill_credit"},
@@ -216,7 +217,7 @@ var Derivations = []Derivation{
 	{Name: "DeathDrops", Version: 3, Tables: []string{"death_drops"},
 		Inputs: []string{InUtilPrices}, Upstream: []string{"RoundAttribution"}, Entry: []string{"DeathDrops"}},
 	// Classify reads each side's team and the switch indexes from TeamSides (no side-switch rule of its own).
-	{Name: "Classify", Version: 3, Tables: []string{"round_classifications", "round_side_classes"},
+	{Name: "Classify", Version: 4, Tables: []string{"round_classifications", "round_side_classes"},
 		Inputs: []string{InBuy}, Upstream: []string{"TeamSides"}, Entry: []string{"Classify"}},
 	// FlashPairs is the in-memory flash → blind pairing (no table of its own):
 	// Utility consumes it, and FlashBlinds writes its rows.
