@@ -50,6 +50,7 @@ export const AnnotationService = {
   SaveAnnotationRecord: rec('SaveAnnotationRecord'),
   DeleteAnnotationRecord: rec('DeleteAnnotationRecord'),
   DeleteAnnotationDocument: rec('DeleteAnnotationDocument'),
+  ExportBundle: rec('ExportBundle'),
 };
 export const MetricsService = {
   // Library-wide metric definitions (listMetrics — the read-cache tests).

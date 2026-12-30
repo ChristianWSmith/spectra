@@ -1,6 +1,14 @@
 package main
 
 import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+
 	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
 
 	"github.com/ChristianWSmith/spectra/internal/annotation"
@@ -16,9 +24,10 @@ const annotationsChanged = "spectra:annotations-changed"
 // Every call is for this install's annotator: the UUID and the nickname come from the prefs
 // (annotator.go). A match is named by its id and resolved to its content hash in the store.
 type AnnotationService struct {
-	st   *store.Store
-	kvs  *kvstore.KVStoreService
-	emit func(name string, payload any)
+	st    *store.Store
+	kvs   *kvstore.KVStoreService
+	emit  func(name string, payload any)
+	media string // the picture directory (data.AnnotationMediaDir)
 }
 
 // MatchAnnotations is one match's notes for this annotator: the document (nil when none exists
@@ -89,6 +98,92 @@ func (a *AnnotationService) DeleteAnnotationDocument(matchID int64) error {
 		return err
 	}
 	a.notify(matchID)
+	return nil
+}
+
+// ExportBundle writes this annotator's notes on the match to path as one bundle (internal/annotation,
+// bundle.go). The archive is written to a temporary file beside path and renamed over it only when
+// complete, so a failed export leaves path as it was. A match with no notes is refused as no_notes.
+func (a *AnnotationService) ExportBundle(matchID int64, path string) error {
+	uuid, err := annotatorUUID(a.kvs)
+	if err != nil {
+		return err
+	}
+	hash, err := a.st.AnnotationMatchHash(matchID)
+	if err != nil {
+		return err
+	}
+	doc, records, err := a.st.AnnotationsOf(matchID, uuid)
+	if err != nil {
+		return err
+	}
+	if doc == nil || len(records) == 0 {
+		return &annotation.Refusal{Code: annotation.CodeNoNotes}
+	}
+	src := annotation.BundleSource{
+		ProducerVersion: version,
+		ExportedAt:      time.Now().UTC(),
+		MatchHash:       hash,
+		Annotator:       annotation.BundleAnnotator{UUID: uuid, Nickname: doc.AnnotatorNickname},
+		Document:        annotation.BundleDocumentTimes{CreatedAt: doc.CreatedAt, UpdatedAt: doc.UpdatedAt},
+		Records:         bundleRecords(records),
+		OpenMedia:       func(sha string) (io.ReadCloser, error) { return os.Open(filepath.Join(a.media, sha)) },
+	}
+	return writeBundleFile(path, src)
+}
+
+// bundleRecords maps the stored records to the bundle's. A record's marks are the stored canonical
+// JSON text, carried as they are.
+func bundleRecords(records []models.AnnotationRecord) []annotation.BundleRecord {
+	out := make([]annotation.BundleRecord, 0, len(records))
+	for _, r := range records {
+		rec := annotation.BundleRecord{
+			ID: r.ID, Tick: r.Tick, Commentary: r.Commentary, Marks: json.RawMessage(r.Marks),
+			Images: []annotation.BundleImage{}, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		}
+		for _, img := range r.Images {
+			rec.Images = append(rec.Images, annotation.BundleImage{SHA256: img.SHA256, Mime: img.Mime, Width: img.Width, Height: img.Height})
+		}
+		out = append(out, rec)
+	}
+	return out
+}
+
+// writeBundleFile writes the bundle to a temporary file in path's directory, then renames it to
+// path. The temporary file is removed on any failure.
+func writeBundleFile(path string, src annotation.BundleSource) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".spectra-annot-*.tmp")
+	if err != nil {
+		return fmt.Errorf("couldn't export the notes: %w", err)
+	}
+	name := tmp.Name()
+	done := false
+	defer func() {
+		if !done {
+			_ = tmp.Close()
+			_ = os.Remove(name)
+		}
+	}()
+	bw := bufio.NewWriter(tmp)
+	if err := annotation.WriteBundle(bw, src); err != nil {
+		return err
+	}
+	if err := bw.Flush(); err != nil {
+		return fmt.Errorf("couldn't export the notes: %w", err)
+	}
+	if err := tmp.Chmod(0o644); err != nil {
+		return fmt.Errorf("couldn't export the notes: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		return fmt.Errorf("couldn't export the notes: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("couldn't export the notes: %w", err)
+	}
+	if err := os.Rename(name, path); err != nil {
+		return fmt.Errorf("couldn't export the notes: %w", err)
+	}
+	done = true
 	return nil
 }
 

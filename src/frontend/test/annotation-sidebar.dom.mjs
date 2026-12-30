@@ -120,6 +120,17 @@ bindings.handlers.SaveAnnotationRecord = (matchId, id, tick, commentary, marksJS
 bindings.handlers.DeleteAnnotationRecord = (matchId, id) => {
   records = records.filter((r) => r.id !== id);
 };
+// The bundle write: the native dialog picks the path (empty = cancel); a refusal is the Go text.
+let exportRefusal = null;
+let picked = '/out/notes.spectra-annot';
+bindings.DialogService.SaveFile = (name, exts) => {
+  bindings.calls.push({ method: 'SaveFile', args: [name, exts] });
+  return picked;
+};
+bindings.handlers.ExportBundle = (matchId, path) => {
+  if (exportRefusal) throw new Error(exportRefusal);
+  return undefined;
+};
 
 const sleep = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
@@ -844,6 +855,41 @@ console.log('Q3. draw mode: Draw while playing pauses, seeks to the moment and e
   await unmountPanel(qp);
 }
 
+
+console.log('X. export the notes to one bundle');
+{
+  records = [];
+  const none = await mountPanel();
+  const off = buttonByText('Export notes');
+  check('export is disabled with no notes', off?.disabled === true);
+  check('the disabled export gives its reason', $('.muted').some((el) => el.textContent === 'There are no notes to export yet.'));
+  await unmountPanel(none);
+
+  records = [{ id: ID1, tick: 1500, commentary: 'first', marks: CIRCLE, images: [], createdAt: '2026-12-30T10:00:00Z', updatedAt: '2026-12-30T10:00:00Z' }];
+  const some = await mountPanel();
+  check('export is enabled with notes', buttonByText('Export notes')?.disabled === false);
+  const before = callsOf('ExportBundle').length;
+  click(buttonByText('Export notes'));
+  await flush();
+  const asked = callsOf('SaveFile').at(-1);
+  check('export asks for a file with the bundle extension', asked && asked.args[1].join(',') === 'spectra-annot', JSON.stringify(asked));
+  check('export writes to the picked path', callsOf('ExportBundle').at(-1)?.args[1] === '/out/notes.spectra-annot');
+  check('a finished export says so', $('[role="status"]').some((el) => el.textContent === 'Notes exported.'));
+
+  picked = '';
+  click(buttonByText('Export notes'));
+  await flush();
+  check('a cancelled dialog writes nothing', callsOf('ExportBundle').length === before + 1);
+  picked = '/out/notes.spectra-annot';
+
+  exportRefusal = 'boom';
+  click(buttonByText('Export notes'));
+  await flush();
+  check('a failed export shows its sentence', $('[role="alert"]').some((el) => el.textContent === "Couldn't export the notes."));
+  exportRefusal = null;
+  await unmountPanel(some);
+  records = [];
+}
 
 if (live) await unmountPanel(live);
 
