@@ -284,8 +284,8 @@ func tileRetry(build func(bad map[tileTexKey]bool) error) error {
 }
 
 // tilePicLoader decodes a file of the install at the size the tables use (tileTexture).
-func tilePicLoader(v resourceReader) tilePicLoad {
-	return func(path string, most int) (*image.NRGBA, error) { return tileTexture(v, path, most) }
+func tilePicLoader(v resourceReader, rows blockRows) tilePicLoad {
+	return func(path string, most int) (*image.NRGBA, error) { return tileTexture(v, path, most, rows) }
 }
 
 // tilePicLoad decodes a file of the install to RGBA at the most pixels a side.
@@ -421,14 +421,14 @@ func hasStr(list []string, s string) bool {
 }
 
 // tileDecode decodes a texture of the install (its vtex_c) to RGBA at full size.
-func tileDecode(v resourceReader, path string) (*image.NRGBA, error) {
+func tileDecode(v resourceReader, path string, rows blockRows) (*image.NRGBA, error) {
 	base := trimExt(path, ".vtex") + ".vtex_c"
 	for _, p := range textureFileCandidates(base) {
 		data, found, err := v.read(p)
 		if err != nil || !found {
 			continue
 		}
-		return decodeVTex(data)
+		return decodeVTexRows(data, rows)
 	}
 	return nil, fmt.Errorf("texture %s not found in the install", path)
 }
@@ -436,8 +436,8 @@ func tileDecode(v resourceReader, path string) (*image.NRGBA, error) {
 // tileTexture decodes a texture to RGBA and halves it until its longest side
 // is at most most (radar/materials.py image()). The full-size picture is
 // dropped at once; only the halved one is kept.
-func tileTexture(v resourceReader, path string, most int) (*image.NRGBA, error) {
-	im, err := tileDecode(v, path)
+func tileTexture(v resourceReader, path string, most int, rows blockRows) (*image.NRGBA, error) {
+	im, err := tileDecode(v, path, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -528,10 +528,10 @@ func tileNotDrawn() tileMaterial {
 
 // tileMaterialSet is the material table with its textures only sized: the set decodes each one when the
 // scene loads it (tileSet.Load). bad lists textures that do not decode: they are missing (-1).
-func tileMaterialSet(v resourceReader, mats []vmatParams, holes, clear, used []bool, most int, bad map[tileTexKey]bool) *tileSet {
+func tileMaterialSet(v resourceReader, mats []vmatParams, holes, clear, used []bool, most int, bad map[tileTexKey]bool, rows blockRows) *tileSet {
 	c := &tileTexCache{v: v, most: most, bad: bad, at: map[tileTexKey]int32{}}
 	out := tileMaterials(c, mats, holes, clear, used)
-	return &tileSet{Mats: out, Refs: c.refs, v: v, most: most, order: tileLoadOrder(c.refs)}
+	return &tileSet{Mats: out, Refs: c.refs, v: v, most: most, rows: rows, order: tileLoadOrder(c.refs)}
 }
 
 // tileSet is the material table with its textures not yet decoded. It is an orthodraw.TextureSource:
@@ -542,8 +542,9 @@ type tileSet struct {
 	Refs  []tileTexRef
 	v     resourceReader
 	most  int
-	order []int    // the load order (tileLoadOrder); nil means index order
-	held  tileHeld // the pictures shared by loads that come one after the other
+	rows  blockRows // the block rows of a texture decode (nil: in order)
+	order []int     // the load order (tileLoadOrder); nil means index order
+	held  tileHeld  // the pictures shared by loads that come one after the other
 }
 
 func (s *tileSet) Count() int            { return len(s.Refs) }
@@ -565,7 +566,7 @@ func (s *tileSet) LoadOrder() []int {
 // it was sized to, is a *tileTexError: tileRetry then takes it out of the table and builds it again.
 func (s *tileSet) Load(i int) (orthodraw.Texture, error) {
 	key := s.Refs[i].key
-	im, err := s.held.decode(tilePicLoader(s.v), key, s.most)
+	im, err := s.held.decode(tilePicLoader(s.v, s.rows), key, s.most)
 	if err != nil {
 		return orthodraw.Texture{}, &tileTexError{key: key, err: err}
 	}
@@ -672,6 +673,6 @@ func tileWaterColour(v map[string][]float64) [3]float32 {
 
 // tableSetBad is the material table of the base with the textures left to the scene (see tileSet),
 // with the textures in bad missing (see tileRetry).
-func (b *tileBase) tableSetBad(used []bool, most int, bad map[tileTexKey]bool) *tileSet {
-	return tileMaterialSet(b.v, b.Mats, b.Holes, b.Clear, used, most, bad)
+func (b *tileBase) tableSetBad(used []bool, most int, bad map[tileTexKey]bool, rows blockRows) *tileSet {
+	return tileMaterialSet(b.v, b.Mats, b.Holes, b.Clear, used, most, bad, rows)
 }

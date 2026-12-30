@@ -506,3 +506,34 @@ func (b *Budget) parkLocked(w *waiter, done <-chan struct{}) bool {
 		return false
 	}
 }
+
+// TakeSpare takes up to n tokens that are free right now, without waiting, and returns how many it took
+// with the func that gives them back. It is for the helpers of a job already holding a token: they count
+// against the pool's size (the parallel-work setting) but take no memory placeholder, and a caller that
+// gets 0 simply runs alone. A nil Budget has no pool to take from.
+func (b *Budget) TakeSpare(n int) (int, func()) {
+	if b == nil || n <= 0 {
+		return 0, func() {}
+	}
+	b.mu.Lock()
+	k := min(n, b.size-b.held)
+	if k <= 0 {
+		b.mu.Unlock()
+		return 0, func() {}
+	}
+	b.held += k
+	b.mu.Unlock()
+	var once sync.Once
+	return k, func() {
+		once.Do(func() {
+			b.mu.Lock()
+			b.held -= k
+			if b.held < 0 {
+				b.held = 0
+			}
+			b.grant()
+			b.mu.Unlock()
+			b.deliverHold()
+		})
+	}
+}
