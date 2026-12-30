@@ -12,32 +12,9 @@
    prefix used in both markup and rules; new components pick a fresh
    prefix. `mp-` belongs to MatchPicker alone (MapPackPrompt uses `pk-`). */
 
-/* --- FilterBar (filt-) --------------------------------------------------- */
+/* --- Filter checkboxes (filt-) ------------------------------------------- */
 
-/* The filter rows are a TWO-COLUMN grid: a .filt-lab label cell + a
-   .filt-ctl control cell per field, so every control starts at ONE x
-   (the old inline-flex rows started right after their own label — 26px-
-   ragged control edges, content-sized selects). Rows are always a
-   lab/ctl pair (an empty label cell for Reset), and
-   rows whose field does not apply to the category selection are not
-   rendered at all (landmarks.applicableFilterFields — the hide-and-CLEAR
-   ruling). gap 8px = the panel's rhythm scale (.lm-filter-panel and
-   .lm-scroll are 8px too — one scale for the whole surface; this used to
-   be a 6px stack). */
-.filt-bar {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 8px;
-  align-items: center;
-}
-
-/* THE one label style for every filter field — the old split (.filt-grp
-   0.76em uppercase-muted for grouped controls vs .filt-check 0.82em
-   normal-case for the checkbox) is gone: ROUND/PLAYER/SIDE/TEAM/WEAPON/
-   DIST/HEADSHOTS ONLY/POSITION all read as this. .filt-grp/.filt-line died with
-   the inline layout; .filt-check itself STAYS below for Builder's filter
-   checkboxes and Settings' copy-on-import row (FilterBar no longer renders
-   through it). */
+/* The field-label style shared by the Builder and Zone-set filter panels. */
 .filt-lab {
   font-size: 0.76em;
   text-transform: uppercase;
@@ -49,37 +26,8 @@ label.filt-lab {
   cursor: pointer; /* label-for elements toggle their control */
 }
 
-/* Control cell: controls fill the column — every select stretches to the
-   same width instead of hugging its own content (measured 54–135px). */
-.filt-ctl {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.filt-ctl select.input {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* Spinner rows (ROUND from/to + DIST min/max): the pair splits the
-   control cell evenly, so both pair rows size and align identically and
-   the steppers get comfortable click targets; the cap keeps a wide rail
-   from ballooning a spinner box. */
-.filt-num {
-  flex: 1 1 0;
-  min-width: 68px;
-  max-width: 120px;
-}
-
-.filt-sep {
-  color: var(--muted); /* was opacity 0.55 on the text colour: 3.2:1 on the light chrome */
-}
-
 /* Shared by Builder's filter checkboxes and Settings' copy-on-import row
-   (their checkbox rows render through this class); FilterBar's own
-   headshot row is now .filt-lab + a bare input. */
+   (their checkbox rows render through this class). */
 .filt-check {
   display: inline-flex;
   align-items: center;
@@ -91,45 +39,6 @@ label.filt-lab {
 
 .filt-check input {
   accent-color: var(--accent);
-}
-
-/* Position row (the bbox filter — C20, first-class + manually
-   enterable): the control cell holds a NESTED grid — one line per axis
-   (static axis label + a min–max pair) with a 4th track for the second
-   line's pair — so four world-coordinate spinners fit the rail's ONE
-   control column instead of the old value-gated chip. The clear ✕ sits
-   beside it in the outer .filt-ctl flex. Field-gated like every other
-   row (it renders whenever the position field applies), never
-   value-gated. */
-.filt-bbox {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: 4px;
-  align-items: center;
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-/* Stretch each spinner to its grid track — an <input>'s intrinsic
-   width would otherwise fight minmax(0, 1fr). */
-.filt-bbox .input {
-  min-width: 0;
-  width: 100%;
-}
-
-.filt-x {
-  background: none;
-  border: none;
-  color: inherit;
-  cursor: pointer;
-  padding: 0 2px;
-  font-size: 0.9em;
-  line-height: 1;
-  flex: none;
-}
-
-.filt-x:hover {
-  color: var(--danger);
 }
 
 /* --- Combat (comb-) ------------------------------------------------------ */
@@ -577,88 +486,6 @@ label.filt-lab {
 
 /* --- Explorer (expl-/kv-) --------------------------------------------------- */
 
-.expl-kv {
-  padding: 6px 10px;
-  font-size: 0.85em;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  max-height: 360px;
-  overflow-y: auto;
-}
-
-.expl-kv-err {
-  color: var(--danger);
-  font-size: 0.8em;
-  padding: 8px 10px;
-}
-
-.kv-row {
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
-  padding: 1px 0 1px 4px;
-  border-bottom: 1px solid var(--divider);
-}
-
-.kv-key {
-  font-family: var(--mono);
-  font-size: 0.92em;
-  color: var(--text);
-  min-width: 90px;
-  overflow-wrap: anywhere;
-}
-
-.kv-num {
-  color: var(--accent);
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.kv-bool {
-  color: var(--success);
-  font-family: var(--mono);
-}
-
-.kv-str {
-  color: var(--text);
-  font-family: var(--mono);
-  overflow-wrap: anywhere;
-}
-
-.kv-null {
-  color: var(--muted);
-  font-family: var(--mono);
-}
-
-.kv-obj {
-  padding-left: 4px;
-}
-
-/* Layout only — the disclosure chevron itself lives in style.css's shared
-   disclosure block (the house pattern this component introduced). */
-.kv-obj > summary {
-  cursor: pointer;
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 1px 0;
-}
-
-.kv-obj[open] > summary {
-  border-bottom: 1px solid var(--divider);
-}
-
-.kv-obj > details,
-.kv-obj > .kv-row,
-.kv-obj > .kv-obj {
-  margin-left: 16px;
-}
-
-.kv-meta {
-  font-size: 0.8em;
-}
-
 /* Bullet is a codicon dot (the house list pattern from .warning-list in
    style.css) — never a raw · typed into the stylesheet. */
 /* --- Reports (rep-) --------------------------------------------------------- */
@@ -898,10 +725,6 @@ label.filt-lab {
 
 [data-theme="light"] .dlg-back {
   background: rgba(0, 0, 0, 0.35);
-}
-
-[data-theme="light"] .scrub-marker.kill {
-  background: #5a6475;
 }
 
 [data-theme="light"] .replay-stage {
@@ -1561,21 +1384,9 @@ label.filt-lab {
   --chip-danger: var(--danger);
 }
 
-/* Replay scrub-bar markers (.scrub-marker, style.css): kill stays the round dot, plant becomes a
-   square and detonation/defuse a diamond. The marks are pointer-events:none, so the clip-path
-   changes neither the position nor any hit area. */
-:root[data-colorblind="on"] .scrub-marker.plant {
-  border-radius: 0;
-}
-:root[data-colorblind="on"] .scrub-marker.det {
-  border-radius: 0;
-  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-}
-
-/* Selected rows (landmark feed, comparison/clutch rows, data tables): a solid
+/* Selected rows (comparison/clutch rows, data tables): a solid
    3px accent bar on the left edge, drawn as an inset shadow so no box or column moves. Table rows
    paint the bar on their first cell (box-shadow on a <tr> is not drawn by every engine). */
-:root[data-colorblind="on"] .lm-row.active,
 :root[data-colorblind="on"] .cb-row.active {
   box-shadow: inset 3px 0 0 var(--accent);
 }

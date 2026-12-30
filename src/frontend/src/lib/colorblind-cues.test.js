@@ -84,16 +84,9 @@ test('dark chip tokens keep the dark values the chips showed before the light fi
   assert.match(dark, /--chip-full: #e6e6e6;/);
 });
 
-test('scrub markers: plant is a square and detonation/defuse a diamond; the kill dot is kept', () => {
-  const section = css.slice(rulesFrom);
-  assert.match(section, /:root\[data-colorblind="on"\] \.scrub-marker\.plant \{[^}]*border-radius: 0/);
-  assert.match(section, /:root\[data-colorblind="on"\] \.scrub-marker\.det \{[^}]*clip-path: polygon\(50% 0, 100% 50%, 50% 100%, 0 50%\)/);
-  assert.doesNotMatch(section, /scrub-marker\.kill/, 'kill keeps the round dot');
-});
-
 test('selected rows carry a solid left accent bar in the mode (inset shadow, no layout)', () => {
   const section = css.slice(rulesFrom);
-  for (const sel of ['.lm-row.active', '.cb-row.active']) {
+  for (const sel of ['.cb-row.active']) {
     assert.ok(section.includes(`:root[data-colorblind="on"] ${sel},`) || section.includes(`:root[data-colorblind="on"] ${sel} {`), sel);
   }
   assert.match(section, /:root\[data-colorblind="on"\] \.data-table tbody tr\.active > td:first-child \{\s*box-shadow: inset 3px 0 0 var\(--accent\)/);

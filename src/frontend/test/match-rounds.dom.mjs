@@ -430,18 +430,18 @@ const watch1 = rowsOf(root)[0].querySelector('button[aria-label]');
 check('the watch button names its round', watch1 && watch1.getAttribute('aria-label') === 'Watch round 1', watch1 && watch1.getAttribute('aria-label'));
 click(watch1);
 await settle(4);
-const want1 = nav.replayHash(7, {}, { tick: 100, loop: '100,1099', back: 'match/7/rounds' });
+const want1 = nav.replayHash(7, { tick: 100, loop: '100,1099', back: 'match/7/rounds' });
 check('the watch link is the replay at the round start, looped to the tick before the next round, back to the tab',
   navCalls.length === 1 && navCalls[0] === want1, JSON.stringify(navCalls) + ' want ' + want1);
 click(rowsOf(root)[1].querySelector('button[aria-label]'));
 await settle(4);
-const want2 = nav.replayHash(7, {}, { tick: 1100, loop: '1100,1499', back: 'match/7/rounds' });
+const want2 = nav.replayHash(7, { tick: 1100, loop: '1100,1499', back: 'match/7/rounds' });
 check('a round with no end tick loops to the tick before the next round starts',
   navCalls.length === 2 && navCalls[1] === want2, JSON.stringify(navCalls));
 // The last round (14) loops to the demo's last tick: the end is -1, never its end tick.
 click(rowsOf(root).at(-1).querySelector('button[aria-label]'));
 await settle(4);
-const wantLast = nav.replayHash(7, {}, { tick: 11000, loop: '11000,-1', back: 'match/7/rounds' });
+const wantLast = nav.replayHash(7, { tick: 11000, loop: '11000,-1', back: 'match/7/rounds' });
 check('the last round loops from its start to -1 (the demo’s last tick), not its end tick',
   navCalls.length === 3 && navCalls[2] === wantLast, JSON.stringify(navCalls) + ' want ' + wantLast);
 

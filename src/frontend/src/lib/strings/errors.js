@@ -4,6 +4,4 @@
 // Audit: node --test src/lib/strings-audit.test.js   (from frontend/)
 
 export const errors = {
-  // payload browser (PayloadTree.svelte — the unparsable-payload state)
-  payloadInvalidJson: 'This payload isn\'t valid JSON — use the Raw view.',
 };

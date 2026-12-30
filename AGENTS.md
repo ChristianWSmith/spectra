@@ -521,6 +521,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   changed is refused before anything is touched. Annotation tables are denied to metrics
   (`tableClasses`, like `utility_pins`) and listed in the SQL console with their notes.
 - **Annotation records** (`src/internal/store/annotation_store.go`, `src/annotationservice.go`). A record is one moment: a tick, commentary (plain text, trimmed, at most 2000 characters, line feeds only) and a marks array (`src/internal/annotation`, stored in its canonical form). A document is one annotator's records on one content hash; a save names the match and the store resolves its `match_content_identity`, so a `.dem` and a `.dem.zst` share the notes. Writer kinds: `annotation-save-record` (creates the document if absent and refreshes its nickname, label and `updated_at`; upserts the record, keeping `created_at` on a replace), `annotation-delete-record` (touches the document's `updated_at`), `annotation-delete-document`. Every write is one admission whose validation reads the identity, the last tick (`matches.duration_ticks`, written with the extract) and the record count on the fenced surface; reads fence on the same tables, so a save is visible to the read that follows it. Refusals are `*annotation.Refusal`: the text is the stable code (`nickname_required`, `match_unidentified`, `tick_out_of_range`, `record_not_found`, `invalid_mark <rule> <index>`, `commentary_too_long`, `commentary_invalid`, `too_many_records`, `empty_record`), which the binding passes through as the error message; `src/frontend/src/lib/annotations/records.js` matches it and `src/frontend/src/lib/strings/annotations.js` holds the player-facing text. The service (`AnnotationService`: `GetMatchAnnotations`, `SaveAnnotationRecord`, `DeleteAnnotationRecord`, `DeleteAnnotationDocument`) reads the nickname and the UUID from the prefs; a save without a nickname is refused before anything else. Each save or delete emits `spectra:annotations-changed` with `{matchIds}`, every copy of the demo. Frontend: `lib/annotations/api.js` (the calls and the event) and `lib/annotations/records.js` (pure: the sorted insert, remove, `restingRecord`, and `recordsCrossed`, the forward range a move from one tick to another passes, so no record is missed on a jump). A match without an identity row cannot hold notes; its notes stay in the database but cannot be reached until the match is imported again.
+- **The replay's notes panel** (`lib/components/AnnotationSidebar.svelte`, beside Replay's main column; its toggle is in the top bar's right wing; the open flag is the replay pref `replay.notes_open`, closed on first use; the panel is not part of a video export). The UI word is "note". Pure, in `lib/annotations/notes.js`: `noteFrame` (the frame a tick lands on, the engine's `frameForTick` rule), `restingRecords` (the notes on the paused playhead's frame; none while playing; two notes on one frame both rest), `notePercent` (the scrubber place), `activeMarks`, `normaliseCommentary` (CRLF to LF and a tab to a space, before a save), `commentaryCounter` (the 2000-character limit, shown from 1800), `previewText`, `momentOf` / `momentText` (warmup, freeze time, after the round, the round clock through `roundAtTick` and `fmtMatchClock`). Resting is FRAME-based, never a tick comparison: a note between two frames rests on the first frame at or after it. `lib/annotations/notesstore.svelte.js` (`createNotes(matchId)`: the records sorted by `compareRecords`, status `loading` / `ready` / `error`, `unidentified` for `match_unidentified`; it reloads on `spectra:annotations-changed` for its match and is destroyed with the view). `lib/annotations/drafts.js` keeps the editor's draft per match for the session (module state; a save, cancel or delete clears it). Replay draws only the resting notes' marks (`renderer.setAnnotations`) and clears them on play; a scrubber marker per note is a diamond on the top edge and selects its note. The nickname is asked inline on the first save that is refused `nickname_required`, shown in the panel as "Signed as", and changed there. `lib/annotations/api.js` wraps `GetAnnotatorIdentity` and `SetAnnotatorNickname` too. Seams for later work: the drawing tools add their marks to the editor's save (`saveRecord` takes `marks` and encodes them), and the playback item reuses `restingRecords` and `noteFrame`. Tests: `lib/annotations/notes.test.js` (node), `test/annotation-sidebar.dom.mjs` (the panel over the real store and a stubbed record service), and the XN section of `test/replay.dom.mjs` (the toggle, the markers, the resting marks, play clearing them). The user guide's **Notes** section describes it.
 - **version.go stays stamp-only.** The CI stamp step replaces the file
   wholesale.
 - **`build/config.yml` is the identity file.** After changing `info:`, run
@@ -686,8 +687,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   `report_templates`, `plugins`, `analysis_config`, `warnings`, and
   `sqlite_*`. Voice facts stay in the sidecars (the analysis sidecar's voice
   section; the audio in the replay sidecar) — there is no `voice_presence`
-  table — and the replay's saved landmark filters are a preference
-  (`replay.saved_filters`), not a table. Metrics reach other metrics
+  table. Metrics reach other metrics
   only through `metric('…')`.
 - **Builtin conventions (rigid; enforced by the builtin test suite, not
   by a compiler):**
@@ -1209,7 +1209,7 @@ Exceptions that are not display transforms:
 
 Not data reads (owner rulings, 2026-12-13). These are the ONLY non-sidecar sources Replay may read:
 - **Static game assets**, read-only presentation assets: map-pack tiles and the loading slide and logo (`/api/mappack/`, `/maps/`), the map-pack notice (`/api/mappack/<map>/notice.json`, availability on this machine, evaluated per request with no DB), door geometry (`/api/doorgeom/`), and icon and sound manifests and banks (`/api/icons/`, `/api/sounds/`).
-- **Replay-owned UI state**: Replay's prefs (layers, volumes, mutes, skip-freeze) and its saved landmark filters live in Replay's own prefs store, which is neither SQLite nor the sidecar. Volumes shared with Settings stay shared prefs.
+- **Replay-owned UI state**: Replay's prefs (layers, volumes, mutes, skip-freeze) live in Replay's own prefs store, which is neither SQLite nor the sidecar. Volumes shared with Settings stay shared prefs.
 - **App glue that is not data**: event subscriptions, file-save dialogs and error formatting (the `allowed` rows in the ratchet).
 
 Not exceptions. These go INTO the replay sidecar:
@@ -1401,7 +1401,6 @@ Canonical homes (extend these, don't fork them):
 | View-local state (non-nav) | `frontend/src/lib/viewstate.svelte.js` `seed`/`remember` — THE process-scoped registry (process-lifetime only; never web storage, never URL state); match-scoped keys `matchKey`, navigation arbitration `arbitrate` (pure, `(prev, route) → next`), test hook `resetViewState()` |
 | Generic-payload labels | `lib/replay/eventlabels.js` — THE one labeler, Replay-side (display text is Replay's; import stores the raw payload only) |
 | User-facing chrome copy | `frontend/src/lib/strings/` — THE catalog (free chrome copy; `index.js` is the only import path, `fill()` the only composer) + mechanical pin `frontend/src/lib/strings-audit.test.js` |
-| Event-row renderer | `lib/components/LandmarkRow.svelte` — the one row for the Replay feed |
 | Dialogs / popovers | `lib/components/Dialog.svelte`, `lib/components/Popover.svelte` — Escape/outside-click/focus-return; busy-gating stays with the consumer |
 | Search suggestions | `lib/components/SuggestInput.svelte` — the ONE suggestion dropdown; sources `store.ListMapNames` + `ProfileService.ListPlayers` |
 | Sort headers / stat cells | `lib/components/SortTh.svelte`, `lib/components/StatCard.svelte` — markup only; each view keeps its own sort state and backend |
@@ -1584,8 +1583,8 @@ Canonical homes (extend these, don't fork them):
   (`seed`/`remember`); if it is transient (dialog/modal/popover/busy/
   error/loading/toast) ⇒ neither — it never restores. The URL always
   wins: the registry fills only what the route/query leaves at its
-  default, never touches URL-owned state (Replay's filter, Match's tab,
-  `?sel=`) and adds no query param of its own. Match-scoped state goes
+  default, never touches URL-owned state (Match's tab, Replay's entry
+  tick) and adds no query param of its own. Match-scoped state goes
   through `matchKey(view, id)`. Scroll position per view is
   registry-owned: `captureScroll` records the outgoing view's `.content`
   scrollTop at navigation time (while that view is still rendered),
@@ -1595,7 +1594,7 @@ Canonical homes (extend these, don't fork them):
   restore (a different view's stored top).
 - **Frontend helpers:** errors `errText` → `lib/services.js`; Steam
   profiles/nav actions → `lib/nav.js` (incl. `replayHash`, the one entry
-  point into the canonical event browser); formatting → `lib/fmt.js`
+  point into Replay from a link); formatting → `lib/fmt.js`
   (incl. `chatClock`, the one chat time formatter); CSV and
   downloads → `lib/csv.js` / `lib/download.js` (native save dialogs via
   `lib/save.js`); durable navigation state → the route query
@@ -1613,14 +1612,8 @@ Canonical homes (extend these, don't fork them):
   mounts); metric/definition tooltip
   strings → `lib/definitions.js` (the tooltip source for the
   Combat/Economy/EconCurve definition constants); event landmark categories/normalization →
-  `lib/replay/landmarks.js` (the ONE categorization — the feed list, the
-  scrubber markers and the renderer's world layers all consume its
-  pre-bucketed rows; the filter <-> URL shape lives here too);
-  landmark feed RUNTIME → `lib/replay/feed.js` (the ONE filter → query
-  composer `buildFeedQuery` — no second site may compose feed query
-  params from a filter, pinned by feed.test.js — plus the source
-  descriptors with their jobs/paging/merge ranks, the `?sel=` resolution
-  and the CSV/JSON export shaping); match-static WORLD dataset →
+  `lib/replay/landmarks.js` (the ONE categorization — the renderer's world
+  layers consume its pre-bucketed rows); match-static WORLD dataset →
   `lib/replay/world.js` (the once-per-match draw fetch with its side
   channels, the world normalization and the renderer/sfx pushes); radar
   layer assignment → `lib/replay/layers.js` (the band convention);

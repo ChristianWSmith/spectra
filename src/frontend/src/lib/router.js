@@ -17,33 +17,16 @@
 //                            unknown one, is the tab's default sub-tab.
 //   #/player/:steamid        17-digit Steam id
 //                            ?back=<path> the origin
-//   #/replay/:id             the Replay landmark feed — its durable
-//                            event-navigation context rides the query
-//                            (parseLandmarkFilter in lib/replay/
-//                            landmarks.js): cat/roundFrom/roundTo/
-//                            player/weapon/distMin/distMax/hs/bbox
-//                            plus side (side AT the event's round) and
-//                            team (start-side identity) — the heatmap
-//                            mirror keys, both '' = unconstrained — and
-//                            tick (THE position: ?tick= is the
-//                            only "where to jump" instruction — applied
-//                            on entry and re-applied only for a distinct
-//                            value while the keep-alive instance lives,
-//                            nav.entrySeekTick), loop (initial loop
-//                            range "<fromTick>,<toTick>" — ticks,
-//                            entry-only), sel (selected landmark) and
-//                            back (origin path). The round scope
-//                            (roundFrom/roundTo) is FEED FILTER state:
-//                            it never moves the playhead, at mount or
-//                            mid-session — a scope-only URL lands at
-//                            the pref-aware default position with its
-//                            filter intact (a watch/drill link stamps
-//                            ?tick= beside its scope). The loop range
-//                            is the SECOND, independent entry promise —
-//                            nav.entryLoopRange → applied in startEngine
-//                            (bounds, then arm), re-armed only for a
-//                            distinct range, and dropped from the URL
-//                            when the user edits a bound.
+//   #/replay/:id             the Replay view — its entry context rides the
+//                            query: tick (THE position: ?tick= is the only
+//                            "where to jump" instruction — applied on entry
+//                            and re-applied only for a distinct value while
+//                            the keep-alive instance lives, nav.entrySeekTick),
+//                            loop (initial loop range "<fromTick>,<toTick>",
+//                            entry-only, nav.entryLoopRange), follow (the
+//                            followed player's steam id) and back (origin path).
+//                            Playback state is local; a loop bound edited in
+//                            the view drops ?loop from the URL.
 //   #/utility-library[/kind][?pin]  the Utility library (one table; its kind filter is view state)
 //   #/builder | #/sql | #/profiles | #/reportbuilder | #/componentbuilder | #/zones[?map&set] | #/settings
 //
@@ -53,8 +36,7 @@
 
 // Canonical match-tab list (display order). Shared by Match.svelte's tab
 // bar and the route table so a deep link can never drift from the tabs
-// that exist: slug = tab.toLowerCase(). Raw events live in Replay's landmark
-// feed, not in a match tab. Details (the import details and diagnostics) and
+// that exist: slug = tab.toLowerCase(). Details (the import details and diagnostics) and
 // Reports are tabs of the match view.
 import { MAP_RE } from './profilescope.js';
 
