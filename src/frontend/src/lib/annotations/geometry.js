@@ -6,18 +6,14 @@
 //   layout  = panelLayout(packTf)        the panels, side by side, LAYER_GAP apart
 //   cam     = { cx, cy, zoom, fit }      the renderer's camera (cam.fit * cam.zoom is the scale)
 //   cssW, cssH                           the canvas size in CSS px
-// worldToScreen and screenToWorld are exact inverses over that data. The renderer should call
-// these instead of its own copy once the drawing work lands (one formula, not two).
+// worldToScreen and screenToWorld are exact inverses over that data. The renderer's projection is
+// projectOnPanel (this file), and its layout is panelLayout: one formula, one layout rule.
 
 import { layerIndexForZ } from '../replay/layers.js';
 
 // Image px between side-by-side panels. Must equal replay/renderer.js LAYER_GAP; the geometry
 // test pins the two against each other.
 export const LAYER_GAP = 32;
-
-// Half the side of a label's badge, in world units: the hit radius of a label before tolerance.
-// The renderer draws the badge within it.
-export const LABEL_RADIUS = 16;
 
 // Samples per curved line when a curve is flattened to a polyline for hit tests.
 export const CURVE_SAMPLES = 48;
@@ -63,16 +59,29 @@ function scaleOf(view) {
   return view.cam.fit * view.cam.zoom;
 }
 
-// worldToScreen(view, panelIndex, wx, wy) → { x, y } in CSS px.
-export function worldToScreen(view, panelIndex, wx, wy) {
-  const p = view.layout.panels[panelIndex];
-  const s = scaleOf(view);
+// projectOnPanel(p, cam, cssW, cssH, wx, wy, out) → { x, y } in CSS px: one panel's projection of a
+// world point. THE canonical world→screen step: the renderer's panelToScreen is this call with its
+// own camera and canvas size, so the two cannot drift. out (optional) is written and returned, so a
+// hot loop passes a scratch point and allocates nothing.
+export function projectOnPanel(p, cam, cssW, cssH, wx, wy, out) {
+  const s = cam.fit * cam.zoom;
   const ix = (wx - p.tf.pos_x) / p.tf.scale + p.offsetX;
   const iy = (p.tf.pos_y - wy) / p.tf.scale;
-  return {
-    x: view.cssW / 2 + (ix - view.cam.cx) * s,
-    y: view.cssH / 2 + (iy - view.cam.cy) * s,
-  };
+  const o = out || { x: 0, y: 0 };
+  o.x = cssW / 2 + (ix - cam.cx) * s;
+  o.y = cssH / 2 + (iy - cam.cy) * s;
+  return o;
+}
+
+// worldToScreen(view, panelIndex, wx, wy) → { x, y } in CSS px.
+export function worldToScreen(view, panelIndex, wx, wy) {
+  return projectOnPanel(view.layout.panels[panelIndex], view.cam, view.cssW, view.cssH, wx, wy);
+}
+
+// worldUnitsPerPx(view, panelIndex) → world units under one CSS px on that panel. A length in
+// screen pixels (a label's badge, the hit tolerance) becomes a world length by this factor.
+export function worldUnitsPerPx(view, panelIndex) {
+  return view.layout.panels[panelIndex].tf.scale / scaleOf(view);
 }
 
 // screenToWorld(view, sx, sy) → { panel, id, x, y } for a point on a panel, or null when the point
@@ -187,11 +196,12 @@ function distanceToPolygonEdges(corners, x, y) {
 
 // --- Hit tests ------------------------------------------------------------------
 
-// hitMark(mark, x, y, tol) → true when the world point is within tol world units of the mark.
-// Lines and the circle are outlines; squares and triangles are filled; a cross is its two diagonals;
-// a label is its badge around the anchor. tol is in world units: callers scale their pixel
-// tolerance by the panel's scale (cam.fit * cam.zoom) before the call.
-export function hitMark(mark, x, y, tol) {
+// hitMark(mark, x, y, tol, labelRadius) → true when the world point is within tol world units of the
+// mark. Lines and the circle are outlines; squares and triangles are filled; a cross is its two
+// diagonals; a label is its badge around the anchor, labelRadius world units (the caller's badge
+// radius: a constant screen size, so it changes with zoom). tol and labelRadius are world units:
+// callers convert their pixel sizes with worldUnitsPerPx before the call.
+export function hitMark(mark, x, y, tol, labelRadius) {
   switch (mark.kind) {
     case 'line': {
       const pts = linePolyline(mark);
@@ -217,35 +227,39 @@ export function hitMark(mark, x, y, tol) {
         ([ax, ay, bx, by]) => distanceToSegment(x, y, ax, ay, bx, by) <= tol,
       );
     case 'label':
-      return Math.hypot(x - mark.at[0], y - mark.at[1]) <= LABEL_RADIUS + tol;
+      return Math.hypot(x - mark.at[0], y - mark.at[1]) <= labelRadius + tol;
     default:
       return false;
   }
 }
 
-// hitTest(marks, layer, x, y, tol) → the topmost mark on that layer under the point, or null.
-// The last mark drawn is the top one, so the search runs from the end. Marks on other layers never
-// answer: a world point belongs to one panel (screenToWorld gives the layer).
-export function hitTest(marks, layer, x, y, tol) {
+// hitTest(marks, layer, x, y, tol, labelRadius) → the topmost mark on that layer under the point, or
+// null. The last mark drawn is the top one, so the search runs from the end. Marks on other layers
+// never answer: a world point belongs to one panel (screenToWorld gives the layer).
+export function hitTest(marks, layer, x, y, tol, labelRadius) {
   for (let i = marks.length - 1; i >= 0; i--) {
     const m = marks[i];
-    if (m.layer === layer && hitMark(m, x, y, tol)) return m;
+    if (m.layer === layer && hitMark(m, x, y, tol, labelRadius)) return m;
   }
   return null;
 }
 
 // --- Bounds and arrowheads -----------------------------------------------------
 
-// boundsOf(mark) → { minX, minY, maxX, maxY } in world units. A curve's bounds are the bounds of its
-// control points (the convex hull), which contain the curve: conservative, never too small.
-export function boundsOf(mark) {
+// boundsOf(mark, labelRadius) → { minX, minY, maxX, maxY } in world units. A curve's bounds are the
+// bounds of its control points (the convex hull), which contain the curve: conservative, never too
+// small. A label's box is its badge, labelRadius world units around the anchor.
+export function boundsOf(mark, labelRadius) {
   let pts;
   switch (mark.kind) {
     case 'line':
       pts = mark.points;
       break;
     case 'label':
-      pts = [[mark.at[0] - LABEL_RADIUS, mark.at[1] - LABEL_RADIUS], [mark.at[0] + LABEL_RADIUS, mark.at[1] + LABEL_RADIUS]];
+      pts = [
+        [mark.at[0] - labelRadius, mark.at[1] - labelRadius],
+        [mark.at[0] + labelRadius, mark.at[1] + labelRadius],
+      ];
       break;
     case 'circle':
       pts = [
@@ -268,11 +282,11 @@ export function boundsOf(mark) {
   return extent(pts);
 }
 
-// boundsOfAll(marks) → the union of boundsOf over a list, or null for an empty list.
-export function boundsOfAll(marks) {
+// boundsOfAll(marks, labelRadius) → the union of boundsOf over a list, or null for an empty list.
+export function boundsOfAll(marks, labelRadius) {
   let out = null;
   for (const m of marks) {
-    const b = boundsOf(m);
+    const b = boundsOf(m, labelRadius);
     if (!b) continue;
     out = out
       ? {
