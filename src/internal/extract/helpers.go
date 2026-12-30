@@ -459,6 +459,9 @@ func plantedC4Value(gs *demoinfocs.GameState, prop string) *float64 {
 	if gs == nil {
 		return nil
 	}
+	// At most one CPlantedC4 is live at a time: the golden demos never hold two
+	// at once (a probe over all seven counted a maximum of 1 per frame), so the
+	// map order below cannot pick a different entity than the live one.
 	for _, e := range gs.Entities() {
 		if e == nil || e.ServerClass() == nil || e.ServerClass().Name() != "CPlantedC4" {
 			continue

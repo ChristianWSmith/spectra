@@ -52,6 +52,7 @@ func TestGoldenC4AndMatchValues(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping golden-demo parse in -short mode")
 	}
+	kitDefusesAll, noKitDefusesAll := 0, 0
 	demos, err := filepath.Glob("../../../golden/*.dem.zst")
 	if err != nil || len(demos) == 0 {
 		t.Fatalf("glob golden demos: %v", err)
@@ -73,6 +74,7 @@ func TestGoldenC4AndMatchValues(t *testing.T) {
 				t.Errorf("mp_starting_losses = %v, want 1", m.Match.MpStartingLosses)
 			}
 			plants, timed := 0, 0
+			kitDefuses, noKitDefuses := 0, 0
 			for _, e := range m.Events {
 				switch e.Kind {
 				case models.EventBombPlant:
@@ -81,16 +83,41 @@ func TestGoldenC4AndMatchValues(t *testing.T) {
 						timed++
 					}
 				case models.EventBombDefuseStart:
-					if d := defuseLenOf(t, e.DetailJSON); d != 10 && d != 5 {
-						t.Errorf("defuse start tick %d defuseS = %v, want 10 or 5", e.Tick, d)
+					d := defuseLenOf(t, e.DetailJSON)
+					kit := hasKitOf(t, e.DetailJSON)
+					switch {
+					case kit && d != 5:
+						t.Errorf("defuse start tick %d with a kit: defuseS = %v, want 5", e.Tick, d)
+					case !kit && d != 10:
+						t.Errorf("defuse start tick %d without a kit: defuseS = %v, want 10", e.Tick, d)
+					}
+					if kit {
+						kitDefuses++
+					} else {
+						noKitDefuses++
 					}
 				}
 			}
 			if plants > 0 && timed != plants {
 				t.Errorf("%d of %d plants carry c4TimerS 40", timed, plants)
 			}
+			kitDefusesAll += kitDefuses
+			noKitDefusesAll += noKitDefuses
 		})
 	}
+	if kitDefusesAll == 0 || noKitDefusesAll == 0 {
+		t.Errorf("golden demos must hold both kit (%d) and no-kit (%d) defuse attempts", kitDefusesAll, noKitDefusesAll)
+	}
+}
+
+func hasKitOf(t *testing.T, detail string) bool {
+	t.Helper()
+	var d map[string]any
+	if err := json.Unmarshal([]byte(detail), &d); err != nil {
+		t.Fatalf("defuse detail %q: %v", detail, err)
+	}
+	v, _ := d["hasKit"].(bool)
+	return v
 }
 
 func c4TimerOf(t *testing.T, detail string) float64 {
