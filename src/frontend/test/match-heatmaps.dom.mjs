@@ -996,6 +996,39 @@ console.log('K. the Maps heatmaps surface starts with the zones toggle OFF');
   globalThis.fetch = realFetch;
 }
 
+console.log('L. comms: listed in the kind selector, the unit names seconds of talk, and an absent or unknown voice says so in place of the map');
+{
+  const kind = target.querySelector('#heat-kind');
+  const kinds = kind ? [...kind.options].map((o) => o.value) : [];
+  check('the comms kind is offered in the match heatmap selector', kinds.includes('comms'), kinds.join(','));
+  kind.value = 'comms';
+  kind.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  const commsGrid = (voice) => ({ kind: 'comms', w: 4, h: 4, max: 2.5, samples: 7, pad: 450, minX: -50, maxX: 50, minY: -50, maxY: 50, cells: Array.from({ length: 16 }, (_, i) => (i === 5 ? 2.5 : 0)), ...(voice ? { voice } : {}) });
+  const generateComms = async (grid) => {
+    globalThis.__heat.grid = grid;
+    globalThis.__calls.length = 0;
+    click(target.querySelector('.heat-generate'));
+    for (let i = 0; i < 10; i++) {
+      await sleep(10);
+      flushSync();
+    }
+  };
+  await generateComms(commsGrid(null));
+  const reads = globalThis.__calls.filter((c) => c.name === 'getHeatmap');
+  check('comms reads the comms kind through the heatmap read', reads.length === 1 && reads[0].args[1] === 'comms', JSON.stringify(reads.map((c) => c.args[1])));
+  check('a present comms raster shows the seconds-of-talk unit', text(target.querySelector('.heat-unit')) === 'seconds of talk · live play', text(target.querySelector('.heat-unit')));
+  check('a present comms raster shows its legend', !!target.querySelector('.heat-legend'));
+
+  await generateComms(commsGrid('absent'));
+  check('an absent voice says the demo has no voice messages, in place of the legend', text(target.querySelector('.heat-stale-float')) === 'This demo has no voice messages, so nothing is plotted.', text(target.querySelector('.heat-stale-float')));
+  check('an absent voice shows no legend', target.querySelector('.heat-legend') === null);
+
+  await generateComms(commsGrid('unknown'));
+  check('an unknown voice is worded as hidden voice, never as no voice', text(target.querySelector('.heat-stale-float')) === 'Voice unknown: encrypted messages, no key, so voice may be hidden.', text(target.querySelector('.heat-stale-float')));
+  check('an unknown voice shows no legend', target.querySelector('.heat-legend') === null);
+  globalThis.__heat.grid = GRID;
+}
+
 viewstate.resetViewState();
 check('no uncaught error or rejection', errors.length === 0, errors.map(String).join(' | '));
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURE(S)`);

@@ -88,3 +88,17 @@ test('regionFilter: an unknown kind projects no categories and is never signed-s
   assert.equal(filter.cats, undefined, 'no cats key: the arrival keeps the sparse default');
   assert.equal(pad, 450, 'a cell pads by the grid reach like any kind');
 });
+
+// The comms kind is a heatmap kind only: the heatmap surfaces list it, the zones
+// surfaces do not (zones have no comms population).
+test('comms is in the heatmap kind groups and absent from the zones groups', async () => {
+  const { KIND_GROUPS, ZONE_KIND_GROUPS } = await import('./heatmapshared.js');
+  const kinds = (groups) => groups.flatMap((g) => g.kinds);
+  assert.ok(kinds(KIND_GROUPS).includes('comms'), 'heatmap groups list comms');
+  assert.equal(kinds(ZONE_KIND_GROUPS).includes('comms'), false, 'zones groups omit comms');
+  assert.deepEqual(
+    kinds(ZONE_KIND_GROUPS),
+    kinds(KIND_GROUPS).filter((k) => k !== 'comms'),
+    'the zones list is the heatmap list minus comms',
+  );
+});
