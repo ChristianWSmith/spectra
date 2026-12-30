@@ -211,7 +211,7 @@ func FlashBlindRows(pairs []models.FlashBlind, utils []models.UtilityEvent, evs 
 // ApplyBlindRule computes the blind rule the metrics aggregate, on pairs whose
 // FlashSeq is any stable flash key (the grouping key): the floor flag (Counts, the
 // blind's duration against cfg.BlindFloorMS), the (flash, victim) blind time
-// (CappedMS: the group's durations summed, no cap), and the
+// (BlindMS: the group's durations summed, no cap), and the
 // kill that followed the blind inside the detonation's window — the kill's attacker is
 // the thrower (KillerIsThrower), or a teammate of the thrower on the thrower's side
 // (KillerOnThrowerSide). The kills are the counting kills (KillCredit) of evs. A
@@ -233,7 +233,7 @@ func ApplyBlindRule(pairs []models.FlashBlind, evs []models.Event, sides map[int
 		k := victimRoundKey(e.Victim, e.Round)
 		killsByVictim[k] = append(killsByVictim[k], kill{seq: e.Seq, tick: e.Tick, attacker: e.Attacker})
 	}
-	// The capped blind time per (flash, victim) group: summed, then capped.
+	// The blind time per (flash, victim) group: summed, no cap.
 	groupMS := map[[2]string]int{}
 	for _, p := range pairs {
 		groupMS[[2]string{strconv.Itoa(p.FlashSeq), p.Victim}] += blindDurMS(p)
@@ -241,7 +241,7 @@ func ApplyBlindRule(pairs []models.FlashBlind, evs []models.Event, sides map[int
 	out := make([]models.FlashBlind, 0, len(pairs))
 	for _, p := range pairs {
 		p.Counts = float64(blindDurMS(p)) >= cfg.BlindFloorMS
-		p.CappedMS = groupMS[[2]string{strconv.Itoa(p.FlashSeq), p.Victim}]
+		p.BlindMS = groupMS[[2]string{strconv.Itoa(p.FlashSeq), p.Victim}]
 		if p.Victim != "" {
 			roundSides := resolveRoundSides(sides, p.Round)
 			tSide := roundSides[p.Thrower]

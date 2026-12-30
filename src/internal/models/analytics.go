@@ -325,10 +325,10 @@ type FlashBlind struct {
 	FlashEndTick int
 	DurMs        *int
 	// The blind rule FlashBlinds stores (analytics.FlashBlindRows): Counts is the
-	// blind floor flag, CappedMS the capped (flash, victim) blind time, and the kill
+	// blind floor flag, BlindMS the (flash, victim) blind time, and the kill
 	// that followed the blind inside the window (KillSeq nil when none).
 	Counts              bool
-	CappedMS            int
+	BlindMS             int
 	KilledWhileBlind    bool
 	KillSeq             *int
 	AssistSeq           *int
