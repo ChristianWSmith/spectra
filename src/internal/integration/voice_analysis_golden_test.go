@@ -133,7 +133,7 @@ func parseDemoWithVoice(t *testing.T, voice extract.VoiceSink, analysis extract.
 	if _, err := io.ReadFull(f, head); err != nil {
 		t.Fatalf("sniff demo magic: %v", err)
 	}
-	var reader io.Reader = io.MultiReader(bytes.NewReader(head), f)
+	reader := io.MultiReader(bytes.NewReader(head), f)
 	if bytes.Equal(head, zstdMagic[:]) {
 		zr, zerr := zstd.NewReader(reader)
 		if zerr != nil {
