@@ -2,10 +2,12 @@ package main
 
 import (
 	"math"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
 	"github.com/ChristianWSmith/spectra/internal/data"
@@ -267,5 +269,52 @@ func TestCommsDepositTotal(t *testing.T) {
 	total := float64(tally.Packets) * voicePacketSeconds
 	if math.Abs(plotted+skipped-total) > 1e-9 {
 		t.Errorf("plotted %.3f + skipped %.3f != packets %.3f s", plotted, skipped, total)
+	}
+}
+
+// TestCommsDevDBBreakdown runs the comms raster over one imported match of the
+// developer's real data (SPECTRA_DEV_DB, SPECTRA_DEV_MATCH; the data dir from
+// XDG_DATA_HOME). It pins the seconds identity on real packets: the seconds
+// plotted plus the seconds skipped, by reason, equal the packets times 10 ms,
+// and it logs the breakdown and the one-match generate time. CI skips it.
+func TestCommsDevDBBreakdown(t *testing.T) {
+	dbPath := os.Getenv("SPECTRA_DEV_DB")
+	if dbPath == "" {
+		t.Skip("set SPECTRA_DEV_DB to run the comms breakdown on real data")
+	}
+	matchID, _ := strconv.ParseInt(os.Getenv("SPECTRA_DEV_MATCH"), 10, 64)
+	if matchID == 0 {
+		matchID = 1
+	}
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatalf("open dev db: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+	src, err := presenceSourceFor(st, matchID)
+	if err != nil {
+		t.Fatalf("presenceSourceFor: %v", err)
+	}
+	var tally commsTally
+	var plotted float64
+	t0 := time.Now()
+	if _, err := sidecarRaster(commsKind(&tally), []presenceSource{src}, HeatmapFilter{RoundFrom: -1, RoundTo: -1}, nil, false); err != nil {
+		t.Fatalf("comms raster: %v", err)
+	}
+	commsTime := time.Since(t0)
+	t0 = time.Now()
+	if _, err := sidecarRaster(presenceKind, []presenceSource{src}, HeatmapFilter{RoundFrom: -1, RoundTo: -1}, nil, false); err != nil {
+		t.Fatalf("presence raster: %v", err)
+	}
+	presenceTime := time.Since(t0)
+	plotted = float64(tally.Plotted) * voicePacketSeconds
+	skipped := float64(tally.Caster+tally.NoFrame+tally.NoRound+tally.Freeze+tally.NoSample) * voicePacketSeconds
+	total := float64(tally.Packets) * voicePacketSeconds
+	t.Logf("packets=%d plotted=%d caster=%d no-frame=%d no-round=%d freeze=%d no-sample(dead)=%d",
+		tally.Packets, tally.Plotted, tally.Caster, tally.NoFrame, tally.NoRound, tally.Freeze, tally.NoSample)
+	t.Logf("seconds: plotted=%.2f skipped=%.2f total=%.2f (packets*0.01=%.2f)", plotted, skipped, plotted+skipped, total)
+	t.Logf("generate one match: comms %s, presence %s", commsTime.Round(time.Millisecond), presenceTime.Round(time.Millisecond))
+	if math.Abs(plotted+skipped-total) > 1e-6 {
+		t.Errorf("plotted %.4f + skipped %.4f != packets %.4f s", plotted, skipped, total)
 	}
 }
