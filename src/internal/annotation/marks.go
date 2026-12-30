@@ -1,13 +1,16 @@
 // Package annotation holds the telestration mark format: the JSON array a
-// record stores as marks_json. This package is the
-// authority for it: Decode refuses hostile input, Encode refuses anything
-// that would not decode, and frontend/src/lib/annotations/marks.js runs the
-// same rules over the same fixture (frontend/test/fixtures/annotation-marks.json).
+// record stores as marks_json. This package is the authority for it: Decode
+// refuses hostile input, Encode refuses anything that would not decode, and
+// frontend/src/lib/annotations/marks.js runs the same rules over the same
+// fixture (frontend/test/fixtures/annotation-marks.json).
 //
 // Coordinates are world units (CS2 Z-up); the pack layer id names the radar
 // panel a mark belongs to. Nothing about time is stored: a mark has no start,
 // end or duration. The arrowhead of a line is never stored; it is derived
 // when drawn.
+//
+// Numbers are rounded to two decimals before they are checked, both when
+// decoding and when encoding, so an accepted mark is always one that encodes.
 package annotation
 
 import (
@@ -16,15 +19,20 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"sort"
 )
 
-// The caps and bounds of the format. Each value is a recommendation,
-// frozen with the format.
+// The caps and bounds of the format. Each value is a recommendation, frozen
+// with the format.
 const (
 	MaxMarks        = 50
 	MaxEncodedBytes = 64 << 10
 	MaxCoord        = 16384
 	MaxShapeSize    = 4096
+	// MaxNesting is the deepest container a record may hold: the array (1), a
+	// mark (2), its points (3) and a point (4), with room for an unknown field
+	// to be refused before it is read.
+	MaxNesting = 8
 )
 
 // Code is a stable rule name. The rule names are part of the error contract:
@@ -53,7 +61,7 @@ const (
 )
 
 // Error names the broken rule and the index of the mark that broke it. Index
-// is -1 for a rule about the whole array (size, count, not an array).
+// is -1 for a rule about the whole array (size, count, nesting, not an array).
 type Error struct {
 	Code  Code
 	Index int
@@ -108,30 +116,34 @@ var (
 var colorKeys = map[string]bool{"c1": true, "c2": true, "c3": true, "c4": true, "c5": true, "c6": true}
 
 // wire is the decoding shape. Pointers tell an absent field from a zero one;
-// the unknown and missing checks run on the raw object first.
+// array elements are pointers so a JSON null inside an array is seen as nil.
 type wire struct {
-	ID     *string      `json:"id"`
-	Kind   *string      `json:"kind"`
-	Layer  *string      `json:"layer"`
-	Color  *string      `json:"color"`
-	Curved *bool        `json:"curved"`
-	Arrow  *bool        `json:"arrow"`
-	Points *[][]float64 `json:"points"`
-	Center *[]float64   `json:"center"`
-	Radius *float64     `json:"radius"`
-	Size   *float64     `json:"size"`
-	At     *[]float64   `json:"at"`
-	Text   *string      `json:"text"`
+	ID     *string       `json:"id"`
+	Kind   *string       `json:"kind"`
+	Layer  *string       `json:"layer"`
+	Color  *string       `json:"color"`
+	Curved *bool         `json:"curved"`
+	Arrow  *bool         `json:"arrow"`
+	Points *[][]*float64 `json:"points"`
+	Center *[]*float64   `json:"center"`
+	Radius *float64      `json:"radius"`
+	Size   *float64      `json:"size"`
+	At     *[]*float64   `json:"at"`
+	Text   *string       `json:"text"`
 }
 
-// Decode parses and validates a marks array. The byte length is checked
-// before anything is parsed.
+// Decode parses and validates a marks array and returns it rounded to two
+// decimals. The byte length and the nesting depth are checked before anything
+// is parsed. Decode only returns marks that Encode accepts.
 func Decode(data []byte) ([]Mark, error) {
 	if len(data) > MaxEncodedBytes {
 		return nil, &Error{Code: CodeTooLarge, Index: -1}
 	}
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 || trimmed[0] != '[' {
+		return nil, &Error{Code: CodeMalformed, Index: -1}
+	}
+	if !nestingWithin(trimmed, MaxNesting) {
 		return nil, &Error{Code: CodeMalformed, Index: -1}
 	}
 	var raws []json.RawMessage
@@ -152,7 +164,42 @@ func Decode(data []byte) ([]Mark, error) {
 	if err := checkDuplicateIDs(marks); err != nil {
 		return nil, err
 	}
+	if _, err := Encode(marks); err != nil {
+		return nil, err
+	}
 	return marks, nil
+}
+
+// nestingWithin reports whether the JSON text opens no container deeper than
+// max. String contents are skipped (with escapes), so a bracket inside a
+// string never counts.
+func nestingWithin(data []byte, max int) bool {
+	depth := 0
+	inString := false
+	for i := 0; i < len(data); i++ {
+		c := data[i]
+		if inString {
+			switch c {
+			case '\\':
+				i++
+			case '"':
+				inString = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inString = true
+		case '[', '{':
+			depth++
+			if depth > max {
+				return false
+			}
+		case ']', '}':
+			depth--
+		}
+	}
+	return true
 }
 
 func decodeOne(raw json.RawMessage, index int) (Mark, error) {
@@ -160,12 +207,12 @@ func decodeOne(raw json.RawMessage, index int) (Mark, error) {
 	if err := json.Unmarshal(raw, &obj); err != nil || obj == nil {
 		return Mark{}, &Error{Code: CodeNotObject, Index: index}
 	}
-	var kind string
 	kindRaw, ok := obj["kind"]
 	if !ok {
 		return Mark{}, &Error{Code: CodeMissingField, Index: index, Field: "kind"}
 	}
-	if err := json.Unmarshal(kindRaw, &kind); err != nil {
+	var kind string
+	if isNull(kindRaw) || json.Unmarshal(kindRaw, &kind) != nil {
 		return Mark{}, &Error{Code: CodeBadType, Index: index, Field: "kind"}
 	}
 	fields, known := kindFields[kind]
@@ -179,9 +226,21 @@ func decodeOne(raw json.RawMessage, index int) (Mark, error) {
 	for _, f := range fields {
 		allowed[f] = true
 	}
+	// Keys are visited in sorted order, so the same input names the same
+	// field whichever validator reads it.
+	keys := make([]string, 0, len(obj))
 	for key := range obj {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
 		if !allowed[key] {
 			return Mark{}, &Error{Code: CodeUnknownField, Index: index, Field: key}
+		}
+	}
+	for _, key := range keys {
+		if isNull(obj[key]) {
+			return Mark{}, &Error{Code: CodeBadType, Index: index, Field: key}
 		}
 	}
 	for _, f := range append(append([]string{}, commonFields...), fields...) {
@@ -196,6 +255,10 @@ func decodeOne(raw json.RawMessage, index int) (Mark, error) {
 	return fromWire(&w, index)
 }
 
+func isNull(raw json.RawMessage) bool {
+	return bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
+}
+
 // typeErrorField names the field whose JSON value had the wrong type.
 func typeErrorField(err error) string {
 	if ute, ok := err.(*json.UnmarshalTypeError); ok {
@@ -204,41 +267,82 @@ func typeErrorField(err error) string {
 	return ""
 }
 
+// fromWire builds the mark from a decoded object whose presence and null
+// checks have passed, rounds it, and validates it.
 func fromWire(w *wire, index int) (Mark, error) {
 	m := Mark{ID: *w.ID, Kind: *w.Kind, Layer: *w.Layer, Color: *w.Color}
-	fail := func(code Code, field string) (Mark, error) {
-		return Mark{}, &Error{Code: code, Index: index, Field: field}
+	// Every null inside a coordinate array is a type error, found across the whole
+	// mark before any length is checked (the same order as the JS type pass).
+	if field, ok := nullElement(w); ok {
+		return Mark{}, &Error{Code: CodeBadType, Index: index, Field: field}
+	}
+	pair := func(v []*float64, field string) ([2]float64, error) {
+		if len(v) != 2 {
+			return [2]float64{}, &Error{Code: CodeBadPoint, Index: index, Field: field}
+		}
+		return [2]float64{*v[0], *v[1]}, nil
 	}
 	switch m.Kind {
 	case "line":
 		m.Curved, m.Arrow = *w.Curved, *w.Arrow
 		for _, p := range *w.Points {
-			if len(p) != 2 {
-				return fail(CodeBadPoint, "points")
+			pt, err := pair(p, "points")
+			if err != nil {
+				return Mark{}, err
 			}
-			m.Points = append(m.Points, [2]float64{p[0], p[1]})
+			m.Points = append(m.Points, pt)
 		}
 	case "circle", "cross", "square", "triangle":
-		if len(*w.Center) != 2 {
-			return fail(CodeBadPoint, "center")
+		c, err := pair(*w.Center, "center")
+		if err != nil {
+			return Mark{}, err
 		}
-		m.Center = [2]float64{(*w.Center)[0], (*w.Center)[1]}
+		m.Center = c
 		if m.Kind == "circle" {
 			m.Radius = *w.Radius
 		} else {
 			m.Size = *w.Size
 		}
 	case "label":
-		if len(*w.At) != 2 {
-			return fail(CodeBadPoint, "at")
+		at, err := pair(*w.At, "at")
+		if err != nil {
+			return Mark{}, err
 		}
-		m.At = [2]float64{(*w.At)[0], (*w.At)[1]}
+		m.At = at
 		m.Text = *w.Text
 	}
+	m = roundMark(m)
 	if err := validateMark(m, index); err != nil {
 		return Mark{}, err
 	}
 	return m, nil
+}
+
+// nullElement names the coordinate array of the decoded mark that holds a JSON
+// null, if any. A null element or a null pair is a type error.
+func nullElement(w *wire) (string, bool) {
+	hasNull := func(v []*float64) bool {
+		for _, n := range v {
+			if n == nil {
+				return true
+			}
+		}
+		return false
+	}
+	if w.Points != nil {
+		for _, p := range *w.Points {
+			if p == nil || hasNull(p) {
+				return "points", true
+			}
+		}
+	}
+	if w.Center != nil && hasNull(*w.Center) {
+		return "center", true
+	}
+	if w.At != nil && hasNull(*w.At) {
+		return "at", true
+	}
+	return "", false
 }
 
 // validateMark checks one mark's values against the rules. It assumes the
@@ -246,6 +350,9 @@ func fromWire(w *wire, index int) (Mark, error) {
 func validateMark(m Mark, index int) error {
 	fail := func(code Code, field string) error {
 		return &Error{Code: code, Index: index, Field: field}
+	}
+	if field, ok := nonFiniteField(m); ok {
+		return fail(CodeBadType, field)
 	}
 	if !uuidPattern.MatchString(m.ID) {
 		return fail(CodeBadID, "id")
@@ -302,12 +409,49 @@ func validateMark(m Mark, index int) error {
 	return nil
 }
 
+// nonFiniteField names the first numeric field of the mark's kind that is NaN
+// or infinite. JSON input can only reach it as an out-of-range number (1e999),
+// which is a type error; a caller of Encode can pass one directly and gets the
+// same code.
+func nonFiniteField(m Mark) (string, bool) {
+	bad := func(v float64) bool { return math.IsNaN(v) || math.IsInf(v, 0) }
+	switch m.Kind {
+	case "line":
+		for _, p := range m.Points {
+			if bad(p[0]) || bad(p[1]) {
+				return "points", true
+			}
+		}
+	case "circle":
+		if bad(m.Center[0]) || bad(m.Center[1]) {
+			return "center", true
+		}
+		if bad(m.Radius) {
+			return "radius", true
+		}
+	case "cross", "square", "triangle":
+		if bad(m.Center[0]) || bad(m.Center[1]) {
+			return "center", true
+		}
+		if bad(m.Size) {
+			return "size", true
+		}
+	case "label":
+		if bad(m.At[0]) || bad(m.At[1]) {
+			return "at", true
+		}
+	}
+	return "", false
+}
+
+// coordOK and sizeOK are only called after nonFiniteField, so the values are
+// real numbers.
 func coordOK(v float64) bool {
-	return !math.IsNaN(v) && !math.IsInf(v, 0) && math.Abs(v) <= MaxCoord
+	return math.Abs(v) <= MaxCoord
 }
 
 func sizeOK(v float64) bool {
-	return !math.IsNaN(v) && v > 0 && v <= MaxShapeSize
+	return v > 0 && v <= MaxShapeSize
 }
 
 func checkDuplicateIDs(marks []Mark) error {
@@ -341,7 +485,10 @@ func Encode(marks []Mark) ([]byte, error) {
 	out := make([]Mark, len(marks))
 	for i, m := range marks {
 		out[i] = roundMark(m)
-		if err := validateKnownKind(out[i], i); err != nil {
+		if _, known := kindFields[out[i].Kind]; !known {
+			return nil, &Error{Code: CodeUnknownKind, Index: i, Field: "kind"}
+		}
+		if err := validateMark(out[i], i); err != nil {
 			return nil, err
 		}
 	}
@@ -358,13 +505,7 @@ func Encode(marks []Mark) ([]byte, error) {
 	return raw, nil
 }
 
-func validateKnownKind(m Mark, index int) error {
-	if _, known := kindFields[m.Kind]; !known {
-		return &Error{Code: CodeUnknownKind, Index: index, Field: "kind"}
-	}
-	return validateMark(m, index)
-}
-
+// roundMark rounds the numbers of the mark to two decimals.
 func roundMark(m Mark) Mark {
 	r := m
 	r.Points = nil

@@ -224,6 +224,117 @@
       "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e38", "kind": "line", "layer": "default", "color": "c1", "curved": 1, "arrow": false, "points": [[0, 0], [1, 1]] }],
       "code": "marks.bad_type",
       "index": 0
+    },
+    {
+      "name": "duplicate key: the last value wins, and the canonical form has it",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e39", "kind": "circle", "layer": "default", "color": "c1", "center": [0, 0], "radius": 4, "radius": 6 }],
+      "canonical": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e39", "kind": "circle", "layer": "default", "color": "c1", "center": [0, 0], "radius": 6 }]
+    },
+    {
+      "name": "exponent notation is a number, canonical form is plain",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e40", "kind": "circle", "layer": "default", "color": "c1", "center": [0, 0], "radius": 5e0 }],
+      "canonical": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e40", "kind": "circle", "layer": "default", "color": "c1", "center": [0, 0], "radius": 5 }]
+    },
+    {
+      "name": "a coordinate that rounds to the bound is inside it",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e41", "kind": "cross", "layer": "default", "color": "c1", "center": [16384.004, -16384], "size": 5 }],
+      "canonical": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e41", "kind": "cross", "layer": "default", "color": "c1", "center": [16384, -16384], "size": 5 }]
+    },
+    {
+      "name": "null curved flag",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e42", "kind": "line", "layer": "default", "color": "c1", "curved": null, "arrow": false, "points": [[0, 0], [1, 1]] }],
+      "code": "marks.bad_type",
+      "index": 0
+    },
+    {
+      "name": "null id",
+      "marks": [{ "id": null, "kind": "circle", "layer": "default", "color": "c1", "center": [0, 0], "radius": 5 }],
+      "code": "marks.bad_type",
+      "index": 0
+    },
+    {
+      "name": "null number inside a point",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e43", "kind": "line", "layer": "default", "color": "c1", "curved": false, "arrow": false, "points": [[null, 5], [1, 2]] }],
+      "code": "marks.bad_type",
+      "index": 0
+    },
+    {
+      "name": "null in place of a point",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e44", "kind": "line", "layer": "default", "color": "c1", "curved": false, "arrow": false, "points": [null, [1, 2]] }],
+      "code": "marks.bad_type",
+      "index": 0
+    },
+    {
+      "name": "null number in a centre",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e45", "kind": "circle", "layer": "default", "color": "c1", "center": [null, 1], "radius": 5 }],
+      "code": "marks.bad_type",
+      "index": 0
+    },
+    {
+      "name": "a short point beside a null point is a type error, not a length error",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e46", "kind": "line", "layer": "default", "color": "c1", "curved": false, "arrow": false, "points": [[1], [null]] }],
+      "code": "marks.bad_type",
+      "index": 0
+    },
+    {
+      "name": "null kind",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e47", "kind": null, "layer": "default", "color": "c1", "center": [0, 0], "radius": 5 }],
+      "code": "marks.bad_type",
+      "index": 0
+    },
+    {
+      "name": "kind named like an object property (constructor)",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e48", "kind": "constructor", "layer": "default", "color": "c1" }],
+      "code": "marks.unknown_kind",
+      "index": 0
+    },
+    {
+      "name": "kind named like an object property (toString)",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e49", "kind": "toString", "layer": "default", "color": "c1" }],
+      "code": "marks.unknown_kind",
+      "index": 0
+    },
+    {
+      "name": "kind named __proto__",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e50", "kind": "__proto__", "layer": "default", "color": "c1" }],
+      "code": "marks.unknown_kind",
+      "index": 0
+    },
+    {
+      "name": "boolean inside a point",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e51", "kind": "line", "layer": "default", "color": "c1", "curved": false, "arrow": false, "points": [[true, 1], [2, 3]] }],
+      "code": "marks.bad_type",
+      "index": 0
+    },
+    {
+      "name": "out-of-range number (1e999) as a centre coordinate",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e52", "kind": "cross", "layer": "default", "color": "c1", "center": [1e999, 0], "size": 5 }],
+      "code": "marks.bad_type",
+      "index": 0
+    },
+    {
+      "name": "out-of-range number (1e999) as a radius",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e53", "kind": "circle", "layer": "default", "color": "c1", "center": [0, 0], "radius": 1e999 }],
+      "code": "marks.bad_type",
+      "index": 0
+    },
+    {
+      "name": "nesting beyond the limit inside an unknown field",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e54", "kind": "circle", "layer": "default", "color": "c1", "center": [0, 0], "radius": 5, "x": [[[[[[[1]]]]]]] }],
+      "code": "marks.malformed",
+      "index": -1
+    },
+    {
+      "name": "a radius that rounds to zero",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e55", "kind": "circle", "layer": "default", "color": "c1", "center": [0, 0], "radius": 0.004 }],
+      "code": "marks.bad_radius",
+      "index": 0
+    },
+    {
+      "name": "boolean layer",
+      "marks": [{ "id": "0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e56", "kind": "circle", "layer": true, "color": "c1", "center": [0, 0], "radius": 5 }],
+      "code": "marks.bad_type",
+      "index": 0
     }
   ]
 }
