@@ -42,7 +42,7 @@ func TestGoldenReplayRowsEqualDatabase(t *testing.T) {
 	if len(files) == 0 {
 		t.Skip("no golden demos present")
 	}
-	movedTotal := 0
+	movedTotal, timers, defuses := 0, 0, 0
 	for _, path := range files {
 		name := filepath.Base(path)
 		if skip, reason := shouldSkip(path); skip {
@@ -77,6 +77,14 @@ func TestGoldenReplayRowsEqualDatabase(t *testing.T) {
 		}
 		decoded := decodeRowsJSON(t, raw)
 		t.Logf("%s: %d rows, rows.json %d bytes", name, len(decoded), len(raw))
+		for _, f := range decoded {
+			if f.C4TimerS != nil {
+				timers++
+			}
+			if f.DefuseS != nil {
+				defuses++
+			}
+		}
 
 		want := oracleRows(t, st, id)
 		if len(decoded) == 0 && len(want) == 0 {
@@ -127,6 +135,9 @@ func TestGoldenReplayRowsEqualDatabase(t *testing.T) {
 	if movedTotal == 0 {
 		t.Error("no golden row moved round under RoundAttribution: the post-analysis pin is vacuous")
 	}
+	if timers == 0 || defuses == 0 {
+		t.Errorf("golden rows carry %d C4 timers and %d defuse lengths: the bomb columns are unchecked", timers, defuses)
+	}
 }
 
 // decodeRowsJSON reads rows.json back into RowFacts with this test's own
@@ -162,8 +173,8 @@ func decodeRowsJSON(t *testing.T, raw []byte) []sidecar.RowFact {
 	}
 	var out []sidecar.RowFact
 	for _, r := range doc.Rows {
-		if len(r) != 24 {
-			t.Fatalf("rows.json: a row has %d columns, want 24", len(r))
+		if len(r) != 26 {
+			t.Fatalf("rows.json: a row has %d columns, want 26", len(r))
 		}
 		flags := int(num(r[11]))
 		f := sidecar.RowFact{
@@ -184,6 +195,7 @@ func decodeRowsJSON(t *testing.T, raw []byte) []sidecar.RowFact {
 		if r[23] != nil { // null = no cat (a non-pickup row)
 			f.Cat = str(r[23])
 		}
+		f.C4TimerS, f.DefuseS = opt(r[24]), opt(r[25])
 		out = append(out, f)
 	}
 	return out
@@ -218,7 +230,8 @@ func oracleRows(t *testing.T, st *store.Store, matchID int64) []sidecar.RowFact 
 			PosX: e.PosX, PosY: e.PosY, PosZ: e.PosZ,
 			AttackerPosX: e.AttackerPosX, AttackerPosY: e.AttackerPosY, AttackerPosZ: e.AttackerPosZ,
 		}
-		if e.Kind == "grenade" || e.Kind == "grenade_throw" || e.Kind == "grenade_bounce" || e.Kind == "weapon_pickup" || e.Kind == "item_land" {
+		if e.Kind == "grenade" || e.Kind == "grenade_throw" || e.Kind == "grenade_bounce" || e.Kind == "weapon_pickup" || e.Kind == "item_land" ||
+			e.Kind == "bomb_plant" || e.Kind == "bomb_defuse_start" {
 			dets, err := st.GetEventDetails([]int64{e.ID})
 			if err != nil {
 				t.Fatalf("GetEventDetails: %v", err)
@@ -229,6 +242,10 @@ func oracleRows(t *testing.T, st *store.Store, matchID int64) []sidecar.RowFact 
 					f.Cat = oraclePickupCat(dets[0].DetailJSON)
 				case "item_land":
 					f.Weapon = oracleItemLandCategory(dets[0].DetailJSON)
+				case "bomb_plant":
+					f.C4TimerS = oracleSeconds(dets[0].DetailJSON, "c4TimerS")
+				case "bomb_defuse_start":
+					f.DefuseS = oracleSeconds(dets[0].DetailJSON, "defuseS")
 				default:
 					f.Entity = oracleEntity(dets[0].DetailJSON)
 				}
@@ -263,6 +280,20 @@ func oracleEntity(detail string) *int {
 	}
 	e := int(n)
 	return &e
+}
+
+// oracleSeconds is library.detailFloat: a bomb row's length in seconds, kept
+// when positive; a value the demo did not carry is nil.
+func oracleSeconds(detail, key string) *float64 {
+	var p map[string]any
+	if detail == "" || json.Unmarshal([]byte(detail), &p) != nil {
+		return nil
+	}
+	v, ok := p[key].(float64)
+	if !ok || !(v > 0) {
+		return nil
+	}
+	return &v
 }
 
 // oraclePickupCat is library.pickupCat: the detail's string cat, else "".
