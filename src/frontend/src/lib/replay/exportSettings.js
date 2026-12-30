@@ -39,6 +39,9 @@
 //                per-team and per-player voice, levels 0..1, default 0.8 and
 //                unmuted. They scale the voice bucket (see exportHost.js).
 //   spatialAudio 'off' | 'attenuated' (the replay's spatial mode)
+//   notes        { include, seconds }: include is whether each note is shown as a paused
+//                callout (its text, marks and images) at its moment; seconds is the one
+//                display duration every note gets (EXPORT_NOTE_SECONDS).
 //   (no quality field: the radar backdrop and the map edge trim are fixed in the
 //   export, like the smart camera. A saved settings object that still carries a
 //   quality key loads and ignores it.)
@@ -51,6 +54,7 @@ import { parseUiLayers } from './uilayers.js';
 import { roundPlayRange } from '../rounds.js';
 import { LAST_TICK } from '../nav.js';
 import { defaultVideoBitrate, VIDEO_BITRATE_FLOOR } from './exportSink.mp4.js';
+import { buildExportPlan, noteHoldFrames } from './exportPlan.js';
 
 // The resolution choices, in the order the selector shows them. The key is the
 // stored value; the label (strings/export.js) is what the user reads. An unknown
@@ -152,6 +156,9 @@ export const EXPORT_AUDIO_BUCKETS = Object.freeze([
   'drops',
 ]);
 export const EXPORT_VOLUME_DEFAULT = 0.8;
+// The note callout display durations, in seconds: one choice applies to every note of the export.
+export const EXPORT_NOTE_SECONDS = Object.freeze([3, 5, 8, 12]);
+export const EXPORT_NOTE_SECONDS_DEFAULT = 5;
 
 // playerVoiceMuted(settings, steamId, team) → boolean. A player is muted when
 // their own flag is set or their team's is (the live card formula: muteAll ||
@@ -266,6 +273,7 @@ export function defaultExportSettings({ rounds = null, players = [] } = {}) {
     muted,
     voice,
     spatialAudio: 'attenuated',
+    notes: { include: false, seconds: EXPORT_NOTE_SECONDS_DEFAULT },
   };
 }
 
@@ -327,6 +335,8 @@ export function validateExportSettings(s, { rounds = null, players = null } = {}
   if (!isBool(s.skipFreeze)) bad('skipFreeze');
   if (!isBool(s.playerCards)) bad('playerCards');
   if (!EXPORT_SPATIAL_MODES.includes(s.spatialAudio)) bad('spatialAudio');
+  if (!s.notes || !isBool(s.notes.include)) bad('notes.include');
+  if (!s.notes || !EXPORT_NOTE_SECONDS.includes(s.notes.seconds)) bad('notes.seconds');
 
   const iv = s.interval;
   if (!iv || typeof iv !== 'object') bad('interval', 'missing');
@@ -401,6 +411,7 @@ export function serializeExportSettings(s) {
         players: playersOut,
       },
       spatialAudio: s.spatialAudio,
+      notes: { include: s.notes.include, seconds: s.notes.seconds },
     }),
   );
 }
@@ -441,6 +452,10 @@ export function parseExportSettings(raw, fallback = defaultExportSettings()) {
     muted: {},
     voice: { teams: {}, players: {} },
     spatialAudio: pickOf(r.spatialAudio, (v) => EXPORT_SPATIAL_MODES.includes(v), f.spatialAudio),
+    notes: {
+      include: pickOf(obj(r.notes).include, isBool, f.notes.include),
+      seconds: pickOf(obj(r.notes).seconds, (v) => EXPORT_NOTE_SECONDS.includes(v), f.notes.seconds),
+    },
   };
   out.container = pickOf(r.container, (v) => EXPORT_CONTAINERS.includes(v), f.container);
   for (const t of EXPORT_OVERLAY_TOKENS) out.overlays[t] = pickOf(ov[t], isBool, f.overlays[t]);
@@ -472,8 +487,8 @@ export function parseExportSettings(raw, fallback = defaultExportSettings()) {
 // The export preference (replay.export_settings, one JSON value). Only the
 // export-only choices are remembered: the file format, the size and rate, the
 // encoder choices, the playback speed, skip freeze, spatial audio, the cards, the
-// on-screen layers, and the volume and mute of every sound bucket (the general voice
-// bucket included). Not remembered, because each is tied to one match, team or player:
+// on-screen layers, the note callouts (whether they are included and their duration), and the
+// volume and mute of every sound bucket (the general voice bucket included). Not remembered, because each is tied to one match, team or player:
 // the round range, the hidden team, the team and player voice levels and mutes, and
 // the destination path (which the driver asks for).
 export const EXPORT_REMEMBERED_FIELDS = Object.freeze([
@@ -487,6 +502,7 @@ export const EXPORT_REMEMBERED_FIELDS = Object.freeze([
   'spatialAudio',
   'playerCards',
   'overlays',
+  'notes',
   'volume',
   'muted',
 ]);
@@ -545,4 +561,35 @@ export function bitrateMbps(settings, key) {
   const fps = EXPORT_FPS.includes(settings.fps) ? settings.fps : EXPORT_FPS_DEFAULT;
   const bps = bitrateFor({ bitrate: key }, size.width, size.height, fps);
   return Math.round(bps / 100_000) / 10;
+}
+
+// exportLengthEstimate(settings, { rounds, notes, tickRate, lastTick }) → { videoSec, heldSec,
+// noteCount } | null: the length of the video the settings make, and how much of it is held on
+// notes (each note holds noteHoldFrames of the chosen duration). It is the export's own plan, so
+// the dialog's figure and the export agree. Null when the interval or the tick rate is unknown.
+export function exportLengthEstimate(settings, { rounds = null, notes = [], tickRate, lastTick }) {
+  const span = roundIntervalTicks(rounds, settings.interval, lastTick);
+  if (!span || !(tickRate > 0)) return null;
+  const withNotes = settings.notes.include === true;
+  const holdFrames = noteHoldFrames(settings.notes.seconds, settings.fps);
+  try {
+    const plan = buildExportPlan({
+      startTick: span.startTick,
+      endTick: span.endTick,
+      fps: settings.fps,
+      speed: settings.speed,
+      tickRate,
+      skipFreeze: settings.skipFreeze === true,
+      rounds: rounds || [],
+      notes: withNotes ? notes : [],
+      noteFrames: holdFrames,
+    });
+    return {
+      videoSec: plan.durationSec,
+      heldSec: (plan.notes.length * holdFrames) / settings.fps,
+      noteCount: plan.notes.length,
+    };
+  } catch {
+    return null;
+  }
 }

@@ -479,6 +479,7 @@ the matches you import. After you upgrade Spectra, read your CS2 data once to sh
 - **Camera** is Smart, Free or Follow. Follow asks for a player slot from 0 to 9.
 - **Overlays** are **Score and timer**, **Kill feed**, **Chat** and **Player trails**. Score and kill feed are on by default; chat and trails are off.
 - **Audio** has a spatial setting, **Off** or **Attenuated**, and a volume and mute for voice, guns, utility, C4, announcer, footsteps and drops. Footsteps and drops start muted.
+- **Notes** is **Leave out** or **Show as callouts**. With callouts, the replay stops on each note's moment and holds for the duration you choose (3, 5, 8 or 12 seconds; the same for every note). The held frame shows the note's text, its marks and its pictures, in a panel on the right; a long note or many pictures are drawn smaller to fit, not cut off. During a hold the video has no game sound, and the game then carries on from the moment. The length line shows how much of the video the holds take.
 
 **Start** asks where to save the file. The export then runs in the background as a heavy job. It takes one of the app's heavy-work slots, so it waits while another heavy job holds them. A progress line appears on every view, with its frame count while it renders. **Cancel** stops the export and removes the partial file. The output is MP4 only.
 

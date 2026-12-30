@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 
 import {
   MAX_EXPORT_FRAMES,
+  noteHoldFrames,
   buildExportPlan,
   frameTick,
   frameTimeMs,
@@ -218,4 +219,100 @@ test('the plan is deterministic: identical inputs give identical ticks', () => {
   const a = buildExportPlan(opts);
   const b = buildExportPlan(opts);
   assert.deepEqual(Array.from(a.ticks), Array.from(b.ticks));
+});
+
+// ---- Note holds ----
+// BASE span: 0..640 at tickRate 64, 10 fps: step 6.4, so frame k sits on tick 6.4k (100 frames).
+const HOLD_BASE = { startTick: 0, endTick: 640, fps: 10, tickRate: TR };
+
+test('without notes the plan is the same schedule, with no holds', () => {
+  const p = buildExportPlan(HOLD_BASE);
+  assert.equal(p.frameCount, 100);
+  assert.equal(p.noteFrames, 0);
+  assert.deepEqual([...p.notes], []);
+  assert.ok(p.holdOf.every((h) => h === -1));
+});
+
+test('a note holds the replay on the first frame at or after its tick, for noteFrames frames', () => {
+  const p = buildExportPlan({ ...HOLD_BASE, notes: [{ tick: 60 }], noteFrames: 5 });
+  // Frame 10 is the first at or after tick 60 (tick 64): frames 10..14 are its hold, in its place.
+  assert.equal(p.frameCount, 104);
+  assert.equal(p.holdOf[9], -1);
+  for (let i = 10; i <= 14; i++) assert.equal(p.holdOf[i], 0, `frame ${i} holds note 0`);
+  assert.equal(p.holdOf[15], -1);
+  assert.equal(p.ticks[10], p.ticks[14]);
+  assert.ok(Math.abs(p.ticks[15] - (p.ticks[10] + p.step)) < 1e-9, 'playback continues one step after the hold');
+  assert.equal(p.durationSec, 10.4, 'the hold is part of the duration');
+});
+
+test('a note exactly on a frame tick holds on that frame', () => {
+  // Frame 5 is tick 32 (6.4 * 5 = 32).
+  const p = buildExportPlan({ ...HOLD_BASE, notes: [{ tick: 32 }], noteFrames: 2 });
+  assert.equal(p.holdOf[4], -1);
+  assert.equal(p.holdOf[5], 0);
+  assert.equal(p.holdOf[6], 0);
+  assert.equal(p.holdOf[7], -1);
+  assert.equal(p.ticks[7], 6.4 * 6);
+});
+
+test('range edges: a note before the span is out, a note at the start holds on frame 0, a note at endTick is out', () => {
+  const p = buildExportPlan({
+    ...HOLD_BASE,
+    startTick: 100,
+    endTick: 640,
+    notes: [{ tick: 99 }, { tick: 100, id: 'start' }, { tick: 640, id: 'end' }],
+    noteFrames: 3,
+  });
+  assert.equal(p.notes.length, 1);
+  assert.equal(p.notes[0].id, 'start');
+  assert.equal(p.holdOf[0], 0, 'the hold is the first frame');
+  assert.equal(p.holdOf[2], 0);
+  assert.equal(p.holdOf[3], -1);
+});
+
+test('a note after the last frame but before endTick holds on the last frame', () => {
+  // The last frame is tick 633.6 (frame 99); 638 is past it and before endTick.
+  const p = buildExportPlan({ ...HOLD_BASE, notes: [{ tick: 638 }], noteFrames: 4 });
+  assert.equal(p.frameCount, 104);
+  assert.equal(p.holdOf[99], -1);
+  assert.equal(p.holdOf[100], 0);
+  assert.equal(p.holdOf[103], 0);
+  assert.equal(p.ticks[100], p.ticks[99]);
+});
+
+test('notes on one frame are held one after the other, in tick then input order', () => {
+  const p = buildExportPlan({
+    ...HOLD_BASE,
+    notes: [{ tick: 61, id: 'b' }, { tick: 60, id: 'a' }, { tick: 62, id: 'c' }],
+    noteFrames: 2,
+  });
+  assert.deepEqual(p.notes.map((n) => n.id), ['a', 'b', 'c']);
+  assert.equal(p.frameCount, 105);
+  assert.deepEqual([...p.holdOf.slice(9, 17)], [-1, 0, 0, 1, 1, 2, 2, -1]);
+});
+
+test('notes are placed in playback time: a note in a freeze holds on the freeze end', () => {
+  const rounds = [{ startTick: 0, freezeEndTick: 128 }];
+  const p = buildExportPlan({
+    startTick: 0, endTick: 640, fps: 10, tickRate: TR, skipFreeze: true, rounds,
+    notes: [{ tick: 40 }], noteFrames: 2,
+  });
+  // Frame 0 is snapped to the freeze end (128); the note (40) holds on that first frame.
+  assert.equal(p.holdOf[0], 0);
+  assert.equal(p.holdOf[1], 0);
+  assert.equal(p.holdOf[2], -1);
+  assert.equal(p.ticks[0], 128);
+});
+
+test('a hold needs at least one frame, and noteFrames is required when a note is given', () => {
+  assert.throws(() => buildExportPlan({ ...HOLD_BASE, notes: [{ tick: 60 }] }), RangeError);
+  assert.throws(() => buildExportPlan({ ...HOLD_BASE, notes: [{ tick: 60 }], noteFrames: 0 }), RangeError);
+  assert.throws(() => buildExportPlan({ ...HOLD_BASE, notes: [{ tick: NaN }], noteFrames: 1 }), RangeError);
+});
+
+test('noteHoldFrames rounds the duration to frames, never below one', () => {
+  assert.equal(noteHoldFrames(5, 60), 300);
+  assert.equal(noteHoldFrames(3, 30), 90);
+  assert.equal(noteHoldFrames(0.001, 30), 1);
+  assert.throws(() => noteHoldFrames(0, 30), RangeError);
 });

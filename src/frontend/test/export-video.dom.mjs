@@ -105,7 +105,8 @@ const evSrc = readFileSync('src/lib/components/ExportVideoDialog.svelte', 'utf8'
   .replace("from '../replay/playercolor.js'", `from '${abs('src/lib/replay/playercolor.js')}'`)
   .replace("from '../strings/index.js'", `from '${abs('src/lib/strings/index.js')}'`)
   .replace("from '../replay/exportSettings.js'", `from '${abs('src/lib/replay/exportSettings.js')}'`)
-  .replace("from '../replay/exportCapability.js'", `from '${abs('src/lib/replay/exportCapability.js')}'`);
+  .replace("from '../replay/exportCapability.js'", `from '${abs('src/lib/replay/exportCapability.js')}'`)
+  .replace("from '../fmt.js'", `from '${abs('src/lib/fmt.js')}'`);
 svelteCompile(evSrc, 'ExportVideoDialog.svelte', join(dir, 'export-video-bundle.js'));
 svelteCompile(readFileSync('test/export-video.harness.svelte', 'utf8'), 'harness.svelte', join(dir, 'harness.js'));
 
@@ -248,8 +249,15 @@ check('the Drops heading is gone from On-screen layers (the drop checkboxes stay
 check('spatial audio reads Attenuation with On and Off toggles (the Settings markup)', !!spatialBtn('On') && !!spatialBtn('Off') && spatialBtn('On').getAttribute('aria-pressed') === 'true' && spatialBtn('Off').getAttribute('aria-pressed') === 'false' && !!$('.ev-row').find((r) => r.textContent.includes('Attenuation')));
 check('the General tab has no Quality group: Interval and Playback only, and no quality control', (() => {
   const legends = [...panelOf('General').querySelectorAll('fieldset > legend')].map((l) => l.textContent.trim());
-  return legends.join('|') === 'Interval|Playback' && !panel().textContent.includes('Quality') && !document.querySelector('[aria-label="Radar backdrop"]');
+  return legends.join('|') === 'Interval|Playback|Notes' && !panel().textContent.includes('Quality') && !document.querySelector('[aria-label="Radar backdrop"]');
 })());
+const notesBtn = (text) => [...panelOf('General').querySelectorAll('[aria-label="Notes"] button')].find((b) => b.textContent.trim() === text);
+check('notes are left out by default, with no duration choice', notesBtn('Leave out')?.getAttribute('aria-pressed') === 'true' && !field('Each note holds for'));
+click(notesBtn('Show as callouts'));
+await sleep();
+check('show as callouts adds the duration choice: 3, 5, 8 and 12 s', [...(field('Each note holds for')?.options ?? [])].map((o) => o.textContent.trim()).join('|') === '3 s|5 s|8 s|12 s');
+click(notesBtn('Leave out'));
+await sleep();
 check('player voice is split into a Counter list (alpha) and a Terror list (bravo), each under its team name', (() => {
   const ct = teamGroup('Counter');
   const t = teamGroup('Terror');

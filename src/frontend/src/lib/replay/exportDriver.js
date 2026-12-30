@@ -9,10 +9,13 @@
 //      token at start; the driver never touches a token);
 //   4. per output frame: renderer.prepareFrame(tick) (the frame's camera, stamped
 //      once, nothing painted), await its tiles (every tile the frame needs is
-//      decoded, or failed), renderer.renderFrame(tick), encode the canvas,
+//      decoded, or failed), renderer.renderFrame(tick, note), encode the canvas,
 //      encode the audio block(s) due by the frame's end, advance the virtual
 //      clock, and stream every MP4 byte that is ready to the session in index
-//      order;
+//      order. A note's hold (exportPlan.js) renders once, at its first frame,
+//      with the note's callout (renderer.prepareCallout(note) first, which paints
+//      the note's text and pictures); its other frames re-encode that canvas, and
+//      their audio is silence, since game time is held;
 //   5. flushes the encoders, sends the rest, and finishes the session, which
 //      moves the file to `dest` (the path the caller's save dialog chose).
 //
@@ -71,8 +74,10 @@ function untilAborted(promise, signal) {
 
 // planExport(settings) — the plan the driver renders. Exported so the host can
 // build the virtual clock from the same schedule (createExportClock(plan)).
+// settings.callouts ({ notes, holdFrames }, optional) holds the replay on each note.
 export function planExport(settings) {
   if (!settings || typeof settings !== 'object') throw new RangeError('export needs a settings object');
+  const callouts = settings.callouts || null;
   return buildExportPlan({
     startTick: settings.startTick,
     endTick: settings.endTick,
@@ -81,7 +86,14 @@ export function planExport(settings) {
     tickRate: settings.tickRate,
     skipFreeze: settings.skipFreeze === true,
     rounds: settings.rounds || [],
+    notes: callouts ? callouts.notes : [],
+    noteFrames: callouts ? callouts.holdFrames : 0,
   });
+}
+
+// silentBlock(channels, samples) — the planar silence of one audio block (a held moment).
+function silentBlock(channels, samples) {
+  return Array.from({ length: channels }, () => new Float32Array(samples));
 }
 
 // game tick at output time tSec, linearly between the plan's frame ticks. Past
@@ -108,7 +120,8 @@ function tickAtSec(plan, tSec) {
 //     videoBitrate?, latencyMode? ('quality' | 'realtime'), keyframeSec? (2)
 //   }
 //   scene      {
-//     renderer: { prepareFrame(tick) -> { tilesReady }, renderFrame(tick) },
+//     renderer: { prepareFrame(tick) -> { tilesReady }, renderFrame(tick, note),
+//                 prepareCallout(note) -> Promise } (note null on a frame without a hold),
 //                                         the replay renderer, export-sized
 //     canvas,                             the canvas renderFrame paints
 //     clock?:   { frameIndex(), advance() }, the virtual clock (exportClock.js),
@@ -184,20 +197,23 @@ export async function runExport({
     }
   };
 
-  // pumpAudio(untilSec) — encodes every audio block that starts before untilSec.
+  // pumpAudio(untilSec) — encodes every audio block that starts before untilSec. A block whose
+  // middle falls in a note's hold is silence: game time does not advance there, so the audio
+  // renderer is not asked for those ticks. After the hold the tick map continues, so the audio
+  // is back in step with the frames.
   const pumpAudio = async (untilSec) => {
     while (audioPos < totalSamples && audioPos / sampleRate < untilSec) {
       throwIfAborted(signal);
       const samples = Math.min(blockSamples, totalSamples - audioPos);
       const t0 = audioPos / sampleRate;
       const t1 = (audioPos + samples) / sampleRate;
-      const planes = await scene.audio.render({
-        fromTick: tickAtSec(plan, t0),
-        toTick: tickAtSec(plan, t1),
-        samples,
-        sampleRate,
-        channels,
-      });
+      const midFrame = Math.min(frameCount - 1, Math.floor(((t0 + t1) / 2) * fps));
+      const from = tickAtSec(plan, t0);
+      const to = tickAtSec(plan, t1);
+      const held = plan.holdOf[midFrame] >= 0;
+      const planes = held || !(to > from)
+        ? silentBlock(channels, samples)
+        : await scene.audio.render({ fromTick: from, toTick: to, samples, sampleRate, channels });
       if (!Array.isArray(planes) || planes.length !== channels || planes.some((p) => p.length !== samples)) {
         throw new RangeError(`audio render must return ${channels} planes of ${samples} samples`);
       }
@@ -226,15 +242,23 @@ export async function runExport({
     for (let i = 0; i < frameCount; i++) {
       throwIfAborted(signal);
       const tick = frameTick(plan, i);
-      // The camera of this frame is known before its tiles are chosen: the frame waits for
-      // exactly the tiles it draws (exact, no coarser fallback), so every run is identical.
-      const frame = scene.renderer.prepareFrame(tick);
-      // tilesReady resolves { failed } (tiles that failed for good, drawn from a coarser
-      // stand-in); the export finishes and says so once.
-      const ready = await untilAborted(Promise.resolve(frame.tilesReady), signal);
-      if (ready && ready.failed > 0) degradedFrames += 1;
-      throwIfAborted(signal);
-      scene.renderer.renderFrame(tick);
+      const hold = plan.holdOf[i];
+      // A hold's first frame paints the moment with its callout; the rest of the hold
+      // re-encodes that canvas, so the moment is drawn once however long it is held.
+      if (hold < 0 || i === 0 || plan.holdOf[i - 1] !== hold) {
+        const note = hold >= 0 ? plan.notes[hold] : null;
+        if (note) await untilAborted(Promise.resolve(scene.renderer.prepareCallout(note)), signal);
+        throwIfAborted(signal);
+        // The camera of this frame is known before its tiles are chosen: the frame waits for
+        // exactly the tiles it draws (exact, no coarser fallback), so every run is identical.
+        const frame = scene.renderer.prepareFrame(tick);
+        // tilesReady resolves { failed } (tiles that failed for good, drawn from a coarser
+        // stand-in); the export finishes and says so once.
+        const ready = await untilAborted(Promise.resolve(frame.tilesReady), signal);
+        if (ready && ready.failed > 0) degradedFrames += 1;
+        throwIfAborted(signal);
+        scene.renderer.renderFrame(tick, note);
+      }
       await sink.submitVideo(scene.canvas, Math.round(frameTimeMs(i, fps) * 1000), i % keyEvery === 0, signal);
       if (audioOn) await pumpAudio((i + 1) / fps);
       await sendPending();

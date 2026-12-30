@@ -701,3 +701,60 @@ test('the host canvas and the sink take the chosen resolution and fps: 4K at 90 
   assert.equal(seen[0].videoBitrate, bitrateFor(settings(), 3840, 2160, 90), 'standard bitrate at 4K90');
   assert.equal(seen[0].videoBitrate, 74649600);
 });
+
+// ---- Note callouts through the host ----
+// A canvas with the 2D calls the callout painter makes; fillText is recorded.
+function calloutCanvas(painted) {
+  const ctx = {
+    font: '',
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    textBaseline: '',
+    imageSmoothingQuality: '',
+    measureText: (t) => ({ width: String(t).length }),
+    save() {},
+    restore() {},
+    setTransform() {},
+    clearRect() {},
+    fillRect() {},
+    strokeRect() {},
+    fillText: (t) => painted.push(t),
+    drawImage() {},
+  };
+  return { width: 0, height: 0, getContext: () => ctx };
+}
+
+test('with notes included, a note inside the span shows its callout and its marks, and the export still runs to the end', async () => {
+  const log = [];
+  const painted = [];
+  const marks = [];
+  const note = { id: 'n1', tick: FIXTURE_ROUNDS[0].startTick + 40, commentary: 'hold here', marks: '[]', images: [] };
+  const args = hostArgs(log, {
+    settings: settings({ notes: { include: true, seconds: 3 } }),
+    replay: { loadNotes: async () => [note] },
+    extra: { createCanvas: () => calloutCanvas(painted) },
+  });
+  const start = args._scene.start;
+  args._scene.start = (inputs) => {
+    const st = start(inputs);
+    st.renderer.setAnnotations = (m) => marks.push(m);
+    return st;
+  };
+  const out = await runVideoExport(strip(args));
+  assert.equal(out.state, 'done');
+  assert.deepEqual(painted, ['hold here'], 'the note is painted once');
+  assert.ok(marks.length >= 2, 'the marks are set for the hold and cleared after it');
+  assert.deepEqual(marks[marks.length - 1], [], 'the frames after the hold show no marks');
+  assert.equal(log.filter((e) => e === 'finish').length, 1);
+});
+
+test('with notes excluded the export does not read the notes at all', async () => {
+  const log = [];
+  let read = 0;
+  const out = await runVideoExport(
+    strip(hostArgs(log, { replay: { loadNotes: async () => (read += 1, []) } })),
+  );
+  assert.equal(out.state, 'done');
+  assert.equal(read, 0);
+});
