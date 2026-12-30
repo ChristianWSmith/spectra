@@ -21,9 +21,12 @@ package writeback_test
 // COMMIT and nowhere else — the plan's target.
 
 import (
+	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"os/signal"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -31,13 +34,73 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
+// prefixRLIMITChildEnv marks the re-executed test binary that runs the
+// body. Only that child lowers RLIMIT_FSIZE: go test keeps a testlog
+// file open in the test process and flushes it in the background, and a
+// flush made while the limit is lowered fails and sticks, which makes
+// the package report "can't write testlog.txt: file too large" at exit.
+// The child is started without -test.testlogfile, so it never has one.
+const prefixRLIMITChildEnv = "SPECTRA_TEST_RLIMIT_CHILD"
+
+// prefixRLIMITTest is this test's name: the -test.run pattern the child
+// is started with, and the name its PASS/SKIP lines carry.
+const prefixRLIMITTest = "TestRLIMITFSizeCommitFailureHaltsAndReplaysOnce"
+
 // TestRLIMITFSizeCommitFailureHaltsAndReplaysOnce lowers the file-size
 // limit for one COMMIT and asserts the halt/restart column of a real
-// (unmodelled) commit failure.
+// (unmodelled) commit failure. The parent process only starts the
+// child (this binary, -test.run for this test alone) and asserts its
+// outcome: the child must run the body and pass, or skip where the body
+// skips. A child that fails, exits non-zero, or never runs the body
+// fails the parent.
 func TestRLIMITFSizeCommitFailureHaltsAndReplaysOnce(t *testing.T) {
+	if os.Getenv(prefixRLIMITChildEnv) == "" {
+		runPrefixRLIMITChild(t)
+		return
+	}
+	prefixRLIMITBody(t)
+}
+
+// runPrefixRLIMITChild re-executes the test binary for this test alone
+// and checks its verdict.
+func runPrefixRLIMITChild(t *testing.T) {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("locate the test binary: %v", err)
+	}
+	cmd := exec.Command(exe,
+		"-test.run=^"+prefixRLIMITTest+"$",
+		"-test.v=true",
+		"-test.timeout=5m",
+	)
+	cmd.Env = append(os.Environ(), prefixRLIMITChildEnv+"=1")
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	runErr := cmd.Run()
+	output := out.String()
+
+	if runErr != nil {
+		t.Fatalf("the RLIMIT_FSIZE child failed (exit: %v):\n%s", runErr, output)
+	}
+	if strings.Contains(output, "--- SKIP: "+prefixRLIMITTest+" ") {
+		// The body's own skip (the limit is below the WAL size plus
+		// margin): the same skip the in-process test made.
+		t.Skipf("the RLIMIT_FSIZE child skipped:\n%s", strings.TrimSpace(output))
+	}
+	if !strings.Contains(output, "--- PASS: "+prefixRLIMITTest+" ") {
+		t.Fatalf("the RLIMIT_FSIZE child never ran the body (no PASS line for %s):\n%s", prefixRLIMITTest, output)
+	}
+}
+
+// prefixRLIMITBody is the test body; it runs only in the child.
+func prefixRLIMITBody(t *testing.T) {
 	// Ignoring SIGXFSZ turns an exceeded write into EFBIG at the
 	// call site instead of terminating the test binary. Process-wide
 	// and permanent: no other test relies on the default action.
+	// Only the child lowers the limit, so this stays out of the process
+	// that go test runs.
 	signal.Ignore(syscall.SIGXFSZ)
 	var orig syscall.Rlimit
 	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &orig); err != nil {
