@@ -184,6 +184,8 @@ var tableClasses = map[string]tableClass{
 	"match_content_identity": {Kind: kindApp, Reason: "the match's content hash (SHA-256 of the decompressed demo stream), written with the extract: the identity the annotations key on, not a metric input"},
 	"annotation_documents":   {Kind: kindApp, Reason: "the owner's annotation documents (one per annotator and match content): private notes, never metric input and never child data of the match"},
 	"annotation_records":     {Kind: kindApp, Reason: "the owner's annotation records (one per moment: tick, commentary, marks): private notes that survive reprocess and delete of the match"},
+	"annotation_media":       {Kind: kindApp, Reason: "the owner's annotation media: one row per stored picture (sha256 names the file under the annotations directory): private notes, never bytes in SQLite, survive reprocess and delete of the match"},
+	"annotation_media_refs":  {Kind: kindApp, Reason: "which note holds which picture and slot: cascades with the note, so a delete or an edit drops the refs"},
 	"report_templates":       {Kind: kindApp},
 	"plugins":                {Kind: kindApp},
 	"player_avatars":         {Kind: kindApp, Reason: "avatar fetch bookkeeping (requested_at, status per steam_id)"},

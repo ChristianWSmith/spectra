@@ -117,6 +117,18 @@ func AvatarsDir() string {
 	return dir
 }
 
+// AnnotationMediaDir returns the annotation pictures' directory
+// ($XDG_DATA_HOME/spectra/annotations/media), creating it if needed. One file per picture, named
+// by the SHA-256 of its normalised bytes (internal/store's annotation_media rows say which exist).
+// Never under matches/: a match's delete or reprocess does not touch a note's pictures.
+func AnnotationMediaDir() string {
+	dir := filepath.Join(RootDir(), "annotations", "media")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return dir
+	}
+	return dir
+}
+
 // SoundsDir returns the extracted sound-file root
 // ($XDG_DATA_HOME/spectra/sounds), creating it if needed. Flat directory
 // of <name>.wav / <name>.mp3 files (one per extracted sound variant)

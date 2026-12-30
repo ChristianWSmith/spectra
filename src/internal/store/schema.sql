@@ -1588,6 +1588,32 @@ CREATE TABLE IF NOT EXISTS annotation_records (
 	FOREIGN KEY (match_hash, annotator_uuid) REFERENCES annotation_documents(match_hash, annotator_uuid) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_annotation_records_tick ON annotation_records(match_hash, tick);
+-- Annotation media: the pictures a note carries, stored on disk under the annotations directory
+-- and named by the SHA-256 of their normalised bytes (sha256 is that name). A row is one file; the
+-- bytes are never in SQLite. kind is 'image' today; voice notes will use the same rows. A row with
+-- no refs older than the grace period is swept (its file goes with it).
+CREATE TABLE IF NOT EXISTS annotation_media (
+	sha256 TEXT PRIMARY KEY,
+	kind TEXT NOT NULL,
+	mime TEXT NOT NULL,
+	size INTEGER NOT NULL,
+	width INTEGER NOT NULL,
+	height INTEGER NOT NULL,
+	created_at DATETIME NOT NULL
+);
+-- One row per image slot of a record: slot is the image's position in the note, from 0. The
+-- refs go with their record (the record's FK cascades), so an edit that drops an image and a
+-- delete of the note both remove the ref.
+CREATE TABLE IF NOT EXISTS annotation_media_refs (
+	sha256 TEXT NOT NULL REFERENCES annotation_media(sha256),
+	match_hash TEXT NOT NULL,
+	annotator_uuid TEXT NOT NULL,
+	record_id TEXT NOT NULL,
+	slot INTEGER NOT NULL,
+	PRIMARY KEY (match_hash, annotator_uuid, record_id, slot),
+	FOREIGN KEY (match_hash, annotator_uuid, record_id) REFERENCES annotation_records(match_hash, annotator_uuid, record_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_annotation_media_refs_sha ON annotation_media_refs(sha256);
 
 -- User report templates — the Reports Builder's authored documents.
 -- Document-shaped like saved_queries above (one row = one document: a

@@ -43,9 +43,10 @@ func (a *AnnotationService) GetMatchAnnotations(matchID int64) (MatchAnnotations
 }
 
 // SaveAnnotationRecord creates a record (recordID "") or replaces one, and returns it as stored.
-// marksJSON is the record's marks array as JSON text. A save with no nickname set is refused as
+// marksJSON is the record's marks array as JSON text; images are the note's picture hashes in
+// order (the pictures come from the media route first). A save with no nickname set is refused as
 // nickname_required, before anything is checked, so the frontend can ask once and retry.
-func (a *AnnotationService) SaveAnnotationRecord(matchID int64, recordID string, tick int, commentary, marksJSON string) (models.AnnotationRecord, error) {
+func (a *AnnotationService) SaveAnnotationRecord(matchID int64, recordID string, tick int, commentary, marksJSON string, images []string) (models.AnnotationRecord, error) {
 	nickname := annotatorNickname(a.kvs)
 	if nickname == "" {
 		return models.AnnotationRecord{}, &annotation.Refusal{Code: annotation.CodeNicknameRequired}
@@ -56,7 +57,7 @@ func (a *AnnotationService) SaveAnnotationRecord(matchID int64, recordID string,
 	}
 	rec, err := a.st.SaveAnnotationRecord(store.AnnotationSave{
 		MatchID: matchID, AnnotatorUUID: uuid, Nickname: nickname, RecordID: recordID,
-		Tick: tick, Commentary: commentary, MarksJSON: marksJSON,
+		Tick: tick, Commentary: commentary, MarksJSON: marksJSON, Images: images,
 	})
 	if err != nil {
 		return models.AnnotationRecord{}, err
