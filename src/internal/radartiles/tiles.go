@@ -87,7 +87,7 @@ func NewMapAt(ctx context.Context, detail float64, in *Input, w *Walk, geo ortho
 	pc := SplitPieces(geo, leafy)
 	wk := &Work{} // the buffers of the shots of NewMap; dropped at its end
 	lv0 := &Level{In: in, W: w, H: h0, S: s0, Work: wk}
-	free1, openTop := Uncut(lv0, pc, nil, nil)
+	free1 := Uncut(lv0, pc, nil)
 	things := Standing(pc, w, h0)
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -96,7 +96,7 @@ func NewMapAt(ctx context.Context, detail float64, in *Input, w *Walk, geo ortho
 	if err != nil {
 		return nil, err
 	}
-	gaps, _ := Uncut(&Level{In: in, W: w, H: h1, S: s0, Work: wk}, pc, things, openTop) // the last use of the open-cut heights
+	gaps := Uncut(&Level{In: in, W: w, H: h1, S: s0, Work: wk}, pc, things)
 	free := make([]bool, len(free1))
 	for i := range free {
 		free[i] = free1[i] || gaps[i]
