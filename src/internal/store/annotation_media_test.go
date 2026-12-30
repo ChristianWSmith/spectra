@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -94,7 +95,6 @@ func TestAnnotationImagesRefusals(t *testing.T) {
 		code string
 	}{
 		{"unknown picture", withImages(saveRec(id, 1, "x", ""), mediaHash('e')), annotation.CodeImageNotFound},
-		{"fifth picture", withImages(saveRec(id, 1, "x", ""), mediaHash('d'), mediaHash('d'), mediaHash('d'), mediaHash('d'), mediaHash('d')), annotation.CodeTooManyImages},
 		{"no text, marks or picture", saveRec(id, 1, "", ""), annotation.CodeEmptyRecord},
 	}
 	for _, c := range cases {
@@ -224,5 +224,42 @@ func TestAnnotationMediaSaveRacesSweep(t *testing.T) {
 		default:
 			t.Fatalf("round %d: save: %v", i, saveErr)
 		}
+	}
+}
+
+// TestAnnotationImagesManyInOrder: a note holds any number of pictures, in order; the same picture
+// twice is kept twice (one ref per slot); an edit that drops one from the middle keeps the rest.
+func TestAnnotationImagesManyInOrder(t *testing.T) {
+	s := openMem(t)
+	id := annotatedMatch(t, s, "media-many", "hash-media-many")
+	var hashes []string
+	for i := 0; i < 30; i++ {
+		h := fmt.Sprintf("%064x", i+1)
+		putMedia(t, s, h, nowMicro())
+		hashes = append(hashes, h)
+	}
+	hashes = append(hashes, hashes[0]) // the same picture again, at the end
+	rec, err := s.SaveAnnotationRecord(withImages(saveRec(id, 2, "thirty", ""), hashes...))
+	if err != nil {
+		t.Fatalf("save 31 images: %v", err)
+	}
+	_, recs, err := s.AnnotationsOf(id, "uuid-a")
+	if err != nil || len(recs) != 1 || len(recs[0].Images) != 31 {
+		t.Fatalf("read back: %d records, %v", len(recs), err)
+	}
+	for i, im := range recs[0].Images {
+		if im.SHA256 != hashes[i] {
+			t.Fatalf("image %d = %s, want %s", i, im.SHA256, hashes[i])
+		}
+	}
+	dropped := append(append([]string(nil), hashes[:14]...), hashes[15:]...)
+	edit := withImages(saveRec(id, 2, "thirty", ""), dropped...)
+	edit.RecordID = rec.ID
+	if _, err := s.SaveAnnotationRecord(edit); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	_, recs, _ = s.AnnotationsOf(id, "uuid-a")
+	if len(recs[0].Images) != 30 || recs[0].Images[14].SHA256 != hashes[15] {
+		t.Fatalf("after removing the middle one: %d images, slot 14 = %s", len(recs[0].Images), recs[0].Images[14].SHA256)
 	}
 }

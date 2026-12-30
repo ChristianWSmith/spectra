@@ -32,12 +32,8 @@ const (
 	CodeImageUnsupported  = "image_unsupported"
 	CodeImageUnreadable   = "image_unreadable"
 	CodeImageAnimated     = "image_animated"
-	CodeTooManyImages     = "too_many_images"
 	CodeImageNotFound     = "image_not_found"
 )
-
-// MaxImagesPerNote is the most images one record may carry.
-const MaxImagesPerNote = 4
 
 // Refusal is a refused annotation write or read. Its text is the stable code.
 // For invalid_mark the text carries the rule (one of this package's marks codes)

@@ -161,11 +161,9 @@ func annotationImagesOf(q rowQuerier, hash, uuid string) (map[string][]models.An
 	return out, nil
 }
 
-// checkImageRefs refuses a note with too many images, or one that names a picture with no row.
+// checkImageRefs refuses a note that names a picture with no row. A note may hold any number of
+// pictures, and the same picture may appear more than once (each slot is its own ref).
 func checkImageRefs(q rowQuerier, images []string) error {
-	if len(images) > annotation.MaxImagesPerNote {
-		return &annotation.Refusal{Code: annotation.CodeTooManyImages}
-	}
 	for _, h := range images {
 		var one int
 		err := q.QueryRow(`SELECT 1 FROM annotation_media WHERE sha256 = ?`, h).Scan(&one)
