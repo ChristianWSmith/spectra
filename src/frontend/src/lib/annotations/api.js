@@ -1,7 +1,7 @@
 // The annotation service's calls for the frontend. Each call names the match by its id; the Go side
 // resolves it to the content hash, so every copy of one demo shares the notes. Refusals reach the
 // caller as the binding's error text: read them with records.js (refusalCode, refusalText).
-import { AnnotationService } from '../../../bindings/github.com/ChristianWSmith/spectra';
+import { AnnotationService, AppService } from '../../../bindings/github.com/ChristianWSmith/spectra';
 import { onEvent } from '../services.js';
 import { MarkError, encodeMarks } from './marks.js';
 
@@ -24,6 +24,16 @@ export async function saveRecord(matchId, { id = '', tick, commentary = '', mark
     throw e;
   }
   return AnnotationService.SaveAnnotationRecord(matchId, id, tick, commentary, text);
+}
+
+// getAnnotatorIdentity resolves to { uuid, nickname } of this install; the nickname is '' until one
+// is set. setAnnotatorNickname stores it (the save that refused for want of one is retried after).
+export function getAnnotatorIdentity() {
+  return AppService.GetAnnotatorIdentity();
+}
+
+export function setAnnotatorNickname(name) {
+  return AppService.SetAnnotatorNickname(name);
 }
 
 // deleteRecord removes one record of the match's document.
