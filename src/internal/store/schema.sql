@@ -1417,6 +1417,31 @@ CREATE TABLE IF NOT EXISTS match_voice (
 	casters INTEGER NOT NULL DEFAULT 0
 );
 
+-- Talk segments (derived, the CommSegments derivation in internal/commseg): one row per
+-- continuous stretch of voice chunks by one player, inside one round. Only playing players
+-- are rows: casters and non-participants are dropped. A segment never crosses a round's
+-- start tick, so round is the one round the whole segment belongs to.
+-- A new segment starts when the gap to the player's previous chunk is greater than
+-- VOICE_SILENCE_TICKS (thresholds). Two measures, and metrics must choose knowingly:
+--   talk time    = chunk_count * 10 ms. Each chunk is one 10 ms Opus packet, so this is the
+--                  speech the demo carried, without the pauses.
+--   span         = end_tick - start_tick. It is the wall time from the first to the last
+--                  chunk, INCLUDING the short silences (up to VOICE_SILENCE_TICKS) inside
+--                  the segment. Span is not talk time.
+-- Ticks are demo ticks at handler time, so each boundary is accurate to about one tick.
+-- steam_id is the speaker's decimal SteamID64. The rows and the CommSegments stamp are
+-- written together; the table FKs to matches(id) ON DELETE CASCADE and joins childTables.
+CREATE TABLE IF NOT EXISTS comm_segments (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	round INTEGER NOT NULL,
+	steam_id TEXT NOT NULL,
+	start_tick INTEGER NOT NULL,
+	end_tick INTEGER NOT NULL,
+	chunk_count INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_comm_segments_match ON comm_segments(match_id);
+
 -- Custom metric engine + read-only SQL console (plan §2.1–2.2).
 --
 -- Coordination contract: the `metrics` table column list below is FIXED —

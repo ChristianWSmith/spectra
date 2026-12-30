@@ -109,6 +109,7 @@ var tableClasses = map[string]tableClass{
 	// analysis either: no rule value rewrites them (no RuleAxis), and ComputeContextDeferCareer
 	// never writes them. A stale stamp is repaired by Reprocess, not ComputeContextDeferCareer.
 	"encounters":               {Kind: kindDerived, Readable: true, Producers: []string{EncounterBuildDerivation}},
+	"comm_segments":            {Kind: kindDerived, Readable: true, Producers: []string{CommSegmentsDerivation}},
 	"encounter_windows":        {Kind: kindDerived, Readable: true, Producers: []string{EncounterBuildDerivation}},
 	"encounter_window_samples": {Kind: kindDerived, Readable: true, Producers: []string{EncounterBuildDerivation}},
 

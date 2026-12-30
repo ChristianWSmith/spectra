@@ -656,8 +656,12 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   tables on the allowlist, which include `players` (the roster, bots
   included) and `match_voice` (the per-match voice presence fact: `status`
   present/absent/unknown, with the raw message and chunk counts; a match with
-  no row was imported before the table existed and is unknown, never absent).
-  Every other table is
+  no row was imported before the table existed and is unknown, never absent),
+  and `comm_segments` (the derived talk segments: one row per continuous stretch
+  of one player's voice inside one round, written by the `CommSegments`
+  derivation; `chunk_count * 10 ms` is talk time, `end_tick - start_tick` is the
+  span including short pauses, so metrics choose knowingly; its table comment in
+  `schema.sql` says the same). Every other table is
   denied, including `metric_values`, `metric_runs`, `metric_deps`,
   `metrics`, `components`, `layout_placements`, `builtin_overrides`,
   `jobs`, `query_history`, `saved_queries`,
@@ -1116,6 +1120,7 @@ The registry, in registry order, with the tables each one writes:
 - `ThrowFacts`: `throw_facts`
 - `ZoneLinks`: `lua_event_zones` (no fingerprint input for the zone set: `zoneSetChanged` deletes the map's stamps instead; reads never re-link)
 - `EncounterBuild`: `encounter_windows`, `encounters`, `encounter_window_samples` (written by `encbuild.EncounterBuildStep` under the compute slot, rows and stamp in one transaction; see the exception below)
+- `CommSegments`: `comm_segments` (written by `commseg.Step` from the analysis sidecar's voice section, from both `library.analyzePass` and `analyseMatchBatch`, rows and stamp in one transaction; the stamp is the fingerprint under `VOICE_SILENCE_TICKS`; a present match with no player talk and an absent or unknown match both write zero rows and a stamp).
 
 The user-settable inputs, each a declared derivation Input (`inputValue` in `derivations.go`):
 
