@@ -789,7 +789,7 @@ export const EXPECTED = {
   // place (the legend markup now follows <HeatmapLayer>, the grid gate moved
   // inside the children block) and CR-072's legend-centering half became an
   // absence pin (.heat-view .heat-legend rule gone) — same count there.
-  'heatmap-layer.dom.mjs': 135,
+  'heatmap-layer.dom.mjs': 132,
   // library 167 → 169 (2026-11-15, library-side-color): the score cells
   // and the matchup names were RE-PINNED to the START-side colour rule
   // (owner ruling: BOTH W and L are keyed to the side each team started
