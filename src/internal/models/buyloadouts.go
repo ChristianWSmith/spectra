@@ -99,9 +99,9 @@ type BuyRules struct {
 	// from the Buy fingerprint (json:"-"); FreePistols declares its own input
 	// (InFreePistolPrices).
 	FreePistolPrices map[string]int `json:"-"`
-	// GameSettings are the extracted CS2 game settings (GameSettingKeys: CS2 convar name
-	// -> value, from gamemode_competitive.cfg). Excluded from the Buy fingerprint
-	// (json:"-"); LossBonus declares its own input (InLossBonusSettings).
+	// GameSettings are the extracted CS2 game values (GameSettingKeys: name -> integer; the loss
+	// bonus amounts from gamemode_competitive.cfg and the HE blast reach from the weapon data). Excluded
+	// from the Buy fingerprint (json:"-"); LossBonus declares its own input (InGameSettings).
 	GameSettings map[string]int `json:"-"`
 }
 

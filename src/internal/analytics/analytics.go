@@ -99,8 +99,8 @@ type Config struct {
 	// FreePistolPrices are the free spawn-issued default sidearms' extracted prices
 	// (Buy.FreePistolPrices): the FreePistols derivation's valuation input. Absent = unpriced.
 	FreePistolPrices map[string]int
-	// GameSettings are the extracted CS2 game settings (Buy.GameSettings, models.GameSettingKeys):
-	// the LossBonus derivation's amounts. Absent = unknown.
+	// GameSettings are the extracted CS2 game values (Buy.GameSettings, models.GameSettingKeys):
+	// the LossBonus derivation reads the two loss bonus amounts from them. Absent = unknown.
 	GameSettings map[string]int
 }
 

@@ -40,7 +40,7 @@ func gameSettingsOf(q queryer) (map[string]int, error) {
 }
 
 // writeGameSettingsTx replaces the game_settings rows with settings, in the caller's
-// transaction. An empty set is the caller's to skip (never a wipe).
+// transaction: the set is the whole read, so a value absent from it is removed.
 func writeGameSettingsTx(tx *sql.Tx, settings map[string]int) error {
 	if _, err := tx.Exec(`DELETE FROM game_settings`); err != nil {
 		return fmt.Errorf("couldn't save the game settings: %w", err)

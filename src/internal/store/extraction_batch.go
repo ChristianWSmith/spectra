@@ -34,9 +34,9 @@ type ExtractionWrite struct {
 	// Sides is each priced item's purchase side (equipment_prices.sides), delivered with the
 	// prices: a side change alone is written too, with no fingerprint (it feeds no analysis).
 	Sides map[string]string
-	// GameSettings are the extracted CS2 game settings (game_settings: the loss bonus amounts),
-	// delivered with the prices. An empty set is never a wipe; a changed set is a rule-input change
-	// exactly like a changed price (it moves the fingerprints this write carries).
+	// GameSettings are the extracted CS2 game values (game_settings: the loss bonus amounts and the
+	// HE blast reach), delivered with the prices. The set is the whole read: a value it lacks is
+	// removed, and a changed set is a rule-input change like a changed price.
 	GameSettings map[string]int
 	PricesSet    bool
 	// Fingerprints are the prospective analysis fingerprints for every tick
@@ -230,13 +230,13 @@ func (s *Store) ApplyExtraction(w ExtractionWrite) (rulesChanged bool, err error
 				return writeback.Op{}, err
 			}
 			p.SidesChanged = !sameSides(oldSides, w.Sides)
-			if len(w.GameSettings) > 0 {
-				oldSettings, err := s.GameSettings()
-				if err != nil {
-					return writeback.Op{}, err
-				}
-				p.SettingsChanged = !sameGameSettings(oldSettings, w.GameSettings)
+			// A read is the whole set: an amount the install no longer gives is removed, so an
+			// empty set is a real change here, not a wipe to skip.
+			oldSettings, err := s.GameSettings()
+			if err != nil {
+				return writeback.Op{}, err
 			}
+			p.SettingsChanged = !sameGameSettings(oldSettings, w.GameSettings)
 			p.PricesChanged = !samePrices(old, w.Prices) || p.SettingsChanged
 		}
 		if p.PricesChanged && w.Fingerprints == nil {

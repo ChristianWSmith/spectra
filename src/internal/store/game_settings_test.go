@@ -3,6 +3,8 @@ package store
 import (
 	"maps"
 	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
 // TestGameSettingsRoundTripAndChange: the extracted game settings are stored with
@@ -26,13 +28,30 @@ func TestGameSettingsRoundTripAndChange(t *testing.T) {
 		t.Errorf("identical apply = (%v, %v), want (false, nil)", moved, err)
 	}
 
-	// An empty set is never a wipe: the price change keeps the stored amounts.
+	// A re-read that finds no amount removes the stored one: the read is the whole set.
 	if _, err := st.ApplyExtraction(ExtractionWrite{PricesSet: true, Prices: map[string]int{"AK-47": 2600},
+		GameSettings: map[string]int{models.GameSettingLossBonus: 1400},
 		Fingerprints: extractionFingerprints(t, st)}); err != nil {
-		t.Fatalf("price-only apply: %v", err)
+		t.Fatalf("partial re-read: %v", err)
 	}
-	if got, _ := st.GameSettings(); !maps.Equal(got, settings) {
-		t.Errorf("settings after a price-only apply = %v, want the stored %v", got, settings)
+	if got, _ := st.GameSettings(); !maps.Equal(got, map[string]int{models.GameSettingLossBonus: 1400}) {
+		t.Errorf("after a re-read without the step = %v, want only the base (the step removed)", got)
+	}
+	if _, err := st.ApplyExtraction(ExtractionWrite{PricesSet: true, Prices: map[string]int{"AK-47": 2600},
+		GameSettings: map[string]int{},
+		Fingerprints: extractionFingerprints(t, st)}); err != nil {
+		t.Fatalf("empty re-read: %v", err)
+	}
+	if got, _ := st.GameSettings(); len(got) != 0 {
+		t.Errorf("after an empty re-read = %v, want no stored values", got)
+	}
+	if in, err := st.GetAnalysisInput(); err != nil || len(in.Buy.GameSettings) != 0 {
+		t.Errorf("analysis input after the removal = %v (%v), want no settings", in.Buy.GameSettings, err)
+	}
+	// Restore the full set for the change check below.
+	if _, err := st.ApplyExtraction(ExtractionWrite{PricesSet: true, Prices: map[string]int{"AK-47": 2600}, GameSettings: settings,
+		Fingerprints: extractionFingerprints(t, st)}); err != nil {
+		t.Fatalf("restore: %v", err)
 	}
 
 	changed := map[string]int{"cash_team_loser_bonus": 1400, "cash_team_loser_bonus_consecutive_rounds": 300}

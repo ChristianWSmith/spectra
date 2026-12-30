@@ -19,8 +19,8 @@ type Database struct {
 	Weapons []WeaponRow       `json:"weapons"`
 	Prices  map[string]int    `json:"prices"`
 	Sides   map[string]string `json:"sides"`
-	// GameSettings are the competitive game settings (game_settings): the loss bonus amounts,
-	// keyed by CS2 convar name. Both models.GameSettingKeys must be present.
+	// GameSettings are the extracted game values (game_settings), keyed by name (models.GameSettingKeys).
+	// A value the install did not give is absent, so an archive may lack any of them.
 	GameSettings map[string]int `json:"gameSettings"`
 }
 
@@ -102,9 +102,13 @@ func (d Database) validate(maps []string) error {
 	if len(d.Prices) == 0 {
 		return errors.New("the equipment prices are missing")
 	}
+	known := make(map[string]bool, len(models.GameSettingKeys))
 	for _, name := range models.GameSettingKeys {
-		if _, ok := d.GameSettings[name]; !ok {
-			return fmt.Errorf("the game setting %s is missing", name)
+		known[name] = true
+	}
+	for name, v := range d.GameSettings {
+		if !known[name] || v < 0 {
+			return fmt.Errorf("game setting %q (%d) is not valid", name, v)
 		}
 	}
 	for k, v := range d.Prices {

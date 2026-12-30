@@ -1,30 +1,48 @@
 package cs2data
 
 import (
-	"strings"
 	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
-// TestArchiveRefusesMissingGameSettings: an archive without an extracted loss bonus
-// amount is refused (the import would otherwise store no amount and read as current).
-func TestArchiveRefusesMissingGameSettings(t *testing.T) {
+// TestArchiveAcceptsAbsentGameSettings: a game value the install did not give is absent from
+// the archive, and the archive still imports (the readers treat it as unknown).
+func TestArchiveAcceptsAbsentGameSettings(t *testing.T) {
 	base := Database{
 		Weapons: []WeaponRow{{Key: "weapon_ak47", MaxRunSpeed: 215, MoveInaccuracy: 0.175}},
 		Prices:  map[string]int{"AK-47": 2700},
 		Sides:   map[string]string{},
 	}
-	noSettings := base
-	if err := noSettings.validate(nil); err == nil || !strings.Contains(err.Error(), "cash_team_loser_bonus") {
-		t.Errorf("no settings: err = %v, want the missing base named", err)
+	for name, settings := range map[string]map[string]int{
+		"none":    nil,
+		"partial": {models.GameSettingLossBonus: 1400},
+		"full":    {models.GameSettingLossBonus: 1400, models.GameSettingLossBonusStep: 500, models.GameSettingHEBlastReach: 350},
+	} {
+		d := base
+		d.GameSettings = settings
+		if err := d.validate(nil); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
-	partial := base
-	partial.GameSettings = map[string]int{"cash_team_loser_bonus": 1400}
-	if err := partial.validate(nil); err == nil || !strings.Contains(err.Error(), "consecutive_rounds") {
-		t.Errorf("partial settings: err = %v, want the missing step named", err)
+}
+
+// TestArchiveRefusesInvalidGameSettings: a value that is present must be a known name with a
+// non-negative integer.
+func TestArchiveRefusesInvalidGameSettings(t *testing.T) {
+	base := Database{
+		Weapons: []WeaponRow{{Key: "weapon_ak47", MaxRunSpeed: 215, MoveInaccuracy: 0.175}},
+		Prices:  map[string]int{"AK-47": 2700},
+		Sides:   map[string]string{},
 	}
-	full := base
-	full.GameSettings = map[string]int{"cash_team_loser_bonus": 1400, "cash_team_loser_bonus_consecutive_rounds": 500, "weapon_hegrenade.m_flRange": 350}
-	if err := full.validate(nil); err != nil {
-		t.Errorf("full settings: %v", err)
+	for name, settings := range map[string]map[string]int{
+		"negative amount": {models.GameSettingLossBonus: -1},
+		"unknown name":    {"sv_cheats": 1},
+	} {
+		d := base
+		d.GameSettings = settings
+		if err := d.validate(nil); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 }

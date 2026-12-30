@@ -1397,12 +1397,12 @@ CREATE TABLE IF NOT EXISTS equipment_prices (
 	sides TEXT NOT NULL DEFAULT '' CHECK (sides IN ('', 't', 'ct'))
 );
 
--- Extracted CS2 game settings: the game's own convar values read from gamemode_competitive.cfg
--- (name = the CS2 convar, value = its integer), e.g. cash_team_loser_bonus. Delivered with the
--- prices at weapon job completion (writeGameSettingsTx, the same rule-input family as
--- equipment_prices: a changed value moves the LossBonus fingerprint and marks the round classes
--- and the loss-bonus rows behind). Empty until the CS2 data has been read: no loss bonus rows are
--- stored (never an estimated amount).
+-- Extracted CS2 game values (name = the CS2 convar or weapon key, value = its integer): the
+-- loss bonus amounts from gamemode_competitive.cfg and the HE blast reach from the weapon data.
+-- Delivered with the prices at weapon job completion (writeGameSettingsTx). A read replaces the
+-- whole set, so a value the install no longer gives is removed. A value the install does not
+-- give is absent (never estimated): no loss bonus rows without both amounts, no HE circle
+-- without the reach.
 CREATE TABLE IF NOT EXISTS game_settings (
 	name TEXT PRIMARY KEY,
 	value INTEGER NOT NULL
