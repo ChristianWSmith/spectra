@@ -104,55 +104,10 @@ export const common = {
   savingHeading: 'Saving', // the dialog's heading, body text and aria-label while the drain runs
   savingQuitAnyway: 'Quit anyway', // the halted-drain error state's force-quit button
 
-  // kill-event flag chips (EventFlags.svelte — the "no flags apply" fallback)
-  eventFlagsNone: 'none', // rendered when the none prop is set and no flag chip applies
-
-  // event-filter bar (FilterBar.svelte — the Replay feed's advanced filter)
-  filterBarLabel: 'Event filters', // the group aria-label
-  filterBarRound: 'Round', // the round row's label cell
-  filterBarFrom: 'from', // round-from input placeholder
-  filterBarTo: 'to', // round-to input placeholder
-  filterBarFirstRound: 'First round', // round-from input aria-label
-  filterBarLastRound: 'Last round', // round-to input aria-label
-  filterBarPlayer: 'Player', // the player facet's label cell
-  filterBarAll: 'All', // every unconstrained <select>'s option text
-  filterBarSide: 'Side', // the side facet's label cell
-  filterBarStartSide: 'Start side', // the start-side facet's label cell (the options are sides, not teams)
-  filterBarStartedCt: 'Started CT', // team option — the start-side identity spelled out
-  filterBarStartedT: 'Started T', // team option — the start-side identity spelled out
-  filterBarWeapon: 'Weapon', // the weapon facet's label cell
-  filterBarDist: 'Dist', // the distance row's label cell
-  filterBarMin: 'min', // distance-min input placeholder
-  filterBarMax: 'max', // distance-max input placeholder
-  filterBarMinDist: 'Minimum distance', // distance-min input aria-label
-  filterBarMaxDist: 'Maximum distance', // distance-max input aria-label
-  filterBarHeadshotsOnly: 'Headshots only', // the headshot facet's label cell
-  // The Position row (the bbox filter — first-class and manually
-  // enterable): the row label, the two static axis labels (NO input
-  // placeholders — Check E stays out; the axis letter in front of each
-  // min–max pair is the per-field visible name) and one aria-label per
-  // spinner. The old chip's two fill strings left WITH the chip: the
-  // bounds are now readable in the inputs themselves.
-  filterBarPosition: 'Position', // the position row's label cell
-  filterBarBboxAxisX: 'X', // static axis label in front of the X min–max pair
-  filterBarBboxAxisY: 'Y', // static axis label in front of the Y min–max pair
-  filterBarBboxMinX: 'Position minimum X', // the x-min spinner's aria-label
-  filterBarBboxMaxX: 'Position maximum X', // the x-max spinner's aria-label
-  filterBarBboxMinY: 'Position minimum Y', // the y-min spinner's aria-label
-  filterBarBboxMaxY: 'Position maximum Y', // the y-max spinner's aria-label
-  filterBarClearBbox: 'Clear position filter', // the clear × button's aria-label
-  filterBarReset: 'Reset', // the local reset button
-
   // canvas heatmap layer (HeatmapLayer.svelte — the radar/raster overlay)
   heatmapLayerLabel: 'Heatmap over the map grid', // the canvas aria-label
-  heatmapLayerDrillTitle: 'Drag a box or click the map to open the replay events for that region', // drillable kind: the canvas tooltip
+  heatmapLayerDrillTitle: 'Drag a box or click the map to list the events in that region', // drillable kind: the canvas tooltip
   heatmapLayerNoDrillTitle: 'No region drill for this heatmap kind — its raster has no event rows behind it', // non-drillable kind: the canvas tooltip
-
-  // landmark row (LandmarkRow.svelte — the shared event presentation)
-  landmarkRowRoundPrefix: 'Round ', // the round label cell + its tooltip prefix
-  landmarkRowSiteInfix: ' · site ', // between a site event's kind and its site
-  landmarkRowTitleInfix: ' — tick ', // between the row title and its tick
-  landmarkRowTickTitle: 'tick ', // the match-clock tooltip prefix
 
   // required CS2 data setup (MapPackPrompt.svelte — the first-run screen
   // that cannot be dismissed; IMPLEMENTATION.md 5.2 and 5.5 wording)
@@ -288,9 +243,6 @@ export const common = {
   pickerMoveHint: ' move', // after the ↑↓ arrow glyphs
   pickerEnterSelect: 'Enter select',
   pickerEscClose: 'Esc close',
-
-  // payload browser (PayloadTree.svelte — Explorer's generic payload tree)
-  payloadTreeNoKeys: 'No keys match “{query}.”', // the key-filter empty state (fill: query = the filter text)
 
   // player card (PlayerCard.svelte — one player's live replay card)
   playerCardNoStateTitle: 'No player state for this match', // the whole-card tooltip when no state stream exists

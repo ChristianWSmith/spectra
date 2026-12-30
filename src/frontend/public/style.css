@@ -159,43 +159,6 @@
   font-size: calc(1rem * 17 / 15 * 17 / 15);
 }
 
-/* Disclosure chevrons — the ONE house pattern for <details> affordances
-   (introduced by PayloadTree's .kv-obj): a codicon chevron-right when
-   closed, chevron-down when [open], with the browser's default ▸ triangle
-   / list marker suppressed. Applied to every disclosure that would
-   otherwise show that raw UA triangle or no affordance at all: Replay's
-   payload blocks, Builder's compiled SQL.
-   Per-component summary typography (size, case, hover) stays with each
-   component's own rule. (Replay's filter panel is a button toggle now —
-   its export menu's summary carries its own rule in the lm- section.) */
-.json-block > summary::before,
-.bld-sql > summary::before,
-.kv-obj > summary::before {
-  content: '\eab6';
-  font-family: 'codicon';
-  font-weight: normal;
-  color: var(--muted);
-  font-size: 0.8em;
-}
-
-.json-block[open] > summary::before,
-.bld-sql[open] > summary::before,
-.kv-obj[open] > summary::before {
-  content: '\eab4';
-}
-
-.json-block > summary,
-.bld-sql > summary,
-.kv-obj > summary {
-  list-style: none;
-}
-
-.json-block > summary::-webkit-details-marker,
-.bld-sql > summary::-webkit-details-marker,
-.kv-obj > summary::-webkit-details-marker {
-  display: none;
-}
-
 /* VS Code-style scrollbars: thin, rounded thumb, transparent track. */
 ::-webkit-scrollbar {
   width: 10px;
@@ -1286,8 +1249,7 @@ mark {
   border-color: color-mix(in srgb, var(--team-b) 50%, transparent);
 }
 
-.chip.side.none,
-.chip.round-chip {
+.chip.side.none {
   color: var(--muted);
 }
 
@@ -1867,7 +1829,7 @@ mark {
 
 /* Focus is an OUTSIDE ring with a 2 px gap; selection is an INSET edge bar or a border. Keeping
    the two shapes apart is what lets a focused item that is also selected read as both. */
-:is(.tab, .lib-filter, .rep-tpl, .nav-item, .lm-row, .cb-row, .th-sort):focus-visible {
+:is(.tab, .lib-filter, .rep-tpl, .nav-item, .cb-row, .th-sort):focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -2424,32 +2386,6 @@ button.rcut.rcut-side-hidden {
   background: var(--list-hover);
 }
 
-/* The transposed player header's name BLOCK (W3a): the name holds the
-   line and the team chip drops beneath it instead of riding inline after
-   the name. One wrapper covers BOTH name shapes (the profile button and
-   the bare name), so the rule keys on the wrapper alone. */
-.json-block pre {
-  padding: 8px 10px;
-  font-size: 0.8em;
-  overflow-x: auto;
-  max-height: 320px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.json-block summary {
-  cursor: pointer;
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  padding: 4px 0;
-}
-
-.json-block summary:hover {
-  color: var(--text);
-}
-
 /* --- Replay (M2) ------------------------------------------------------------ */
 
 /* The view is a ROW: the main column (its FIRST line is the top bar —
@@ -2673,26 +2609,6 @@ button.rcut.rcut-side-hidden {
   flex: none;
 }
 
-/* Collapsed landmark rail (spec 14): the toggle sits at the top bar's
-   RIGHT — last cell of the right wing (.rp-tools). Expanded, the aside's
-   own header
-   owns the toggle at the SAME height (the base .side-toggle rule
-   below); this scope keeps the panel-chrome pill on the collapsed one
-   whatever the source order is. flex: none keeps it from shrinking. */
-.replay-topbar .rp-rail-toggle {
-  padding: 6px 8px;
-  flex: none;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-}
-
-.replay-topbar .rp-rail-toggle:hover {
-  color: var(--accent);
-  border-color: var(--accent-40);
-}
-
 /* Control group (.rp-ctrl-list) — the stage's BOTTOM-RIGHT status list, one
    row per NON-DEFAULT control state (Replay's ctrlRows: the deduped
    Following row, the loop range, skip-freeze, a non-Smart camera and
@@ -2792,26 +2708,6 @@ button.rcut.rcut-side-hidden {
 .rp-ctrl-warn {
   color: #e8c547; /* the dark-glass warn (10.7:1), not the light-theme --warn */
 }
-
-.replay-side {
-  width: 340px;
-  flex: 0 0 340px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 10px 12px;
-  min-height: 0;
-  overflow: hidden;
-}
-
-/* The collapsed rail is no longer a .replay-side variant: its toggle
-   lives in the main column's top bar (.rp-rail-toggle above), so the
-   aside only ever renders EXPANDED — in-flow beside the main column,
-   ~340px, full height, reserving its space; its header sits on the
-   same top line as that bar. */
 
 /* --- Replay keep-alive / mini-player dock (App's .rp-keepalive wrapper) ---
    App keeps ONE Replay mounted across same-id match routes; the wrapper
@@ -3025,38 +2921,6 @@ button.rcut.rcut-side-hidden {
   opacity: 1;
 }
 
-.side-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: none;
-  border: none;
-  color: inherit;
-  cursor: pointer;
-  padding: 0;
-  text-align: left;
-}
-
-.landmark-list {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  /* Content-height rows: .lm-scroll is the scroller (the detail pane
-     stays pinned below it), so the list itself never clips. */
-  flex: 0 0 auto;
-  overflow-y: visible;
-  font-size: 0.88em;
-}
-
-.landmark-list li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 2px 0;
-  border-bottom: 1px solid var(--divider);
-}
-
 /* Sticky transport chrome — TWO lines: the full-width scrubber line
    (.replay-scrub: seek bar + round markers + the game-time readout)
    above the control cluster (the ONE .toolbar row: round transport,
@@ -3122,18 +2986,6 @@ button.rcut.rcut-side-hidden {
   pointer-events: none;
 }
 
-.scrub-marker.kill {
-  background: #8b94a7;
-}
-
-.scrub-marker.plant {
-  background: var(--warn);
-}
-
-.scrub-marker.det {
-  background: var(--danger);
-}
-
 /* Round-start markers: ONE vertical tick (not a dot) so a round boundary
    reads at a glance — 'tall' is THE tick class and round-start ticks are
    the ONLY tick marks on the scrubber (the owner's ruling): they are
@@ -3157,311 +3009,6 @@ button.rcut.rcut-side-hidden {
   height: 9px;
   top: auto;
   bottom: 0;
-}
-
-/* --- Landmark feed (lm-) — Replay's canonical event browser --------------- */
-.lm-scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* Category multi-select: the ONE dropdown in the filter panel — the
-   trigger owns the Popover anchor (position: relative, like .rp-loop),
-   the panel is a checkbox list (one row per category). */
-.lm-cats {
-  position: relative;
-  display: inline-flex;
-  align-self: flex-start;
-}
-
-.lm-cat-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 180px;
-  max-height: 50vh;
-  overflow-y: auto;
-  padding: 6px 8px;
-  background: var(--widget-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
-  font-size: 0.85em;
-}
-
-.lm-cat-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 4px;
-  border-radius: var(--radius);
-  color: var(--text);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.lm-cat-item:hover {
-  background: var(--list-hover);
-}
-
-.lm-cat-item input {
-  accent-color: var(--accent);
-}
-
-/* Filter dropdown panel — everything the ONE Filters toggle governs:
-   the category multi-select, the scope bar and the saved-preset row.
-   Shown/hidden as a unit (Replay's filtersOpen). */
-.lm-filter-panel {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 6px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* Enabled-category count — on the Filters toggle (the whole surface is
-   hidden while the panel is closed, so the count is its affordance) and
-   on the category dropdown's trigger (the checkbox list's own summary). */
-.lm-filter-count {
-  font-size: 0.85em;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Export menu — the single codicon button's CSV/JSON choice (canonical
-   csv.js → download.js → save.js path behind both). Anchored popover
-   under the summary (the details/summary pattern; Escape/outside-click
-   popovers use components/Popover.svelte instead). */
-.lm-export {
-  position: relative;
-}
-
-.lm-export > summary {
-  list-style: none;
-  cursor: pointer;
-}
-
-.lm-export > summary::-webkit-details-marker {
-  display: none;
-}
-
-.lm-export-menu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 2px);
-  z-index: 6;
-  min-width: 92px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 4px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-}
-
-.lm-export-item {
-  background: none;
-  border: none;
-  border-radius: var(--radius);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  padding: 4px 8px;
-  cursor: pointer;
-}
-
-.lm-export-item:hover:not(:disabled) {
-  background: var(--list-hover);
-}
-
-.lm-export-item:disabled {
-  color: var(--muted);
-  cursor: default;
-}
-
-.lm-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  align-items: center;
-}
-
-/* Saved-filter preset row (the owner's screenshot: "Saved fi" sat on the
-   90px floor while the option reads "Saved filters…", and Reset orphaned
-   alone on the next line). The select owns its OWN line (flex-basis:
-   100% of the wrapping toolbar) so the label always reads in full, and
-   the four actions ride ONE flex item (.lm-saved-actions) on the next
-   line — Apply/Save/×/Reset travel together and can never split, so
-   Reset is never orphaned. */
-.lm-saved {
-  flex: 1 1 100%;
-  min-width: 0;
-  font-size: 0.85em;
-}
-
-.lm-saved-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.lm-more {
-  width: 100%;
-}
-
-.lm-empty {
-  color: var(--muted);
-  padding: 6px 2px !important;
-  border-bottom: none !important;
-}
-
-.lm-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  width: 100%;
-  padding: 2px;
-  background: none;
-  border: none;
-  border-bottom: 1px solid var(--divider);
-  color: var(--text);
-  font-size: 0.86em;
-  text-align: left;
-}
-
-.lm-row:hover {
-  background: var(--list-hover);
-}
-
-.lm-row.active {
-  background: var(--accent-tint);
-  box-shadow: inset 2px 0 0 var(--accent); /* selected = edge bar; hover is the list wash */
-}
-
-/* The row's main hit area (select → detail) — a real button so the ▶
-   sibling never nests inside it. */
-.lm-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: none;
-  border: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  padding: 1px 0;
-}
-
-.lm-main:focus-visible {
-  outline: 1px solid var(--focus);
-  outline-offset: -1px;
-}
-
-.lm-play {
-  flex: 0 0 auto;
-  color: var(--muted);
-}
-
-/* Round + time-into-round columns (the feed rows, see LandmarkRow): the roundIndexLabel chip and the roundClock cell
-   (time since the round's start tick), raw tick in the tooltip. */
-.lm-round {
-  flex: 0 0 auto;
-  min-width: 2.5ch;
-  justify-content: center;
-}
-
-.lm-time {
-  flex: 0 0 auto;
-  min-width: 4ch;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.lm-cat {
-  flex: 0 0 auto;
-  font-size: 0.72em;
-  max-width: 9ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Generic/chat sources read quieter than the typed-kind chips. */
-.lm-cat.lm-cat-generic {
-  color: var(--muted);
-  border-color: var(--border);
-}
-
-.lm-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lm-sec {
-  flex: 0 1 auto;
-  max-width: 38%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.9em;
-}
-
-.lm-detail {
-  flex: 0 0 auto;
-  border-top: 1px solid var(--divider);
-  padding-top: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 0.86em;
-  background: var(--panel);
-}
-
-.lm-detail-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.lm-facts {
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 4px 10px;
-}
-
-.lm-facts dt {
-  font-size: 0.85em;
-}
-
-.lm-chat-text {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.lm-payload pre {
-  max-height: 180px;
-  overflow: auto;
-}
-
-.lm-detail-actions {
-  display: flex;
-  gap: 6px;
 }
 
 .loop-group {
@@ -3634,23 +3181,11 @@ button.rcut.rcut-side-hidden {
 }
 
 @media (max-width: 1000px) {
-  /* The landmark rail is a RIGHT column above the fold — on narrow
-     windows the EXPANDED panel stacks under the main column, bounded so
-     the stage keeps the height. The collapsed state needs no stacked
-     variant at all: its toggle lives in the main column's top bar
-     (.rp-rail-toggle, base rule above), so it is never a stacked item
-     (never a full-width bar) and the main column keeps the full height.
-     The view itself flips from row to column here (the top bar stays
-     the main column's first line); the round ribbon and the transport
-     stack with the main column unchanged. */
+  /* Narrow windows: the view is one column (the top bar stays the main
+     column's first line); the round ribbon and the transport stack with
+     the main column unchanged. */
   .replay-view {
     flex-direction: column;
-  }
-
-  .replay-side {
-    width: auto;
-    flex: 0 0 auto;
-    max-height: 30%;
   }
 
   /* Player-card columns (spec 19): the stage takes the top line at full
