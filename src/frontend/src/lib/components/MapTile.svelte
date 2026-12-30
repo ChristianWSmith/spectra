@@ -11,11 +11,13 @@
   //   pressed — null for a plain button; true/false for a toggle's aria-pressed state
   //   counts  — optional snippet under the name (the Maps directory's match and round counts)
   //   showName — false for a logo-only tile: no visible name, so the button's accessible name is its title
+  //   disabled — true for a tile with nothing to open (its title says why)
   let {
     map,
     logo = null,
     tick = 0,
     pressed = null,
+    disabled = false,
     title = undefined,
     onclick = () => {},
     counts = null,
@@ -29,6 +31,7 @@
   aria-pressed={pressed ?? undefined}
   aria-label={showName ? undefined : title}
   {title}
+  {disabled}
   style={`background-image: url('/api/mappack/${map}/loading.png?v=${tick}')`}
   {onclick}
 >

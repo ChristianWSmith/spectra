@@ -17,10 +17,9 @@ import (
 // one moment: a tick, commentary and the marks array. Nothing here is child data of the match:
 // delete, reprocess and re-import never touch these rows (childTables does not list them).
 //
-// Every write is one admission: the validation reads the match's identity, its last tick and the
-// document's record count on the fenced read surface, and the op is enqueued under the admission
-// locks, so two saves cannot both pass the same count. Reads fence on the same tables, so a read
-// that follows an acknowledged save sees it.
+// Every write is one admission: the validation reads the match's identity and its last tick on the
+// fenced read surface, and the op is enqueued under the admission locks. Reads fence on the same
+// tables, so a read that follows an acknowledged save sees it.
 
 // AnnotationSave is one record save. RecordID "" creates a record; otherwise it replaces that record.
 type AnnotationSave struct {
@@ -126,8 +125,7 @@ func annotationDocumentExists(q rowQuerier, hash, uuid string) (bool, error) {
 
 // SaveAnnotationRecord creates a record (RecordID "") or replaces one, and returns it as stored:
 // the id, the canonical marks text and the timestamps. The commentary is trimmed and checked, the
-// marks go through internal/annotation, the tick must lie in [0, the match's last tick], and a
-// document may hold at most annotation.MaxRecordsPerDocument records.
+// marks go through internal/annotation, and the tick must lie in [0, the match's last tick].
 func (s *Store) SaveAnnotationRecord(in AnnotationSave) (models.AnnotationRecord, error) {
 	commentary, err := annotation.CleanCommentary(in.Commentary)
 	if err != nil {
@@ -160,14 +158,6 @@ func (s *Store) SaveAnnotationRecord(in AnnotationSave) (models.AnnotationRecord
 		now := time.Now()
 		rec := models.AnnotationRecord{Tick: in.Tick, Commentary: commentary, Marks: string(encoded), CreatedAt: now, UpdatedAt: now}
 		if in.RecordID == "" {
-			var count int
-			if err := q.QueryRow(`SELECT COUNT(*) FROM annotation_records WHERE match_hash = ? AND annotator_uuid = ?`,
-				m.Hash, in.AnnotatorUUID).Scan(&count); err != nil {
-				return writeback.Op{}, fmt.Errorf("couldn't count the annotations: %w", err)
-			}
-			if count >= annotation.MaxRecordsPerDocument {
-				return writeback.Op{}, &annotation.Refusal{Code: annotation.CodeTooManyRecords}
-			}
 			id, err := annotation.NewRecordID()
 			if err != nil {
 				return writeback.Op{}, err

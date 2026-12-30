@@ -722,6 +722,129 @@ console.log('P. a note of 30 images: add in one go, save, reload in order, remov
   await unmountPanel(p);
 }
 
+console.log('Q. draw mode: the Draw button, the toolbar, marks in the draft, undo, colour, save, leaving');
+{
+  const world = (x, y) => ({ id: 'default', x, y });
+  globalThis.__world = world;
+  const qp = await mountPanel();
+  const draw = globalThis.__draw;
+  globalThis.__ctl.playing = false;
+  globalThis.__ctl.frame = globalThis.__frameOf(1200);
+  await flush();
+  buttonByText('Add note').click();
+  await flush();
+  const drawBtn = () => buttonByText('Draw on the map');
+  check('Draw is offered in the open editor', !!drawBtn() && !drawBtn().disabled, String(drawBtn()?.disabled));
+  drawBtn().click();
+  await flush();
+  check('Draw turns the mode on', draw.on === true && !!document.querySelector('.draw-bar'));
+  check('the toolbar names its tools', !!buttonByText('Curved arrow') && !!buttonByText('Number') && !!buttonByText('Delete mark'));
+  check('the selected swatch is marked by a check, not only its colour', !!document.querySelector('.swatch.selected .codicon-check') && document.querySelectorAll('.swatch').length === 6);
+  buttonByText('Line').click();
+  await flush();
+  check('a tool is pressed', buttonByText('Line').getAttribute('aria-pressed') === 'true');
+  draw.down(10, 10);
+  draw.move(50, 20);
+  draw.up(50, 20);
+  await flush();
+  check('a drag makes one mark in the draft', draw.marks.length === 1 && draw.marks[0].kind === 'line', String(draw.marks.length));
+  check('the mark takes the colour in use (c1)', draw.marks[0]?.color === 'c1');
+  check('undo is offered after a mark', !buttonByText('Undo').disabled);
+  buttonByText('Undo').click();
+  await flush();
+  check('undo takes the mark out of the draft', draw.marks.length === 0);
+  buttonByText('Redo').click();
+  await flush();
+  check('redo puts it back', draw.marks.length === 1);
+  document.querySelector('button[aria-label="Red"]').click();
+  await flush();
+  buttonByText('Circle').click();
+  draw.down(100, 100);
+  draw.move(110, 100);
+  draw.up(110, 100);
+  await flush();
+  check('a second mark takes the swatch picked (c5)', draw.marks.length === 2 && draw.marks[1].color === 'c5' && draw.marks[1].kind === 'circle');
+  draw.down(20, 20);
+  check('a tap that does not drag makes no mark', draw.marks.length === 2 && draw.preview === null);
+  buttonByText('Number').click();
+  draw.down(200, 200);
+  await flush();
+  check('a number label takes the next unused number', draw.marks[2]?.kind === 'label' && draw.marks[2]?.text === '1');
+  buttonByText('Delete mark').click();
+  draw.down(50, 20);
+  await flush();
+  check('delete removes the mark under the pointer', draw.marks.length === 2 && !draw.marks.some((m) => m.kind === 'line'), String(draw.marks.length));
+  buttonByText('Save').click();
+  await flush();
+  const saved = callsOf('SaveAnnotationRecord').at(-1)?.args ?? [];
+  check('Save writes the marks with the text', JSON.parse(saved[4] || '[]').length === 2, String(saved[4]));
+  check('the mode ends when the draft is saved', draw.on === false && !document.querySelector('.draw-bar'));
+  await unmountPanel(qp);
+}
+
+console.log('Q2. draw mode: Escape leaves the mode and keeps the editor; play and moving off the moment leave it too');
+{
+  const qp = await mountPanel();
+  const draw = globalThis.__draw;
+  globalThis.__ctl.frame = globalThis.__frameOf(1400);
+  await flush();
+  buttonByText('Add note').click();
+  await flush();
+  buttonByText('Draw on the map').click();
+  await flush();
+  check('draw mode is on', draw.on === true);
+  keydown(document.querySelector('.notes-editor textarea'), { key: 'Escape' });
+  await flush();
+  check('Escape leaves draw mode', draw.on === false);
+  check('Escape in draw mode keeps the editor open', !!document.querySelector('.notes-editor textarea'));
+  buttonByText('Draw on the map').click();
+  await flush();
+  globalThis.__ctl.playing = true;
+  await flush();
+  check('play leaves draw mode', draw.on === false && !document.querySelector('.draw-bar'));
+  globalThis.__ctl.playing = false;
+  await flush();
+  buttonByText('Draw on the map').click();
+  await flush();
+  check('draw mode comes back on the moment', draw.on === true);
+  globalThis.__ctl.frame = globalThis.__frameOf(1500);
+  await flush();
+  check('moving off the draft moment leaves draw mode', draw.on === false);
+  check('the draft is kept when draw mode leaves', !!document.querySelector('.notes-editor textarea'));
+  buttonByText('Cancel').click();
+  await flush();
+  check('cancel discards the draft marks', draw.marks.length === 0 && draw.draft === null);
+  await unmountPanel(qp);
+}
+
+console.log('Q3. draw mode: Draw while playing pauses, seeks to the moment and enters; a note takes many marks; a save ends draw mode');
+{
+  globalThis.__world = (x, y) => ({ id: 'default', x, y });
+  const qp = await mountPanel();
+  const draw = globalThis.__draw;
+  globalThis.__ctl.frame = globalThis.__frameOf(1400);
+  await flush();
+  buttonByText('Add note').click();
+  await flush();
+  globalThis.__ctl.frame = globalThis.__frameOf(1700);
+  globalThis.__ctl.playing = true;
+  await flush();
+  check('Draw is enabled while playing', !buttonByText('Draw on the map')?.disabled);
+  buttonByText('Draw on the map').click();
+  await flush();
+  check('Draw while playing pauses', globalThis.__ctl.playing === false);
+  check('Draw while playing seeks back to the note moment and enters draw mode', globalThis.__ctl.frame === globalThis.__frameOf(1400) && draw.on === true, String(globalThis.__ctl.frame));
+  buttonByText('Number').click();
+  for (let i = 0; i < 55; i++) draw.down(300 + i, 300);
+  await flush();
+  check('a note takes any number of marks', draw.marks.length === 55, String(draw.marks.length));
+  buttonByText('Save').click();
+  await flush();
+  check('save ends draw mode', draw.on === false && !document.querySelector('.draw-bar'));
+  await unmountPanel(qp);
+}
+
+
 if (live) await unmountPanel(live);
 
 if (errors.length) failures += errors.length;

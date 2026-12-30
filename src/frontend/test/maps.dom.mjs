@@ -10,7 +10,10 @@
 //   C. each tile backgrounds itself with its own loading.png (the extracted,
 //      pre-dimmed art — set inline with the assets tick, no CSS filter), and
 //      an extraction announcement repaints the tiles with a fresh URL;
-//   D. no runtime errors over the whole run.
+//   D. a map with no match is a disabled tile (its title says why, a click
+//      opens nothing); a map with matches stays enabled, and the list is
+//      ordered by map id;
+//   E. no runtime errors over the whole run.
 // The App-side half of the wiring (App hands the view its openDocs) is
 // pinned in app-dock.dom.mjs, which mounts the view stubs.
 //
@@ -24,10 +27,15 @@ import { pathToFileURL } from 'node:url';
 const h = await boot('maps');
 const { dom, bindings, escaped, sleep, settle, services } = h;
 
-// The directory's one read: two official maps with their counts.
+// The directory's two reads: the library's maps with their counts, and the extracted maps.
+// de_nuke is extracted with no match (a disabled tile); de_ancient has matches but no extraction (enabled).
 bindings.handlers.ListMaps = () => [
   { map: 'de_mirage', matchCount: 3, roundCount: 60 },
   { map: 'de_ancient', matchCount: 1, roundCount: 24 },
+];
+bindings.handlers.ExtractedMaps = () => [
+  { name: 'de_mirage', render: '', sourceUpp: 0 },
+  { name: 'de_nuke', render: '', sourceUpp: 0 },
 ];
 
 const { mount, unmount } = await import('svelte');
@@ -44,11 +52,12 @@ function check(name, cond, detail = '') {
 const click = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
 
 const opened = [];
+const navigated = [];
 const target = document.createElement('div');
 document.body.appendChild(target);
 const inst = mount(mod.default, {
   target,
-  props: { nav: () => {}, openDocs: (s) => opened.push(s) },
+  props: { nav: (p) => navigated.push(p), openDocs: (s) => opened.push(s) },
 });
 await settle();
 
@@ -77,8 +86,8 @@ console.log('A. the Maps header carries the shared `?`, right of the .spacer');
     hdr ? [...hdr.children].map((c) => c.className || c.tagName).join(' | ') : 'no header',
   );
   check(
-    'the directory still lists the maps',
-    target.querySelectorAll('.maps-list li').length === 2,
+    'the directory lists every library map and every extracted map (3: mirage, ancient, nuke)',
+    target.querySelectorAll('.maps-list li').length === 3,
     `rows=${target.querySelectorAll('.maps-list li').length}`,
   );
 }
@@ -104,7 +113,7 @@ console.log('C. every tile backgrounds itself with its own loading-screen file')
   const tiles = [...target.querySelectorAll('.maps-tile')];
   check(
     'each tile carries its own map’s loading.png as a background image',
-    tiles.length === 2 &&
+    tiles.length === 3 &&
       tiles.every((t) => {
         const name = t.querySelector('.maps-name')?.textContent.trim();
         return name && bg(t).includes(`/api/mappack/${name}/loading.png`);
@@ -113,7 +122,7 @@ console.log('C. every tile backgrounds itself with its own loading-screen file')
   );
   check(
     'the tile sets no CSS filter or dim — the extracted file ships blurred and dimmed',
-    tiles.length === 2 && tiles.every((t) => !/filter|brightness|blur|opacity/.test(bg(t).toLowerCase())),
+    tiles.length === 3 && tiles.every((t) => !/filter|brightness|blur|opacity/.test(bg(t).toLowerCase())),
     tiles.map((t) => bg(t)).join(' | '),
   );
   // A first-run extraction WRITES these files, so the assets announcement
@@ -123,12 +132,44 @@ console.log('C. every tile backgrounds itself with its own loading-screen file')
   await settle();
   check(
     'the assets announcement repaints the tiles with a fresh background URL',
-    tiles.length === 2 && tiles.every((t) => bg(t).includes('?v=1')),
+    tiles.length === 3 && tiles.every((t) => bg(t).includes('?v=1')),
     tiles.map((t) => bg(t)).join(' | '),
   );
 }
 
-console.log('D. no runtime errors');
+console.log('D. a map with no match is a disabled tile; a map with matches stays enabled');
+{
+  const tile = (name) => [...target.querySelectorAll('.maps-tile')].find((t) => t.querySelector('.maps-name')?.textContent.trim() === name);
+  const nuke = tile('de_nuke');
+  const ancient = tile('de_ancient');
+  const mirage = tile('de_mirage');
+  check(
+    'the extracted map with no match is disabled, with the explanation as its title',
+    !!nuke && nuke.disabled === true && nuke.getAttribute('title') === 'No matches on this map',
+    nuke ? `disabled=${nuke.disabled} title=${nuke.getAttribute('title')}` : 'no tile',
+  );
+  check(
+    'the extracted map shows zero counts, the way the other counts read',
+    !!nuke && nuke.closest('li').textContent.includes('0 matches'),
+    nuke ? nuke.closest('li').textContent.trim() : 'no tile',
+  );
+  check(
+    'a map with matches but no extraction (de_ancient) stays enabled',
+    !!ancient && ancient.disabled === false && ancient.getAttribute('title') === 'Open de_ancient',
+    ancient ? `disabled=${ancient.disabled}` : 'no tile',
+  );
+  check('a map with matches (de_mirage) stays enabled', !!mirage && mirage.disabled === false, mirage ? `disabled=${mirage.disabled}` : 'no tile');
+  check(
+    'the order is the library order (by map id): ancient, mirage, nuke',
+    [...target.querySelectorAll('.maps-name')].map((n) => n.textContent.trim()).join(',') === 'de_ancient,de_mirage,de_nuke',
+    [...target.querySelectorAll('.maps-name')].map((n) => n.textContent.trim()).join(','),
+  );
+  if (nuke) click(nuke);
+  await sleep(20);
+  check('clicking the disabled tile opens nothing', navigated.length === 0, JSON.stringify(navigated));
+}
+
+console.log('E. no runtime errors');
 check('no runtime errors', escaped.length === 0, escaped.join(' | '));
 
 unmount(inst);

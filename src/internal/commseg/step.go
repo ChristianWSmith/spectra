@@ -13,6 +13,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
+	"github.com/ChristianWSmith/spectra/internal/zones"
 )
 
 // Source is where the CommSegments step reads its inputs: the matches directory, under
@@ -106,7 +107,33 @@ func segmentsOf(st *store.Store, matchID int64, src Source) ([]models.CommSegmen
 	for i, ri := range infos {
 		rounds[i] = models.Round{MatchID: matchID, Number: ri.Number, StartTick: ri.StartTick}
 	}
-	return Group(voice, rounds, players, thresholds.VoiceSilenceTicks)
+	segs, err := Group(voice, rounds, players, thresholds.VoiceSilenceTicks)
+	if err != nil {
+		return nil, err
+	}
+	return anchorsOf(st, matchID, segs, rounds, ticks)
+}
+
+// anchorsOf resolves the map's zone set and floor bands (the same inputs ZoneLinks uses) and
+// sets each segment's anchor from the counted tick samples.
+func anchorsOf(st *store.Store, matchID int64, segs []models.CommSegment, rounds []models.Round, ticks []asidecar.TickFrame) ([]models.CommSegment, error) {
+	m, err := st.GetMatch(matchID)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the match: %w", err)
+	}
+	zs, _, err := st.ActiveZoneSet(m.Map)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't read the zone set: %w", err)
+	}
+	var layers []zones.LayerBand
+	if pack, ok, err := st.MapPack(m.Map); err != nil {
+		return nil, fmt.Errorf("couldn't read the map pack: %w", err)
+	} else if ok {
+		if layers, err = zones.ParseLayerBands(pack.Layers); err != nil {
+			return nil, fmt.Errorf("couldn't read the map pack layers: %w", err)
+		}
+	}
+	return Anchor(segs, rounds, ticks, int(math.Round(m.TickRate)), zones.NewResolver(zs.Zones, layers), zs.Zones)
 }
 
 // readErr classifies an analysis read failure as the encounter build does: a missing or

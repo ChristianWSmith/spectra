@@ -15,13 +15,14 @@
   import {
     momentText,
     normaliseCommentary,
-    commentaryCounter,
     previewText,
     restingRecords,
     imagesOf,
     imageAltText,
   } from '../annotations/notes.js';
   import { draftOf, newDraftKey, setDraft, subscribeDraft } from '../annotations/drafts.js';
+  import { TOOLS } from '../annotations/telestration.js';
+  import { COLOR_KEYS, PALETTE } from '../annotations/palette.js';
 
   let {
     matchId,
@@ -34,6 +35,7 @@
     ready = false, // the replay has its frames: Add and the rows are usable
     onSeek, // (tick) => the replay pauses and seeks to the tick
     onPause, // () => the replay pauses
+    session = null, // the draw mode (drawsession.svelte.js) of this replay; null leaves the toolbar out
   } = $props();
 
   let confirmDlg = $state(null);
@@ -55,9 +57,24 @@
   // actionError: a delete that failed (the editor shows its own save errors)
   let actionError = $state('');
 
+  // The telestration copy by tool and by colour key (strings/annotations.js).
+  const TOOL_TEXT = {
+    line: A.toolLine,
+    arrow: A.toolArrow,
+    curve: A.toolCurve,
+    curvedArrow: A.toolCurvedArrow,
+    circle: A.toolCircle,
+    cross: A.toolCross,
+    square: A.toolSquare,
+    triangle: A.toolTriangle,
+    number: A.toolNumber,
+    letter: A.toolLetter,
+    delete: A.toolDelete,
+  };
+  const COLOUR_TEXT = { c1: A.colourC1, c2: A.colourC2, c3: A.colourC3, c4: A.colourC4, c5: A.colourC5, c6: A.colourC6 };
+
   const records = $derived(notes.records);
   const restingIds = $derived(new Set(resting.map((r) => r.id)));
-  const counter = $derived(editor ? commentaryCounter(editor.text) : null);
 
   // A draft the session kept for this match comes back as the open editor, locked while its save
   // runs. It is read once, when the panel mounts.
@@ -77,8 +94,19 @@
   }
 
   // persist writes the editor's text and images to its draft, as they change.
+  // The marks of the draft are the draw mode's; persist keeps them unless a caller sets them.
   function persist(extra = {}) {
-    if (editor) setDraft(matchId, { key: editor.key, id: editor.id, tick: editor.tick, text: editor.text, images: editor.images, ...extra });
+    if (!editor) return;
+    const cur = draftOf(matchId);
+    setDraft(matchId, {
+      marks: cur?.marks ?? [],
+      key: editor.key,
+      id: editor.id,
+      tick: editor.tick,
+      text: editor.text,
+      images: editor.images,
+      ...extra,
+    });
   }
 
   function onDraft(d) {
@@ -136,14 +164,23 @@
     const key = newDraftKey();
     const tick = ticks.length ? ticks[Math.min(Math.max(0, frame), ticks.length - 1)] : 0;
     editor = { key, id: '', tick, text: '', images: [], busy: false, error: '', askNick: false };
-    persist();
+    persist({ marks: [] });
   }
 
   function openEdit(r) {
     choice = false;
     const key = newDraftKey();
     editor = { key, id: r.id, tick: r.tick, text: r.commentary || '', images: imagesOf(r), busy: false, error: '', askNick: false };
-    persist();
+    persist({ marks: marksOf(r) });
+  }
+
+  // marksOf(r): the record's marks as the draft holds them (a damaged row keeps its text, no marks).
+  function marksOf(r) {
+    try {
+      return parseMarks(r.marks || '[]');
+    } catch {
+      return [];
+    }
   }
 
   function editFirstHere() {
@@ -227,6 +264,15 @@
     setDraft(matchId, null);
   }
 
+  // The draw mode's toolbar and its Draw button: shown while the editor is open.
+  const drawOn = $derived(!!session?.on);
+  const drawMarks = $derived(session?.marks ?? []);
+
+  function toggleDraw() {
+    if (!session || editor?.busy) return;
+    session.toggle();
+  }
+
   // save writes the editor it started from. The first save without a nickname is refused: the
   // editor asks for one inline, stores it, and retries this same save. The marks of an edit come
   // from the stored record, so they pass through unchanged. A success clears the draft it wrote
@@ -234,16 +280,13 @@
   async function save() {
     const e = editor;
     if (!e || e.busy || adding) return;
+    // The marks are read at the save and must not change while it is in flight: draw mode ends here.
+    session?.exit();
     const text = normaliseCommentary(e.text);
-    if (commentaryCounter(text).over) {
-      editor = { ...e, error: A.commentaryTooLong };
-      return;
-    }
     editor = { ...e, busy: true, error: '' };
     persist({ saving: true });
     try {
-      const kept = e.id ? records.find((r) => r.id === e.id) : null;
-      const marks = kept ? parseMarks(kept.marks || '[]') : [];
+      const marks = draftOf(matchId)?.marks ?? [];
       await saveRecord(matchId, { id: e.id, tick: e.tick, commentary: text, marks, images: e.images.map((im) => im.sha256) });
       if (draftOf(matchId)?.key === e.key) setDraft(matchId, null);
       notes.reload();
@@ -307,7 +350,9 @@
   function onEditorKey(e) {
     if (e.key === 'Escape') {
       e.preventDefault();
-      cancelEditor();
+      // Escape leaves draw mode first; the editor (and its draft) stays until the next Escape.
+      if (session?.on) session.exit();
+      else cancelEditor();
     } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       save();
@@ -379,6 +424,55 @@
           {#if nickError}<p class="error" role="alert">{nickError}</p>{/if}
         </div>
       {/if}
+      {#if session}
+        <div class="draw-open">
+          <button
+            class="btn small"
+            aria-pressed={drawOn}
+            onclick={toggleDraw}
+            disabled={editor.busy}
+          >
+            <span class="codicon codicon-edit" aria-hidden="true"></span>
+            {drawOn ? A.drawStop : A.draw}
+          </button>
+        </div>
+        {#if drawOn}
+          <div class="draw-bar" role="toolbar" aria-label={A.drawToolbar}>
+            <div class="draw-row" role="group" aria-label={A.toolGroup}>
+              {#each TOOLS as t (t)}
+                <button
+                  class={["btn small draw-tool", { selected: session.tool === t }]}
+                  aria-pressed={session.tool === t}
+                  onclick={() => session.setTool(t)}
+                >
+                  {#if session.tool === t}<span class="codicon codicon-check" aria-hidden="true"></span>{/if}
+                  {TOOL_TEXT[t]}
+                </button>
+              {/each}
+            </div>
+            <div class="draw-row" role="group" aria-label={A.colourGroup}>
+              {#each COLOR_KEYS as c (c)}
+                <button
+                  class={["swatch", { selected: session.colour === c }]}
+                  style="--swatch: {PALETTE[c]}"
+                  aria-pressed={session.colour === c}
+                  aria-label={COLOUR_TEXT[c]}
+                  title={COLOUR_TEXT[c]}
+                  onclick={() => session.setColour(c)}
+                >
+                  {#if session.colour === c}<span class="codicon codicon-check" aria-hidden="true"></span>{/if}
+                </button>
+              {/each}
+            </div>
+            <div class="draw-row">
+              <button class="btn small" onclick={() => session.undo()} disabled={!session.canUndo}>{A.undo}</button>
+              <button class="btn small" onclick={() => session.redo()} disabled={!session.canRedo}>{A.redo}</button>
+              <button class="btn small" onclick={() => session.clear()} disabled={!drawMarks.length}>{A.clearMarks}</button>
+            </div>
+            <p class="muted draw-note">{A.drawHint}</p>
+          </div>
+        {/if}
+      {/if}
       <textarea
         rows="4"
         value={editor.text}
@@ -430,12 +524,9 @@
           <span class="codicon codicon-file-media" aria-hidden="true"></span>
           {adding ? A.addingImage : A.addImage}
         </button>
-        {#if counter?.show}
-          <span class={["muted num", { over: counter.over }]}>{fill(T.counter, { count: counter.count, limit: counter.limit })}</span>
-        {/if}
         <span class="spacer"></span>
         <button class="btn small" onclick={cancelEditor} disabled={editor.busy}>{A.cancel}</button>
-        <button class="btn small primary" onclick={save} disabled={editor.busy || adding || counter?.over}>{A.save}</button>
+        <button class="btn small primary" onclick={save} disabled={editor.busy || adding}>{A.save}</button>
       </div>
       {#if editor.error}<p class="error" role="alert">{editor.error}</p>{/if}
     </div>

@@ -179,7 +179,7 @@ func seedCommFixture(t *testing.T, path string) {
 		{5, 1, commS, 100, 200, 10},
 	}
 	for _, s := range segs {
-		exec(`INSERT INTO comm_segments (match_id, round, steam_id, start_tick, end_tick, chunk_count) VALUES (?, ?, ?, ?, ?, ?)`,
+		exec(`INSERT INTO comm_segments (match_id, round, steam_id, start_tick, end_tick, chunk_count, pos_status) VALUES (?, ?, ?, ?, ?, ?, 'no_sample')`,
 			s.match, s.round, s.who, s.start, s.end, s.chunks)
 	}
 	if err := tx.Commit(); err != nil {
