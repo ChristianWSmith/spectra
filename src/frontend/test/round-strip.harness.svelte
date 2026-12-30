@@ -14,10 +14,8 @@
 <RoundStrip
   {rounds}
   {current}
-  matchId={1}
   teamAbove="Alpha"
   teamBelow="Beta"
   {teams}
   back=""
-  nav={() => {}}
 />

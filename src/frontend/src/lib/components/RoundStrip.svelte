@@ -3,9 +3,8 @@
 // open the round. `current` highlights the round being viewed (Replay's
 // playhead round); 0 means "none" — round numbers are never 0. Every
 // STORED round is counted play (the extractor discards knife/warmup
-// rounds at ingest), so all cells render; a legacy pre-reprocess row
-// with a negative index still shows the canonical W/K display label from
-// lib/rounds.js roundIndexLabel, never the raw index.
+// rounds at ingest), so all cells render; each shows its number from
+// lib/rounds.js roundIndexLabel.
 //
 // The two teams are labelled ABOVE and BELOW the cells in the scoreline's
 // order (the team that finished CT on top, the team that finished T
@@ -24,15 +23,14 @@
 // every 3 OT rounds after that (27, 30, 33, …) — and only while another
 // counted round follows, so a match ending on a boundary cell gets no
 // dangling marker (the gating lives in ../rounds.js separatorFlags).
-  import { DASH, roundsTabHash } from '../helperdefs.js';
+  import { DASH } from '../helperdefs.js';
 import { teamNameClass, roundCutClasses } from '../teams.js';
-import { isCounted, roundIndexLabel, separatorFlags } from '../rounds.js';
+import { roundIndexLabel, separatorFlags } from '../rounds.js';
 import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 
 let {
   rounds = [],
   current = 0,
-  matchId = 0,
   teamAbove = '',
   teamBelow = '',
   // The hidden-team rule (teams.js): the hidden team's FINAL side ('ct' | 't' | ''), and the side each
@@ -44,15 +42,10 @@ let {
   // each round's team on each side and its winning team. The strip derives nothing;
   // with no row for a round its arrow and cut stay neutral.
   teams = [],
-  nav = () => {},
-  // Optional IN-PLACE round picker (Replay's round ribbon): when set, a
-  // cell click calls onselect(r.number) instead of navigating to the
-  // round page — the host decides what "open round N" means there (a
-  // seek, a filter, …). Null (no shipped caller passes it — Replay
-  // always supplies one) keeps the canonical
-  // nav(buildHash('/match/…/round/…')) behavior — that legacy link now
-  // redirects to the Rounds tab.
-  onselect = null,
+  // The round picker (Replay's round ribbon): a cell click calls
+  // onselect(r.number); the host decides what "open round N" means there
+  // (a seek, a filter, …).
+  onselect,
 } = $props();
 
 // Per-cell data: the separator marker after this cell (if any), the winning
@@ -63,13 +56,10 @@ let {
 // separatorFlags — cadence + counted-gating + trailing suppression).
 const cells = $derived.by(() => {
   // Every STORED row renders — the extractor discards knife/warmup
-  // rounds at ingest, so there is no visibility pref to read and no
-  // render filter to apply (a legacy pre-reprocess row with a negative
-  // index renders as a W/K cell below, never hidden half-state).
+  // rounds at ingest, so there is no render filter to apply.
   // Separator gating over this rendered list — the ONE rule lives in
-  // ../rounds.js separatorFlags (counted-gating keeps a legacy negative
-  // row from shifting a marker's position, trailing suppression drops
-  // the marker after the last counted row).
+  // ../rounds.js separatorFlags (trailing suppression drops the marker
+  // after the last round).
   const flags = separatorFlags(rounds);
   const byRound = new Map();
   for (const t of teams || []) if (t && Number.isFinite(t.round)) byRound.set(t.round, t);
@@ -84,15 +74,10 @@ const cells = $derived.by(() => {
     const sideWon = r.winner === 'ct' || r.winner === 't' ? r.winner : '';
     const cut = roundCutClasses(sideWon, winnerTeam ? (winnerTeam === 'a' ? 'ct' : 't') : '', hiddenFinalSide);
     const after = flags[i];
-    // Display label from the ONE canonical formatter (../rounds.js
-    // roundIndexLabel): counted rounds show their number, negative ingest
-    // indices show "K" (knife) / "W" (warmup).
+    // Display label from the ONE canonical formatter (../rounds.js roundIndexLabel).
     const label = roundIndexLabel(r);
-    // The cell's readable name for title/aria — "Round 12" vs "Warmup
-    // round" / "Knife round" — decided by the label letters, never a
-    // second formatter.
-    const kind =
-      label === 'K' ? 'Knife round' : label === 'W' ? 'Warmup round' : `Round ${label}`;
+    // The cell's readable name for title/aria.
+    const kind = `Round ${label}`;
     return { r, after, winnerTeam, label, kind, cut };
   });
 });
@@ -108,17 +93,13 @@ const cells = $derived.by(() => {
     {#each cells as { r, after, winnerTeam, label, kind, cut } (r.number)}
       <button
         class="round-cell {cut}"
-        class:warmup={!isCounted(r)}
         class:current={current === r.number}
         class:point-up={winnerTeam === 'a'}
         class:point-down={winnerTeam === 'b'}
         title={`${kind} — ${r.winner ? r.winner.toUpperCase() : DASH}${r.reason ? ' · ' + r.reason : ''}`}
         aria-label={kind}
         aria-current={current === r.number ? 'true' : undefined}
-        onclick={() =>
-          onselect
-            ? onselect(r.number)
-            : nav(roundsTabHash(matchId, r.number))}
+        onclick={() => onselect(r.number)}
       >
         {#if winnerTeam}<span
             class="round-cell-arrow {winnerTeam === 'a' ? 'up' : 'down'}"

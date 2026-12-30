@@ -44,10 +44,7 @@ const (
 //
 // The buy thresholds are NOT here: they are the four loadout item-lists
 // (models.BuyLoadouts, persisted in buy_loadouts) DERIVED against the
-// current extracted prices on every read (models/buyloadouts.go). The
-// analysis_config eco_full_buy / eco_force columns are retired — nothing
-// reads them; an old database keeps them as dead columns (pre-release
-// policy: no ensure-column/ALTER path).
+// current extracted prices on every read (models/buyloadouts.go).
 type AnalysisConfig struct {
 	TradeWindowS float64 `json:"tradeWindowS"`
 	// BlindFloorMS is the user-settable flash blind floor (milliseconds): a blind
@@ -325,10 +322,10 @@ type FlashBlind struct {
 	FlashEndTick int
 	DurMs        *int
 	// The blind rule FlashBlinds stores (analytics.FlashBlindRows): Counts is the
-	// blind floor flag, CappedMS the capped (flash, victim) blind time, and the kill
+	// blind floor flag, BlindMS the (flash, victim) blind time, and the kill
 	// that followed the blind inside the window (KillSeq nil when none).
 	Counts              bool
-	CappedMS            int
+	BlindMS             int
 	KilledWhileBlind    bool
 	KillSeq             *int
 	AssistSeq           *int

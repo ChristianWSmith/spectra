@@ -21,7 +21,7 @@
 // rewrites the documents mid-session (the open view must read the rewrite, not
 // the parse it opened on).
 //
-// A document that answers 404 (a match imported before the streams existed)
+// A document that answers 404 (an analysis that has not written the stream)
 // resolves null, and missingEventStreams reports it, so the view can say the
 // data is unavailable instead of showing an empty default. A document whose
 // body cannot be read (torn or invalid JSON) is reported the same way — the
@@ -192,6 +192,8 @@ export function expandRows(doc) {
     for (const [key, idx] of ROW_POS) if (r[idx] != null) row[key] = r[idx];
     if (r[22] != null) row.entity = r[22];
     if (r[23] != null) row.cat = str(r[23]);
+    if (r[24] != null) row.c4TimerS = r[24];
+    if (r[25] != null) row.defuseS = r[25];
     return row;
   });
 }

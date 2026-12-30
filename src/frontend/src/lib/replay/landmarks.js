@@ -37,7 +37,6 @@
 // src/lib/*.test.js, so the fixture lives one level up); the feed
 // runtime's tests live beside it in src/lib/feed.test.js.
 
-import { isCounted } from '../rounds.js';
 import { pickupInLayer } from './drops.js';
 
 // The authoritative typed-kind list: every events.kind value (mirror of
@@ -191,11 +190,7 @@ export const DRAW_KINDS = [
 // is the one sound-event source. `source` picks the backend retrieval
 // path (typed events / generic events / sound events);
 // `kinds` (event source) or `name` (generic source) scopes the query;
-// `default` categories are the sparse initial selection; `countedOnly`
-// restricts the category to counted rounds (lib/rounds.js isCounted —
-// legacy tolerance: every stored round is counted since the knife/warmup
-// discard, but a pre-reprocess row must not enter the default
-// narrative).
+// `default` categories are the sparse initial selection.
 export const CATEGORIES = [
   { id: 'kills', label: 'Kills', short: 'kill', source: 'event', kinds: ['kill'] },
   // Deaths claims the SAME kind as Kills — deliberately SHARED: a death
@@ -208,8 +203,8 @@ export const CATEGORIES = [
   // non-sparse category; no new kind, so LANDMARK_KINDS/DRAW_KINDS are
   // untouched.
   { id: 'deaths', label: 'Deaths', short: 'death', source: 'event', kinds: ['kill'] },
-  { id: 'round_wins', label: 'Round wins', short: 'win', source: 'event', kinds: ['round_end'], countedOnly: true },
-  { id: 'round_starts', label: 'Round starts', short: 'start', source: 'event', kinds: ['round_start'], default: true, countedOnly: true },
+  { id: 'round_wins', label: 'Round wins', short: 'win', source: 'event', kinds: ['round_end'] },
+  { id: 'round_starts', label: 'Round starts', short: 'start', source: 'event', kinds: ['round_start'], default: true },
   { id: 'bomb', label: 'Bomb', short: 'bomb', source: 'event', kinds: ['bomb_plant', 'bomb_defuse', 'bomb_explode', 'bomb_drop', 'bomb_pickup', 'bomb_plant_begin', 'bomb_plant_abort', 'bomb_defuse_start', 'bomb_defuse_abort'] },
   // The death-drop evidence rows. Their OWN category on purpose (the
   // grenade_lands precedent): normalizeEvent REQUIRES a category to
@@ -698,10 +693,7 @@ export function killRoleFor(catIds) {
 export { roundsByNumber } from '../rounds.js';
 
 // normalizeEvent converts one typed EventRow into a landmark row.
-// opts.roundsByNumber + the category's countedOnly rule drop knife /
-// warmup round-win rows from the sparse narrative (a round the lookup
-// does not know is kept — defensive, never invented). opts.cats is the
-// ENABLED category set — the row is STAMPED with its enabled claim
+// opts.cats is the ENABLED category set — the row is STAMPED with its enabled claim
 // (rowCategory: kills-only → 'kills', deaths-only → 'deaths', both →
 // 'kills'), which is what the list chips, the export `type` column and
 // the scrubber-marker gate read; absent (every non-feed caller — the
@@ -712,15 +704,6 @@ export { roundsByNumber } from '../rounds.js';
 export function normalizeEvent(ev, opts = {}) {
   const category = rowCategory(ev, opts.cats);
   if (!category) return null;
-  const cat = categoryById(category);
-  if (cat && cat.countedOnly && opts.roundsByNumber) {
-    // The canonical rule is lib/rounds.js isCounted — legacy
-    // tolerance: every stored round is counted since the knife/warmup
-    // discard, but a pre-reprocess negative row must not enter a
-    // counted-only narrative; a round the lookup does not know is kept.
-    const r = opts.roundsByNumber.get(ev.round);
-    if (r && !isCounted(r)) return null;
-  }
   // Note on attribution: the completed plant/defuse/explode rows
   // attribute to the BOMB ENTITY (steamId ''), but the ATTEMPT
   // lifecycle rows (begin/abort) keep ev.attacker — a begin/abort IS the
@@ -759,10 +742,7 @@ export function normalizeEvent(ev, opts = {}) {
 //      live-stat row — the claim gate is a FEED concept (rowCategory)
 //      and lives only there. A kind no category claims still yields a
 //      row (bucket '' = not drawn, never a null).
-//   2. NO round policy (no countedOnly drop, no roundsByNumber): the
-//      world shows the full spatial context — the consumers that need
-//      round-visibility apply it themselves where they mean it (the
-//      scrubber-marker gate's countedOnly rule), never in the shape.
+//   2. NO round policy: the world shows the full spatial context.
 //
 // The returned row deliberately carries NO `category` field: the enabled
 // stamp is feed-only by construction, so no world consumer can read it

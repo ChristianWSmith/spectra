@@ -70,8 +70,7 @@ function parseSpans(list) {
 }
 
 // parseDoorRuns — the timeline document → the track list, or null when
-// there is none (404 = a demo without door entities — the common case —
-// or a parse before the stream existed). Each track keeps its class,
+// there is none (404 = a demo without door entities — the common case). Each track keeps its class,
 // origin and runs {s, e, st, y} (start, end, state, ABSOLUTE yaw),
 // runs sorted by start tick (defensive: the writer already sorts).
 // `st` (the transmitted m_eDoorState) rides along for provenance; the

@@ -1,5 +1,4 @@
 // Formatting helpers for the M1 views. Pure functions — no services.
-import { isCounted } from './rounds.js';
 import * as S from './strings/index.js';
 import { UTIL_DEFAULT_TICK_RATE } from './thresholds.generated.js';
 
@@ -19,17 +18,14 @@ export function intoRoundSeconds(tick, round, tickRate) {
 
 // chatClock renders a chat line's time cell: "RD12 1:23" — how far INTO
 // its round the message was said, rendered with fmtClock. Messages with
-// no containing round, in a legacy non-counted round (knife/warmup —
-// lib/rounds.js; only a pre-reprocess match still carries chat rows
-// there — discarded-round chat is never stored) or with a negative
-// offset fall back to a match-relative
+// no containing round or with a negative offset fall back to a match-relative
 // clock (tick / tickRate) — plain "m:ss", never a negative; keep it
 // simple. The raw tick stays in the cell's title tooltip. This is THE
 // chat clock: the round-relative clock a chat row's detail cell shows
 // (Replay's selected-row detail, `selected.source === 'chat'`).
 export function chatClock(c, roundByNumber, tickRate) {
   const r = (roundByNumber || new Map()).get(c.round);
-  if (r && isCounted(r)) {
+  if (r) {
     const into = intoRoundSeconds(c.tick, r, tickRate);
     // Round prefix is spelled RD everywhere (owner: "standardize round
     // spelling everywhere as RD") — RD12, never R12.

@@ -166,13 +166,11 @@ const (
 	// CS2's is unpublished, so it is an approximation (see encounter.SmokeRadius).
 	SmokeRadius = 144.0
 
-	// Loss bonus (CS2.md "Loss bonus"): a lost round pays the extracted base
-	// (cash_team_loser_bonus) plus the extracted step (cash_team_loser_bonus_consecutive_rounds)
-	// per loss in the team's count, the count capped at LossBonusMax. Every half starts the
-	// count at LossBonusStart (mp_starting_losses). The base and step are read from the
-	// game files, never written here.
-	LossBonusMax   = 4 // mp_consecutive_loss_max
-	LossBonusStart = 1 // mp_starting_losses
+	// Loss bonus (CS2.md "Loss bonus"): a lost round pays the extracted base and step
+	// (game_settings) per loss in the team's count, the count capped at LossBonusMax. Every half
+	// starts the count at the match's mp_starting_losses (matches row). None of the three is a
+	// constant here.
+	LossBonusMax = 4 // mp_consecutive_loss_max
 )
 
 // All is every threshold, in the order the generated files list them.
@@ -278,24 +276,6 @@ var All = []Entry{
 		Source:    Source{Kind: KindGame, Ref: "Plant / defuse durations (CS2)"},
 		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
 		Doc: "fixed game duration of a plant attempt (200 ticks at 64 — the ring's denominator, never the observed span)",
-	},
-	{
-		Name: "DEFUSE_DURATION_S", Value: DefuseDurationS, Unit: "s",
-		Source:    Source{Kind: KindGame, Ref: "Plant / defuse durations (CS2)"},
-		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
-		Doc: "fixed game duration of a defuse attempt without a kit (640 ticks at 64)",
-	},
-	{
-		Name: "DEFUSE_KIT_DURATION_S", Value: DefuseKitDurationS, Unit: "s",
-		Source:    Source{Kind: KindGame, Ref: "Plant / defuse durations (CS2)"},
-		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
-		Doc: "fixed game duration of a defuse attempt with a kit (320 ticks at 64); an unanswerable kit reads as no kit",
-	},
-	{
-		Name: "C4_TIMER_S", Value: C4TimerS, Unit: "s",
-		Source:    Source{Kind: KindGame, Ref: "Competitive round clock (freeze time, round time, C4 timer)"},
-		Consumers: Consumers{Go: true, JS: true}, Axis: AxisCodeConst,
-		Doc: "planted C4 timer — bombEndTick's fallback when no terminator row is loaded (never a cap over a present row)",
 	},
 	{
 		Name: "PROFILE_WINDOW_MATCHES", Value: ProfileWindowMatches, Unit: "matches",
@@ -490,12 +470,6 @@ var All = []Entry{
 		Doc: "the loss count is capped here (mp_consecutive_loss_max); the bonus tops out at $3400",
 	},
 	{
-		Name: "LOSS_BONUS_START", Value: LossBonusStart, Unit: "losses",
-		Source:    Source{Kind: KindGame, Ref: "Loss bonus"},
-		Consumers: Consumers{Go: true}, Axis: AxisCodeConst,
-		Doc: "the loss count both teams start each half at (mp_starting_losses)",
-	},
-	{
 		Name: "THROW_STRENGTH_LEFT", Value: ThrowStrengthLeft, Unit: "m_flThrowStrength",
 		Source:    Source{Kind: KindTuning, Ref: "throw strength buckets (analytics ThrowFacts): a left click reads 1"},
 		Consumers: Consumers{Go: true}, Axis: AxisCodeAnalysis,
@@ -549,14 +523,10 @@ const (
 	DoorBoundaryWindow = 128
 )
 
-// Bomb attempt durations and the C4 timer (CS2 game facts, measured on the
-// golden pool — CS2.md "Plant / defuse durations (CS2)" and "Competitive
-// round clock (freeze time, round time, C4 timer)"). The JS consumers are
-// lib/replay/bomb.js: actionDurationTicks' fixed ring denominators (never the
-// attempt's own observed span) and bombEndTick's no-terminator fallback.
+// The plant attempt's fixed game duration (CS2.md "Plant / defuse durations
+// (CS2)"). The defuse length and the planted C4 timer are NOT constants: the
+// demo carries both (rows c4TimerS / defuseS), and a value it does not carry
+// is unknown. The JS consumer is lib/replay/bomb.js (PLANT_DURATION_S).
 const (
-	PlantDurationS     = 3.125
-	DefuseDurationS    = 10
-	DefuseKitDurationS = 5
-	C4TimerS           = 40
+	PlantDurationS = 3.125
 )

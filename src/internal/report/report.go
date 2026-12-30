@@ -91,11 +91,8 @@ type MetricCells struct {
 	// deathless subject divides by 1 on both sides).
 	KDA string
 	// The W3b converting cells (design §3.1/§6.1). EntryKills/
-	// EntryDeaths fill BOTH of player.md's pairs — the opening_kills/
-	// opening_deaths twins were retired with their columns on
-	// 2026-11-18 (identical stored columns: extract incremented both in
-	// one first-blood branch, golden-proven), so entry_* is the single
-	// attribution behind both pairs.
+	// EntryDeaths fill BOTH of player.md's opening pairs: entry_* is the
+	// single stored attribution behind both.
 	Assists        string
 	EntryKills     string
 	EntryDeaths    string
@@ -138,8 +135,7 @@ var reportMetricSeeds = []struct {
 	// W3b (design §3.1/§6.1): the converting compound cells' metric
 	// halves — the scoreboard A / Openings / Trades, the player report's
 	// K/D/A A-half, both opening pairs, Trades, Best streak, Enemies
-	// flashed. entry_kills fills EVERY opening/entry K half (the
-	// opening_* twin columns retired with them, 2026-11-18),
+	// flashed. entry_kills fills EVERY opening/entry K half,
 	// entry_deaths every D half.
 	{seed: "match_assists", fill: func(c *MetricCells, s string) { c.Assists = s }},
 	{seed: "match_entry_kills", fill: func(c *MetricCells, s string) { c.EntryKills = s }},

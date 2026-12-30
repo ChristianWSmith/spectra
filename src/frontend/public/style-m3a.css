@@ -380,8 +380,8 @@
    squares — filled up to the team's bonus in that TEAM's colour (team-a /
    team-b, the column's team), unfilled slots neutral gray. The count comes from lib/econ.js lossPips() (never
    re-derived here) and the exact amount stays in the cell's title. The
-   class is deliberately NOT `econ-pip` — that name belongs to the
-   retired yellow pistol pip (pinned gone by econ-tables.dom.mjs). */
+   class is deliberately NOT `econ-pip` (econ-tables.dom.mjs pins that
+   name as gone). */
 .econ-loss-pip {
   display: inline-block;
   width: 9px;
@@ -543,8 +543,8 @@
    owner answer Q1 2026-11-16) — ONE card at the bottom of the view: the
    kind/thrower/round filters + the live count, and the throw lists of
    the selected round (or every round under "All rounds"). It replaces
-   the per-round collapsible cards — their .util-group* rules are
-   retired with them. The card itself rides .panel (flex column + 10px
+   the per-round collapsible cards (their .util-group* rules are gone).
+   The card itself rides .panel (flex column + 10px
    gap), so this class is the marker both the view and the driver
    address. The per-round toggle row and its .util-toggle* rules left
    with the selector: ONE round <select> in .util-filters now owns the

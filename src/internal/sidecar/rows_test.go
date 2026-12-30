@@ -103,8 +103,8 @@ func decodeRowsForTest(raw []byte) ([]RowFact, error) {
 	}
 	out := make([]RowFact, 0, len(doc.Rows))
 	for _, r := range doc.Rows {
-		if len(r) != 24 {
-			return nil, fmt.Errorf("replay rows: a row has %d columns, want 24", len(r))
+		if len(r) != 26 {
+			return nil, fmt.Errorf("replay rows: a row has %d columns, want 26", len(r))
 		}
 		var f RowFact
 		f.Seq, f.Tick, f.Round = int(num(r[0])), int(num(r[1])), int(num(r[2]))

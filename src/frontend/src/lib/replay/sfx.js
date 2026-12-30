@@ -70,8 +70,7 @@
 //     UNKNOWN helmet state (no stream, no slot, no alive sample) all
 //     make NO cue (silence, never a guess). Freeze-gated like every
 //     damage-adjacent cue AND counted-round-gated (only a round the
-//     lookup KNOWS as counted cues — rounds.js isCounted, the
-//     roundEndCues shape), both at cue-build time;
+//     lookup KNOWS, the roundEndCues shape), both at cue-build time;
 //   - the PLAYER sounds (footstepCues — footsteps/lands/jumps/fall
 //     damage off the sound_events rows the Replay pushed through
 //     setSoundEvents, gated against the manifest's own group keys) play
@@ -126,7 +125,7 @@
 // frontend/src/lib/sfx.test.js.
 
 import { errText } from '../services.js';
-import { inFreezeTime, isCounted, roundsByNumber } from '../rounds.js';
+import { inFreezeTime, roundsByNumber } from '../rounds.js';
 import { DETONATION_BUCKETS } from './landmarks.js';
 import { bombEndTick, ACTION_KINDS } from './bomb.js';
 import { GST_AUDIO_HINT } from './audio.js';
@@ -170,8 +169,7 @@ export const AUDIO_VOL_DEFAULT = 0.8;
 // a separate constant, because it is still the only one MUTED by
 // default: the 2026-11-10 session-mute ruling stands — the fader carries
 // the level, the session mute (stepMuted / the popover's toggle) carries
-// the silence. Still NO pref-key migration: a saved footsteps_volume
-// keeps winning over this fallback; only the fallback constant changed.
+// the silence. A saved footsteps_volume keeps winning over this fallback.
 export const FOOTSTEPS_VOL_DEFAULT = 0.8;
 
 // Internal mix calibration — GUNS_GAIN_SCALE / UTILITY_GAIN_SCALE /
@@ -279,12 +277,9 @@ export const C4_ENDING_SLOTS = Object.freeze([
 
 // SOUND_DETONATION_BUCKETS — the drawable grenade buckets that MAKE a
 // detonation sound: every bucket landmarks.js DETONATION_BUCKETS can
-// produce. It used to exclude 'decoy' (CS2 ships no decoy detonation
-// sound — see mappack soundTable); the 'decoy' bucket no longer EXISTS:
-// a decoy detonation buckets 'he' (landmarks.detonationStyle — the game
-// plays BaseGrenade.Explode, the HE files) and grenadeCues remaps the
-// cue name to "HE Grenade", so the exclusion died with the bucket. Kept
-// as the named contract the cue gate reads.
+// produce. A decoy detonation buckets 'he' (landmarks.detonationStyle — the
+// game plays BaseGrenade.Explode, the HE files) and grenadeCues remaps the
+// cue name to "HE Grenade". Kept as the named contract the cue gate reads.
 export const SOUND_DETONATION_BUCKETS = DETONATION_BUCKETS;
 
 // SFX_CUE_KINDS — every landmark EVENT kind the cue builders below read
@@ -980,9 +975,8 @@ export function slotAliveHelmetAt(index, slot, frame) {
 // NOT 'Knife' (knife kills already fire knifeCues' flesh hit, and the
 // game's knife-vs-helmet behavior is unestablished — never double-cue,
 // never guess), the freeze gate (knifeCues' rule — rounds.js
-// inFreezeTime) and the counted gate (roundEndCues' rule: a round the
-// lookup does not KNOW as counted makes nothing — knife/warmup rounds
-// never cue). Deduped by (tick|name) like every other cue list (a
+// inFreezeTime) and the known-round gate (roundEndCues' rule: a round the
+// lookup does not KNOW makes nothing). Deduped by (tick|name) like every other cue list (a
 // dink and a bare-head kill can share a tick — a trade — and stay two
 // cues; a duplicated dispatch collapses). Pure — unit-tested by
 // src/lib/sfx.test.js.
@@ -999,7 +993,7 @@ export function headshotKillCues(rows, rounds) {
     const helmet = row.victimHelmet;
     if (helmet !== true && helmet !== false) continue; // unknown → silence, never a guess
     const rnd = byNumber.get(row.round);
-    if (!rnd || !isCounted(rnd)) continue; // unknown or knife/warmup round → silence
+    if (!rnd) continue; // unknown round → silence
     if (inFreezeTime(rounds, row.tick)) continue;
     const name = helmet ? 'Headshot dink' : 'Headshot bare';
     const key = `${row.tick}|${name}`;
@@ -1136,9 +1130,8 @@ export function announcerOrder(cues) {
 //   winner 't'                     → 'terwin'  (reason-independent)
 //   winner '' + reason 'Draw'
 //     + round endTick > 0          → 'rounddraw'
-// anything else (unknown winner, a non-draw row without a winner, a
-// knife/warmup round — lib/rounds.js isCounted) makes no cue, so the
-// knife round and warmup stay silent. No freeze gate: a round_end cannot
+// anything else (unknown winner, a non-draw row without a winner) makes
+// no cue. No freeze gate: a round_end cannot
 // fall inside freeze time by construction (the round is over), unlike
 // the plant/defuse cues below. Deduped by (tick, name) like every other
 // cue list. Pure — unit-tested by src/lib/sfx.test.js.
@@ -1150,7 +1143,7 @@ export function roundEndCues(rows, rounds) {
     if (!row || !Number.isFinite(row.tick)) continue;
     if (String(row.kind || '') !== 'round_end') continue;
     const rnd = byNumber.get(row.round);
-    if (!rnd || !isCounted(rnd)) continue; // unknown or knife/warmup round → silence
+    if (!rnd) continue; // unknown round → silence
     const winner = String(rnd.winner || '');
     let name;
     if (winner === 'ct') name = 'ctwin';
@@ -1188,9 +1181,8 @@ export function roundEndCues(rows, rounds) {
 // Begin/abort rows make NOTHING (the game has no announcer line for an
 // attempt). Freeze-gated with the same rule as bombActionCues (a
 // plant/defuse cannot complete inside freeze — belt and braces for a
-// mis-stamped row), and a KNOWN non-counted round (knife/warmup) makes
-// nothing — a round the lookup does not know is kept (the canonical
-// convention in landmarks.js normalizeEvent). Deduped by (tick, name).
+// mis-stamped row). A round the lookup does not know is kept. Deduped by
+// (tick, name).
 // Pure — unit-tested by src/lib/sfx.test.js.
 export function bombAnnouncerCues(rows, rounds) {
   const names = {
@@ -1205,7 +1197,6 @@ export function bombAnnouncerCues(rows, rounds) {
     const name = names[String(row.kind || '')];
     if (!name) continue;
     const rnd = byNumber.get(row.round);
-    if (rnd && !isCounted(rnd)) continue; // knife/warmup round → silent
     if (inFreezeTime(rounds, row.tick)) continue;
     const key = `${row.tick}|${name}`;
     if (seen.has(key)) continue;
@@ -1239,7 +1230,7 @@ export function bombAnnouncerCues(rows, rounds) {
 //     carries a clinch flag → 'matchpoint', bucket 'announcer'. The flag is
 //     rules.MatchPoint over the stored TEAM scoreline (Go); this cue reads it
 //     and derives nothing (no side-based scoreline, no clinch rule here)
-//   unknown round / knife/warmup (isCounted) → NO cue
+//   unknown round → NO cue
 //   no teams row for the round (analysis pending, or the scoreline unresolved)
 //     or rounds absent (setRounds has not arrived) → silence, never a guess
 // NO freeze gate, deliberately: unlike every other cue list here this
@@ -1269,7 +1260,7 @@ export function matchPointCues(rows, rounds, teams) {
     if (!row || !Number.isFinite(row.tick)) continue;
     if (String(row.kind || '') !== 'round_start') continue;
     const rnd = byNumber.get(row.round);
-    if (!rnd || !isCounted(rnd)) continue; // unknown or knife/warmup round → silence
+    if (!rnd) continue; // unknown round → silence
     const t = byRound.get(rnd.number);
     // The clinch flags are the analysis stream's (teams block, rules.MatchPoint over the
     // stored team scoreline). No row (pending, or the round is not in the stream) is silence.
@@ -1421,15 +1412,18 @@ export function c4BeepRows(rows) {
 //             is imported, never re-implemented here;
 //   fuseEnd — the detonation timeline the cadence is measured AGAINST
 //             (c4BeepTicks stops the beeps one ending lead before it):
-//             the plant's own bomb_explode row, else the 40 s C4 timer
-//             (mp_c4timer — CS2.md). Computed through the SAME
+//             the plant's own bomb_explode row, else the plant's C4 timer
+//             (plantTimerS, read from the demo). Computed through the SAME
 //             bombEndTick call with only the explode list, so "earliest
 //             same-round terminator, 40 s fallback when none is loaded"
 //             has exactly one home. Deliberately NOT cut by a defuse: a
 //             bomb defused at half its fuse beeps at the half-fuse
 //             cadence, not a cadence racing toward a blast that never
 //             happens.
-// Null when nothing is planted or the round already resolved it.
+// Null when nothing is planted or the round already resolved it, and null when
+// the detonation timeline is unknown (no explode row and no C4 timer in the
+// demo): no countdown, no beeps, no song. The bomb still ends at its defuse or
+// the round's end (stop), and nothing is drawn as a countdown.
 // Pure — unit-tested by frontend/src/lib/sfx.test.js.
 export function c4BombAt(bombRows, tick, tr) {
   if (!bombRows || !Number.isFinite(tick) || !Number.isFinite(tr) || tr <= 0) return null;
@@ -1441,6 +1435,7 @@ export function c4BombAt(bombRows, tick, tr) {
   const stop = bombEndTick(plant, tr, bombRows.explodes, bombRows.defuses, bombRows.roundStarts);
   if (!(tick < stop)) return null;
   const fuseEnd = bombEndTick(plant, tr, bombRows.explodes, null, null);
+  if (!Number.isFinite(fuseEnd)) return null;
   return { plant, stop, fuseEnd, site: String(plant.site || '') };
 }
 

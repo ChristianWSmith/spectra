@@ -363,8 +363,7 @@ async function loadAreaEnds(matchId, genericDoc) {
 // fires.json through its HTTP route): {cells, outs}, the two projections
 // firecells.js builds — the cells Map the renderer queries and the
 // flame-out stamps world.js merges into the fire rows — or null. Fail-
-// soft like every side channel — 404 (a parse before the stream existed,
-// or no fire in a counted round), a rejected read and a malformed
+// soft like every side channel — 404 (no fire in a counted round), a rejected read and a malformed
 // document all answer null, and the renderer then draws the fixed-radius
 // circle it draws today (never a fabricated footprint).
 async function loadFireCells(matchId) {

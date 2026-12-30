@@ -55,9 +55,9 @@ func sameInts(a, b []int) bool {
 
 func TestFlipIndexesFixture(t *testing.T) {
 	for _, tc := range loadSideparity(t).Cases {
-		got := FlipIndexes(tc.Rounds, tc.Switches)
+		got := FlipIndexes(tc.Rounds, tc.Switches, 24)
 		if !sameInts(got, tc.Flips) {
-			t.Errorf("FlipIndexes(%d, %d) = %v, want %v", tc.Rounds, tc.Switches, got, tc.Flips)
+			t.Errorf("FlipIndexes(%d, %d, 24) = %v, want %v", tc.Rounds, tc.Switches, got, tc.Flips)
 			continue
 		}
 		// The era column of the fixture is derived from the flips: era[i]
@@ -77,19 +77,19 @@ func TestFlipIndexesFixture(t *testing.T) {
 }
 
 func TestFlipIndexesGuards(t *testing.T) {
-	if got := FlipIndexes(24, 0); got != nil {
+	if got := FlipIndexes(24, 0, 24); got != nil {
 		t.Errorf("no switches → %v, want nil", got)
 	}
-	if got := FlipIndexes(0, 1); got != nil {
+	if got := FlipIndexes(0, 1, 24); got != nil {
 		t.Errorf("no rounds → %v, want nil", got)
 	}
-	if got := FlipIndexes(-3, 1); got != nil {
+	if got := FlipIndexes(-3, 1, 24); got != nil {
 		t.Errorf("negative rounds → %v, want nil", got)
 	}
 	// A switch boundary at or past the end of the match is dropped: the
 	// cadence's first boundary is counted index 12 (after round 12), so a
 	// match that short contains none of the reported switches.
-	if got := FlipIndexes(2, 2); len(got) != 0 {
+	if got := FlipIndexes(2, 2, 24); len(got) != 0 {
 		t.Errorf("(2,2) → %v, want no flips (boundary 12 is past the end)", got)
 	}
 	// Boundaries are ascending and strictly inside (0, n). Expectations
@@ -99,7 +99,7 @@ func TestFlipIndexesGuards(t *testing.T) {
 	// contains all four boundaries; a shorter one drops whichever fall
 	// at or past its end.
 	n, sw := 34, 4
-	got := FlipIndexes(n, sw)
+	got := FlipIndexes(n, sw, 24)
 	for i := 1; i < len(got); i++ {
 		if got[i] <= got[i-1] {
 			t.Errorf("flips not ascending: %v", got)
@@ -146,16 +146,16 @@ func TestTeamKeyAtFixture(t *testing.T) {
 			continue
 		}
 		for i, want := range tc.TeamKeyCt {
-			if got := TeamKeyAt("ct", i, tc.Rounds, tc.Switches); got != want {
-				t.Errorf("TeamKeyAt(ct, %d, %d, %d) = %q, want %q",
+			if got := TeamKeyAt("ct", i, tc.Rounds, tc.Switches, 24); got != want {
+				t.Errorf("TeamKeyAt(ct, %d, %d, %d, 24) = %q, want %q",
 					i, tc.Rounds, tc.Switches, got, want)
 			}
 			other := "t"
 			if want == "t" {
 				other = "ct"
 			}
-			if got := TeamKeyAt("t", i, tc.Rounds, tc.Switches); got != other {
-				t.Errorf("TeamKeyAt(t, %d, %d, %d) = %q, want %q",
+			if got := TeamKeyAt("t", i, tc.Rounds, tc.Switches, 24); got != other {
+				t.Errorf("TeamKeyAt(t, %d, %d, %d, 24) = %q, want %q",
 					i, tc.Rounds, tc.Switches, got, other)
 			}
 		}
@@ -163,8 +163,8 @@ func TestTeamKeyAtFixture(t *testing.T) {
 	// The exclusion rule at the stamp's edge: anything but ct/t yields
 	// the EMPTY key — missing data is never a team.
 	for _, side := range []string{"", "CT", "ct2"} {
-		if got := TeamKeyAt(side, 0, 24, 1); got != "" {
-			t.Errorf("TeamKeyAt(%q, 0, 24, 1) = %q, want \"\"", side, got)
+		if got := TeamKeyAt(side, 0, 24, 1, 24); got != "" {
+			t.Errorf("TeamKeyAt(%q, 0, 24, 1, 24) = %q, want \"\"", side, got)
 		}
 	}
 }

@@ -35,7 +35,7 @@ var tableNotes = map[string]string{
 	// M3 analytics (derived rows).
 	"round_classifications":    "per-round buy classification with a human explanation",
 	"round_side_classes":       "per-round per-SIDE stored buy class + why (the eco rule's output — full|force|eco|save|pistol) — written by analytics.ComputeContextDeferCareer at analyze time, read verbatim by GetEconomy",
-	"round_loss_bonus":         "per-round per-SIDE CS2 loss-bonus level (analytics.LossBonus, the LossBonus derivation): loss_count = the side's team loss count before the round (+1 per loss, -1 per win, floor 0, cap LOSS_BONUS_MAX, start LOSS_BONUS_START per half) and loss_bonus = the bonus that count pays on a loss (the extracted cash_team_loser_bonus + cash_team_loser_bonus_consecutive_rounds × count) — no row = not stored (NULL on read)",
+	"round_loss_bonus":         "per-round per-SIDE CS2 loss-bonus level (analytics.LossBonus, the LossBonus derivation): loss_count = the side's team loss count before the round (+1 per loss, -1 per win, floor 0, cap LOSS_BONUS_MAX, start = the match's mp_starting_losses per half) and loss_bonus = the bonus that count pays on a loss (the extracted cash_team_loser_bonus + cash_team_loser_bonus_consecutive_rounds × count) — no row = not stored (NULL on read)",
 	"round_free_pistols":       "per-round per-SIDE value of the free spawn-issued default pistols held at freeze-time end (analytics.FreePistols, the FreePistols derivation): the extracted price per held USP-S/P2000/Glock-18 (equipment_prices; a side with an unpriced one has no row) whose recorded original owner is not another player (picked-up pistols excluded; rebought ones count) — granted, not bought; counted inside equipment value",
 	"player_round_stats":       "per-player per-round stats: KAST components, traded/survived, damage, spend",
 	"damage_credit":            "the one which-damage-counts rule per live damage event (seq = events.seq): counts (the folded damage), team_damage, self_damage, converted (a credited kill of the same tick and pair); no row for post-match damage; written by analyze",
@@ -55,7 +55,7 @@ var tableNotes = map[string]string{
 	"death_utility":            "the utility each victim held at each counted death: per kind the count and count × extracted list price (NULL when unpriced), and util_value the total; written by analyze (analytics.DeathUtility)",
 	"death_drops":              "the inferred death drops (analytics.DeathDrops, inferred not observed): one row per item a killed player dropped, keyed by the KILL event seq and kind (gun|util|kit); mag/reserve for guns, x/y/z the victim position at the kill tick. NOT an events table: every typed-event read (GetEvents, GetEvent, GetEventDetails, GetEventKeys, the multi-match read) presents each row as a weapon_drop event after its kill (seq = the kill's seq, sub 1 gun, 2 util, 3 kit) with a negative id (-rowid); written by analyze",
 	"utility_pins":             "the owner's pinned grenade throws for the utility library: a snapshot of each throw (kind, thrower, map, round, zone, origin, facing) taken at pin time, kept after its match is deleted",
-	"utility_flash_blinds":     "flash → blind pairs: each blind paired with its nearest same-thrower flash detonation at or before the blind's tick inside [detonation, detonation + 5 s] (flash_seq = the flash's utility_events.seq, blind_seq = events.seq of the blind, one row per blind), with the stored blind rule: counts (blind floor met), capped_ms (the flash-victim blind time, capped), and the kill inside the window (kill_seq = the thrower's kill, assist_seq = a teammate's kill on the thrower side)",
+	"utility_flash_blinds":     "flash → blind pairs: each blind paired with its nearest same-thrower flash detonation at or before the blind's tick inside [detonation, detonation + 5 s] (flash_seq = the flash's utility_events.seq, blind_seq = events.seq of the blind, one row per blind), with the stored blind rule: counts (blind floor met), blind_ms (the flash-victim blind time, capped), and the kill inside the window (kill_seq = the thrower's kill, assist_seq = a teammate's kill on the thrower side)",
 	"aim_shots":                "the aim facts of each live weapon_fire (AimFacts): the shooter, round, tick, weapon, utility (a grenade throw), the match tick rate, in_encounter (a sighting covers the tick) and counter_strafed (horizontal speed below the counter-strafe fraction of the weapon's max run speed; NULL when unjudged)",
 	"aim_hits":                 "the aim facts of each shot with a counted hit (AimFacts): one row per shot grouped by shooter, round, tick and weapon, with head (any hit to the head) and in_encounter",
 	"aim_encounters":           "the aim facts of each stored encounter (AimFacts): the shooter, enemy, round, span, tick rate, crosshair_deg at the sighting, the first raw damage and fire ticks from the sighting, and the time-to-damage tick and weapon inside the encounter",
@@ -137,8 +137,10 @@ var columnNotes = map[string]map[string]string{
 		"b_steam": "SteamID64 of the counterpart (victim for all kinds)",
 	},
 	"matches": {
-		"status": "queued|parsing|ready|failed",
-		"map":    "map name as extracted",
+		"status":             "queued|parsing|ready|failed",
+		"map":                "map name as extracted",
+		"mp_maxrounds":       "server mp_maxrounds the demo carried (NULL = not carried: unknown, never a default)",
+		"mp_starting_losses": "server mp_starting_losses the demo carried (NULL = not carried: unknown, never a default)",
 	},
 	"chat": {
 		"channel":   "chat channel: 'all' (renders [ALL]) | 'team' (renders the speaker's side [T]/[CT]) | '' for system messages",

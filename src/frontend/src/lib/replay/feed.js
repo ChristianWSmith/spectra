@@ -171,8 +171,7 @@ export function buildFeedQuery(matchId, filter) {
 //               tiebreak; 0 when it has none — the merge's sort is
 //               stable, so ties keep the store's own order)
 //
-// normalize's ctx: { roundsByNumber, cats } — the round index behind the
-// countedOnly rule and the enabled category set behind the enabled-claim
+// normalize's ctx: { cats }, the enabled category set behind the enabled-claim
 // stamp. Per-source scope that the row itself cannot express rides the
 // JOB (chat's `round`, sound's round bounds + player) — never a second
 // query composer (buildFeedQuery owns the events matcher).
@@ -195,7 +194,7 @@ const typedSource = {
     // cats rides the stamp: a kill row presents as 'deaths' under a
     // deaths-only selection and as 'kills' otherwise (rowCategory — the
     // list chips and the export `type` column read the stamp).
-    return normalizeEvent(row, { roundsByNumber: ctx.roundsByNumber, cats: ctx.cats });
+    return normalizeEvent(row, { cats: ctx.cats });
   },
   seqOf: (row) => row.seq,
 };
@@ -437,13 +436,11 @@ export function mergeSourceRows(rows) {
 // composeFeedRows — THE list derivation: the raw page slots → the
 // normalized, merged feed rows.
 //   pages — { [key]: { job, rows, hasMore } } (the view's one state map)
-//   ctx   — { roundsByNumber, cats }
+//   ctx   — { cats }
 // Normalization happens HERE (per source descriptor), so a row's
 // enabled-claim stamp follows the CURRENT filter even though the raw
-// rows were fetched under it too, and the countedOnly rule has the round
-// index it needs. (The old knife/warmup visibility pref is retired with
-// the discard — every stored round is counted; the feed's category
-// opt-in rules and round-range scoping are already in the query.)
+// rows were fetched under it too. (The feed's category opt-in rules and
+// round-range scoping are already in the query.)
 export function composeFeedRows(pages, ctx) {
   const rows = [];
   for (const slot of Object.values(pages || {})) {

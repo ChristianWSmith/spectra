@@ -1,35 +1,12 @@
 // Tests for the hash router (parseHash + buildHash): the base route
 // table, every match tab deep-linkable, optional
 // #/explorer/:id context ids, query-carrying routes,
-// and the legacy raw-event routes resolving to Replay's landmark feed.
+// and the replay route.
 // Run: node --test src/lib/router.test.js   (from frontend/)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseHash, buildHash, legacyTabRedirect, MATCH_TABS, MATCH_TAB_SECTIONS, MATCH_SUBTABS } from './router.js';
-
-test('the legacy Weapons link redirects to the Aim tab (CR3-070): route and hash', () => {
-  // the route lands on the Aim tab, not the Library
-  assert.deepEqual(parseHash('#/match/42/weapons'), { name: 'match', id: 42, tab: 'Aim', sub: 'weapons' });
-  assert.deepEqual(parseHash('#/match/42/weapons?back=match/42/aim'), {
-    name: 'match',
-    id: 42,
-    tab: 'Aim',
-    sub: 'weapons',
-    query: { back: 'match/42/aim' },
-  });
-  // App.svelte replaces the hash with the Aim tab's, keeping the query
-  assert.equal(legacyTabRedirect('#/match/42/weapons'), '#/match/42/aim/weapons');
-  assert.equal(legacyTabRedirect('#/match/42/weapons?back=match/42/aim'), '#/match/42/aim/weapons?back=match/42/aim');
-  // the redirect lands on the route that selects Aim's Weapons sub-tab
-  assert.deepEqual(parseHash(legacyTabRedirect('#/match/42/weapons')), { name: 'match', id: 42, tab: 'Aim', sub: 'weapons' });
-  // a non-legacy hash is left alone
-  assert.equal(legacyTabRedirect('#/match/42/aim'), null);
-  assert.equal(legacyTabRedirect('#/match/42/economy'), null);
-  assert.equal(legacyTabRedirect('#/library'), null);
-  // an unknown tab still falls through to the Library
-  assert.deepEqual(parseHash('#/match/42/nope'), { name: 'library' });
-});
+import { parseHash, buildHash, MATCH_TABS, MATCH_TAB_SECTIONS, MATCH_SUBTABS } from './router.js';
 
 test('empty/absent hash defaults to the library', () => {
   assert.deepEqual(parseHash(''), { name: 'library' });
@@ -40,9 +17,7 @@ test('empty/absent hash defaults to the library', () => {
 test('unknown hashes fall through to the library default', () => {
   assert.deepEqual(parseHash('#/nope'), { name: 'library' });
   assert.deepEqual(parseHash('#/match/abc'), { name: 'library' });
-  assert.deepEqual(parseHash('#/match/42/timeline/extra'), { name: 'library' });
   assert.deepEqual(parseHash('#/match/42/round/7x'), { name: 'library' });
-  assert.deepEqual(parseHash('#/timeline'), { name: 'library' });
   assert.deepEqual(parseHash('#/player/123'), { name: 'library' }); // not 17 digits
   assert.deepEqual(parseHash('#/compare'), { name: 'library' });
   assert.deepEqual(parseHash('#/replay/abc'), { name: 'library' });
@@ -101,24 +76,7 @@ test('the Match tabs are 9 (Weapons merged into Aim, CR3-070), with no Heatmaps 
   assert.equal('Details' in MATCH_TAB_SECTIONS, false);
   assert.equal('Heatmaps' in MATCH_TAB_SECTIONS, false);
   assert.equal(parseHash('#/match/42/positioning').tab, 'Positioning');
-  // the old Heatmaps deep link lands on Positioning, the tab that now holds the heatmaps
-  assert.deepEqual(parseHash('#/match/42/heatmaps'), { name: 'match', id: 42, tab: 'Positioning' });
-  assert.deepEqual(parseHash('#/match/42/heatmaps?cat=x'), { name: 'match', id: 42, tab: 'Positioning', query: { cat: 'x' } });
 });
-
-test('#/match/:id/round/:n — a round opens on the Rounds tab, expanded (negative rounds allowed)', () => {
-  // A round is no longer a page: the old round link lands on the Rounds tab with the round asked open.
-  assert.deepEqual(parseHash('#/match/42/round/7'), { name: 'match', id: 42, tab: 'Rounds', query: { round: 7 } });
-  assert.deepEqual(parseHash('#/match/42/round/0'), { name: 'match', id: 42, tab: 'Rounds', query: { round: 0 } });
-  // a pre-reprocess match's knife/warmup rounds carry negative indices
-  assert.deepEqual(parseHash('#/match/42/round/-3?hs=1'), { name: 'match', id: 42, tab: 'Rounds', query: { round: -3, hs: '1' } });
-  // The redirected link keeps ?back= (the origin path for the return trip).
-  const rd = parseHash('#/match/5/round/7?back=match/5/rounds');
-  assert.deepEqual(rd, { name: 'match', id: 5, tab: 'Rounds', query: { round: 7, back: 'match/5/rounds' } });
-  // An empty query string is not a query.
-  assert.equal('query' in parseHash('#/replay/5?'), false);
-});
-
 
 // The standalone Reports page is gone (owner, 2026-12-13): its hash is an
 // unknown route and falls through to the library default, like any stale hash.
@@ -166,21 +124,17 @@ test('a same-id jump between match tabs keeps route.name stable (no remount)', (
   assert.equal(to.tab, 'Economy');
   // and a tab jump inside one match is still name: 'match' (same view)
   assert.equal(parseHash('#/match/42/utility').name, 'match');
-  // A legacy-tab jump lands on replay on BOTH sides (name stays stable,
-  // the view is Replay, not Match).
-  assert.equal(parseHash('#/match/42/chat').name, 'replay');
 });
 
-test('#/timeline/:id (removed deep-link shape) falls through to the library', () => {
-  assert.deepEqual(parseHash('#/timeline/42'), { name: 'library' });
+test('routes outside the table fall through to the library', () => {
   const hashes = [
     '',
     '#',
     '#/library',
     '#/match/42',
-    '#/match/42/round/7',
+    '#/match/42/scoreboard',
     '#/player/76561198012345678',
-    '#/timeline/42',
+    '#/nope/42',
     '#/replay/42',
     '#/settings',
     '#/builder',

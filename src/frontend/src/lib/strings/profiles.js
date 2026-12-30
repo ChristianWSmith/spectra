@@ -42,10 +42,8 @@ export const profiles = {
   // PlayerProfile — the profile surface (career metrics, trend, splits
   // and match history). The fixed cards' LABELS are not chrome copy:
   // they are metricorder data (metric titles, read through
-  // composedSequence) — W13b retired statMatchesLabel / statWinPctLabel
-  // as their second home, and the unification of 2026-11-18 retired the
-  // two statTitle tooltips with their raw-card branches (every card is a
-  // metric tile now: its `labelTitle` carries the seed's own doc).
+  // composedSequence). Every card is a metric tile: its `labelTitle`
+  // carries the seed's own doc.
   h1Player: 'Player',
   trendHeading: 'Trend',
   // The trend card's metric picker (the shared SuggestInput): the one

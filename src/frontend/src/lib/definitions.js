@@ -4,9 +4,7 @@
 //
 // The GLOSSARY array below is the tooltip source: glossaryText() pulls
 // an entry's body into the *_DEF constants (Combat, Economy,
-// EconCurve). It used to double as Settings' stat-definitions glossary
-// too — the card is gone (the metrics migration owns that prose now);
-// every remaining entry exists because a *_DEF looks it up, and an entry
+// EconCurve). Every entry exists because a *_DEF looks it up, and an entry
 // with no lookup would be dead weight.
 //
 // Wording rules: generic where the exact rule is configurable (no

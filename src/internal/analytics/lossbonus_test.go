@@ -230,24 +230,6 @@ func TestFreePistolValue(t *testing.T) {
 	}
 }
 
-// TestLossBonusRulesFrom: both extracted amounts are required; the start is the
-// thresholds constant, and a missing amount yields no rules (never a default).
-func TestLossBonusRulesFrom(t *testing.T) {
-	if _, ok := LossBonusRulesFrom(nil); ok {
-		t.Error("no settings: rules reported as known")
-	}
-	if _, ok := LossBonusRulesFrom(map[string]int{models.GameSettingLossBonus: 1400}); ok {
-		t.Error("step missing: rules reported as known")
-	}
-	if _, ok := LossBonusRulesFrom(map[string]int{models.GameSettingLossBonusStep: 500}); ok {
-		t.Error("base missing: rules reported as known")
-	}
-	got, ok := LossBonusRulesFrom(map[string]int{models.GameSettingLossBonus: 1200, models.GameSettingLossBonusStep: 300})
-	if !ok || got.Base != 1200 || got.Step != 300 || got.Start != 1 {
-		t.Errorf("rules = %+v ok=%v, want base 1200 step 300 start 1", got, ok)
-	}
-}
-
 // TestLossBonusHonoursExtractedAmounts: a non-default base and step drive the bonus.
 func TestLossBonusHonoursExtractedAmounts(t *testing.T) {
 	rs := []models.RoundInfo{{Number: 1, Winner: "ct"}}
@@ -281,17 +263,72 @@ func TestFreePistolUnpricedSideHasNoRow(t *testing.T) {
 	}
 }
 
-// TestLossBonusUnknownAmountsStoreNoRows: without the extracted amounts the
-// derivation's entry stores nothing (the reader shows NULL), never a default.
-func TestLossBonusUnknownAmountsStoreNoRows(t *testing.T) {
+// TestLossBonusRulesFor: the one constructor needs all three: both extracted amounts and the
+// match's starting count. Any one missing is unknown (ok false), never a default.
+func TestLossBonusRulesFor(t *testing.T) {
+	five, full := 5, map[string]int{models.GameSettingLossBonus: 1200, models.GameSettingLossBonusStep: 300}
+	if _, ok := LossBonusRulesFor(nil, &five); ok {
+		t.Error("no settings: rules reported as known")
+	}
+	if _, ok := LossBonusRulesFor(map[string]int{models.GameSettingLossBonus: 1400}, &five); ok {
+		t.Error("step missing: rules reported as known")
+	}
+	if _, ok := LossBonusRulesFor(map[string]int{models.GameSettingLossBonusStep: 500}, &five); ok {
+		t.Error("base missing: rules reported as known")
+	}
+	if _, ok := LossBonusRulesFor(full, nil); ok {
+		t.Error("unknown mp_starting_losses: rules reported as known")
+	}
+	got, ok := LossBonusRulesFor(full, &five)
+	if !ok || got.Base != 1200 || got.Step != 300 || got.Start != 5 {
+		t.Errorf("rules = %+v ok=%v, want base 1200 step 300 start 5", got, ok)
+	}
+}
+
+// TestLossBonusHonoursMatchStart: the starting loss count is the match's own
+// mp_starting_losses. With Start 0 a side's first-round count is 0 and pays Base; with Start 3
+// it counts 3 and pays Base + 3 × Step.
+func TestLossBonusHonoursMatchStart(t *testing.T) {
+	eco := []models.RoundEconomyView{{Round: 1, Side: "ct"}, {Round: 1, Side: "t"}}
+	rs := []models.RoundInfo{{Number: 1, Winner: "ct"}}
+	for _, tc := range []struct {
+		name  string
+		rules LossBonusRules
+		count int
+		bonus int
+	}{
+		{"start0", LossBonusRules{Base: 1000, Step: 250, Start: 0}, 0, 1000},
+		{"start3", LossBonusRules{Base: 1000, Step: 250, Start: 3}, 3, 1750},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := LossBonus(eco, rs, nil, tc.rules)
+			if len(rows) != 2 {
+				t.Fatalf("rows = %d, want 2", len(rows))
+			}
+			for _, r := range rows {
+				if r.LossCount != tc.count || r.LossBonus != tc.bonus {
+					t.Errorf("%s: count %d bonus %d, want count %d bonus %d", r.Side, r.LossCount, r.LossBonus, tc.count, tc.bonus)
+				}
+			}
+		})
+	}
+}
+
+// TestLossBonusUnknownValuesStoreNoRows: an unknown amount or an unknown starting count gives no
+// rows (the reader shows NULL), never a default.
+func TestLossBonusUnknownValuesStoreNoRows(t *testing.T) {
 	rs := []models.RoundInfo{{Number: 1, Winner: "ct"}}
 	eco := []models.RoundEconomyView{{Round: 1, Side: "ct"}, {Round: 1, Side: "t"}}
 	sides := exactOf([]models.RoundPlayerSide{{Round: 1, SteamID: "a", Side: "ct"}, {Round: 1, SteamID: "b", Side: "t"}})
-	if rows := lossBonusFor(Config{}, eco, rs, sides); rows != nil {
+	five := 5
+	known := Config{GameSettings: map[string]int{models.GameSettingLossBonus: 1400, models.GameSettingLossBonusStep: 500}}
+	if rows := lossBonusFor(Config{}, &five, eco, rs, sides); rows != nil {
 		t.Errorf("no extracted amounts produced rows: %+v", rows)
 	}
-	cfg := Config{GameSettings: map[string]int{models.GameSettingLossBonus: 1400, models.GameSettingLossBonusStep: 500}}
-	if rows := lossBonusFor(cfg, eco, rs, sides); len(rows) != 2 {
-		t.Errorf("known amounts produced %d rows, want 2", len(rows))
+	if rows := lossBonusFor(known, nil, eco, rs, sides); rows != nil {
+		t.Errorf("unknown mp_starting_losses produced rows: %+v", rows)
+	}
+	if rows := lossBonusFor(known, &five, eco, rs, sides); len(rows) != 2 {
+		t.Errorf("known values produced %d rows, want 2", len(rows))
 	}
 }

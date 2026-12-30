@@ -1545,7 +1545,7 @@ func (s *AnalyticsService) GetHeatmap(matchID int64, kind string, f HeatmapFilte
 // presence raster runs server-side): true while tick sits inside a
 // round's FREEZE time — round start ≤ tick < freezeEndTick, half-open,
 // so the freeze-end frame itself is live play — and only when the row
-// carries a USABLE window (freezeEnd > start: a corrupt or legacy row may
+// carries a USABLE window (freezeEnd > start: a corrupt row may
 // ship fe ≤ start; neither may ever skip a frame it
 // does not actually know about, so both read as "no freeze"). The window
 // is the stored round clock, rounds.start_tick → rounds.freeze_end_tick

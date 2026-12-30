@@ -90,11 +90,8 @@ import { LIFETIME_OVERLAY_ALPHA, remainingLifetimeFraction } from './lifetime.js
 import { cellsAt, fireCellKey } from './firecells.js';
 import { journalCellsAt, journalExtentU, smokeVoxKey, VOX_CELL_U, VOX_CENTER } from './smokevoxels.js';
 // fmt.js chatTag — the ONE chat display rule's tag spelling (drawChat).
-// The seconds clock (fmtClock over tickSeconds) used to ride here too,
-// aliased as fmtClockSecs for the bottom playback readout's `loop:`
-// line — that readout moved to the DOM control group
-// (Replay.svelte .rp-ctrl-list), which formats the SAME times through
-// fmt.js itself; the renderer no longer owns any clock text.
+// The renderer owns no clock text: the DOM control group (Replay.svelte
+// .rp-ctrl-list) formats times through fmt.js itself.
 import { chatTag } from '../fmt.js';
 import { chartToken, onChartThemeChange } from '../chartcolors.js';
 import { teamNames, teamIdentityRole } from '../teams.js';
@@ -416,8 +413,6 @@ const TRAVEL_S = 0.1; // tracer TRAVEL — demo seconds for the dash to slide
 //                     // teleport, no slow crawl), and it is the tracer's
 //                     // WHOLE lifetime: a miss fades to 0 exactly at
 //                     // arrival, a hit stops drawing at progress ≥ 1.
-//                     // (The old 0.22 s static window retired with the
-//                     // solid line.)
 const TRACER_DASH_PX = 14; // px — the dash's LENGTH along its path: inside
 //                         // the 10–16 px "short dash" band, ~1/6 of the
 //                         // 85 px bullet reach, so the head/tail motion
@@ -436,10 +431,8 @@ const DAMAGE_FLASH_S = 0.35; // victim-hit flash window after a damage event
 // 1 − progress: exactly 0 at arrival); the stroke is the SHOOTER's side
 // color at row.frame (CT blue / T amber via teamColor; an unresolvable
 // side is white — never guessed). WHICH bullets animate: ALL of them —
-// the `draw` selection (semi every shot, auto first + every 3rd) lived
-// in bullets.js and was retired by spec ("every third tracer" rule
-// gone); gun-only and freeze-time filtering still happen there — the
-// renderer re-derives or re-gates none of it.
+// gun-only and freeze-time filtering happen in bullets.js; the renderer
+// re-derives or re-gates none of it.
 const MUZZLE_REACH = 76; // px from the tracer's ORIGIN (the fire position) —
 //                        // the reach was doubled twice over its history
 //                        // (was 38, before that 20; the original ray
@@ -977,9 +970,9 @@ export function joinBounceVerts(from, to, bounces) {
 // sidecar tracks.json, extracted per frame in internal/extract/
 // grenadepath.go). Returns the vertex list [throw, sample…, det] in tick
 // order, or NULL when no usable track exists — the caller then falls back
-// to joinBounceVerts' stored-endpoint chord (a match imported before the
-// track stream, or a projectile the sampler never saw: the chord is what
-// the replay draws today, never an error and never a guessed path).
+// to joinBounceVerts' stored-endpoint chord (the track stream is missing,
+// or a projectile the sampler never saw: the chord is what the replay
+// draws, never an error and never a guessed path).
 //
 // Samples strictly INSIDE the [throw, det] window join: the throw row's
 // own origin opens the path (it IS the stored throw position) and the
@@ -1226,8 +1219,6 @@ export function unionArcs(discs) {
 // decay to 0 at `durS` seconds of DEMO time, 0 outside the window
 // (before the event — a scrub past it — and after it). Pure, tick-only:
 // seek-correct by construction and self-clearing (nothing to reset).
-// (The tracers no longer window through it — their lifetime is the
-// TRAVEL_S travel, see strokeTracer/tracerProgress.)
 // `tickRate <= 0` or a non-finite start yields 0 (never a stuck flash).
 export function windowAlpha(tick, startTick, tickRate, durS) {
   if (!Number.isFinite(tick) || !Number.isFinite(startTick)) return 0;
@@ -1345,10 +1336,8 @@ export function heRingRadius(k, screenPerUnit, reachU) {
   return HE_RING_START_PX + kk * (maxPx - HE_RING_START_PX);
 }
 
-// fireJump — the seek/frame-jump detector — was removed with the
-// attack-edge firing indicator: tracers no longer arm from state edges
-// (bullets.js's pre-derived rows are seek-correct by construction —
-// nothing to re-seed across a scrub). Shot derivation and its own
+// Tracers come from bullets.js's pre-derived rows, which are seek-correct by
+// construction (nothing to re-seed across a scrub). Shot derivation and its
 // continuity rules are pinned by src/lib/bullets.test.js.
 
 // killEndTick — the death-marker lifetime (spec 28): an X drawn for a kill
@@ -1635,6 +1624,10 @@ export function createRenderer(
   let plants = [];
   let explodes = [];
   let defuses = [];
+  // The defuse length the demo carried for each defuse attempt, keyed by its
+  // start tick and actor (rows.json defuseS on bomb_defuse_start). The ring's
+  // denominator reads it; an attempt with no entry has no ring.
+  let defuseStartS = new Map();
   let drops = []; // bomb_drop evidence rows (carrier position — bomb.js)
   let pickups = []; // bomb_pickup evidence rows
   // round_start rows (bucket 'start') — the death-X NEXT-round
@@ -1692,14 +1685,6 @@ export function createRenderer(
   // until setKitEvidence pushes the view's build — no evidence → no
   // kit marker, never a guessed window.
   let kitWins = new Map();
-  // kitHasAt — the kit-POSSESSION probe from the same bundle (kits.js
-  // buildKitEvidence's tri-state hasKitAt(steamId, tick) → true | false |
-  // null), retained by setKitEvidence for the defuse ring's duration
-  // (bomb.js actionDurationTicks: only an answered `true` buys the 5 s
-  // denominator). null until evidence arrives / a match with no kit rows
-  // → the ring reads NO kit (10 s), the conservative side.
-  let kitHasAt = null;
-
   // --- setIcons / setVoices / setStateIndex inputs (all optional) -----------
   // icons: canonical equipment name ('C4', 'Smoke Grenade', …) → a
   // preloaded HTMLImageElement (or null when the pipeline has none for
@@ -1718,8 +1703,8 @@ export function createRenderer(
   // ruling 2026-11-17: the covering bot's dot appears and disappears in
   // exactly its card's window, and at takeover the identity hands off to
   // the controlling human with continuous positions). null = no gate
-  // pushed (every slot visible — the default for hosts/tests that predate
-  // the push; Replay always pushes).
+  // pushed (every slot visible — the default for hosts/tests that never
+  // push one; Replay always pushes).
   let slotPresence = null;
   // cameraPresence: (slot, tick) => boolean — the smart camera's framing
   // gate: the card presence rule ALONE. A radar hide (slotPresence) never
@@ -1745,9 +1730,8 @@ export function createRenderer(
   // the stage and its overlays (the export's canvas player cards, exportCards.js).
   // info = { frame, tick, cssW, cssH, dpr }. Null (the live view) = no hook.
   let postPaint = null;
-  // stateIndex: lib/replay/state.js buildStateIndex output (or null — an
-  // older import with no state stream: the carried-C4 badge degrades to
-  // nothing). Consumed through slotStateAt in drawPlayers (the badge);
+  // stateIndex: lib/replay/state.js buildStateIndex output (or null — no
+  // state stream: the carried-C4 badge degrades to nothing). Consumed through slotStateAt in drawPlayers (the badge);
   // tracers do NOT read it — they come from setBullets (bullets.js is
   // the one filter).
   let stateIndex = null;
@@ -2188,6 +2172,7 @@ export function createRenderer(
     plants = [];
     explodes = [];
     defuses = [];
+    defuseStartS = new Map();
     drops = [];
     pickups = [];
     wdrops = [];
@@ -2315,6 +2300,9 @@ export function createRenderer(
           break;
         case 'defuse':
           defuses.push(l);
+          break;
+        case 'defuse_start':
+          if (Number.isFinite(l.defuseS) && l.defuseS > 0) defuseStartS.set(`${l.tick}|${l.steamId}`, l.defuseS);
           break;
         case 'drop':
           drops.push(l);
@@ -2863,7 +2851,7 @@ export function createRenderer(
   // bullets.js deriveBullets (the ONE filter: magAmmo step = a bullet —
   // see bullets.js's header; the sfx engine gets the SAME rows, so a
   // tracer and its gunshot can never disagree). Every row animates a
-  // tracer now (the `draw` selection was retired by spec). Stored
+  // tracer. Stored
   // verbatim like setLandmarks: pure data, redraw on set; the renderer
   // re-derives NOTHING here — it only travels and paints what arrives.
   // Absent/null clears the tracers.
@@ -2889,7 +2877,7 @@ export function createRenderer(
   }
 
   // setStateIndex(index): lib/replay/state.js buildStateIndex output (or
-  // null — no state stream / older import). Only the carried-C4 badge
+  // null — no state stream). Only the carried-C4 badge
   // reads it now (slotStateAt in drawPlayers); tracers are NOT armed
   // from the state stream — they arrive pre-derived via setBullets.
   function setStateIndex(index) {
@@ -2994,21 +2982,11 @@ export function createRenderer(
   // it beside setLandmarks). ev.drops is Map<kit drop row, {from, to}>;
   // anything else (absent / malformed / a match with no kit rows) reads
   // as an EMPTY map, so drawDrops draws no kit marker — fail-soft to
-  // nothing, never a guessed window. ev.hasKitAt (the tri-state
-  // possession probe) is RETAINED too: the defuse ring's denominator
-  // (bomb.js actionDurationTicks — 5 s with a kit, 10 s without) resolves
-  // it for the defuser at the attempt's start tick. Both inputs are
-  // match-static, so a repeat push just rebuilds the same lookups.
-  //
-  // TWO-SETTER ORDERING: setBombActions builds actionBySlot (the stored
-  // intervals) and this arrives separately, in either order. The ring's
-  // duration is therefore stamped LAZILY AT DRAW, where both are in
-  // scope — no rebuild-on-arrival coupling, and whichever setter lands
-  // last just triggers the next draw with everything present. Absent
-  // hasKitAt reads as NO kit (10 s) — the conservative side.
+  // nothing, never a guessed window. The defuse ring's length no longer
+  // reads the kit probe: it is the demo's defuseS for the attempt
+  // (setLandmarks defuseStartS).
   function setKitEvidence(ev) {
     kitWins = ev && ev.drops instanceof Map ? ev.drops : new Map();
-    kitHasAt = ev && typeof ev.hasKitAt === 'function' ? ev.hasKitAt : null;
     draw();
   }
 
@@ -3382,9 +3360,8 @@ export function createRenderer(
   // one canvas total, never accumulated. The residue capture is the
   // complete set the radar pass can write (the smoothing state, plus the
   // font/align/baseline/fill/shadow the pass leaves in force — today only
-  // the smoothing fields are written here, the panel-label draw being
-  // retired 2026-12-07, but a miss must still hand the layers above
-  // exactly the state a miss has always handed them): if the radar pass
+  // the smoothing fields are written here, but a miss must still hand the
+  // layers above exactly the state a miss has always handed them): if the radar pass
   // grows a new state write, add it here — a missed field means a hit
   // would diverge from a miss.
   function snapshotRadarCache(key) {
@@ -4707,10 +4684,8 @@ export function createRenderer(
     }
   }
 
-  // stepFiring / the attack-edge arming was removed with the tracer
-  // rework: tracers no longer arm per-draw from state edges. The rows
-  // come pre-derived from setBullets (lib/replay/bullets.js — the ONE
-  // shot filter, tested in src/lib/bullets.test.js), so there is no
+  // Tracers come pre-derived from setBullets (lib/replay/bullets.js — the
+  // ONE shot filter, tested in src/lib/bullets.test.js), so there is no
   // edge state to re-seed across a seek and no per-draw detector.
 
   // hvOutline — THE high vis outline call (replay/outline.js): the two-tone 1 px line around the
@@ -5105,9 +5080,7 @@ export function createRenderer(
   }
 
   // drawBulletTracers — the bullet tracers: a traveling dash for EVERY
-  // row (the old `draw` selection — semi every shot, auto first + every
-  // 3rd — was retired by spec: "animate all tracers") — from where the
-  // shot was FIRED (the shooter's sampled position at row.frame) along
+  // row — from where the shot was FIRED (the shooter's sampled position at row.frame) along
   // that frame's yaw to r + MUZZLE_REACH: a trace of the shot's ORIGIN,
   // not of the dot, which has moved on by the time the travel paints.
   // The rows arrive pre-derived from setBullets (lib/replay/bullets.js
@@ -5399,8 +5372,7 @@ export function createRenderer(
         }
       }
 
-      // (24 retired) — the firing indicator is GONE from the dot:
-      // tracers are bullet rows (setBullets → drawBulletTracers)
+      // The firing indicator is not drawn on the dot: tracers are bullet rows (setBullets → drawBulletTracers)
       // painted UNDER the dots in draw(), not a per-dot stub armed by
       // an attack edge.
 
@@ -5428,23 +5400,20 @@ export function createRenderer(
       // round end; bomb.js actionIntervals is the pinned reference).
       // Progress is elapsed over the FIXED game duration, not the
       // interval's span (bomb.js actionDurationTicks — the registry's
-      // PLANT_DURATION_S plant, DEFUSE_DURATION_S / DEFUSE_KIT_DURATION_S
-      // defuse): the span bounds VISIBILITY only, so
+      // PLANT_DURATION_S plant, the attempt's demo defuseS defuse): the span
+      // bounds VISIBILITY only, so
       // a tapped/faked attempt shows a brief sliver instead of racing
-      // to full. The kit resolves HERE at draw — see the two-setter
-      // ordering note in setKitEvidence (setBombActions owns the
-      // interval, setKitEvidence owns hasKitAt; both are closure state
-      // by the time any frame renders). The defuser's kit is read at
-      // the attempt's START tick; null (unanswerable) → NO kit → 10 s.
+      // to full. The defuse length is the demo's defuseS on the attempt's
+      // start row (defuseStartS, filled by setLandmarks); no defuseS → no ring.
       // Drawn after the follow ring (r+4 sits inside the follow ring's
       // r+5) and before the carried-C4 badge (which the second pass
       // after the loop paints above everything).
       const actionIvs = actionBySlot.get(slot);
       if (actionIvs) {
         for (const iv of actionIvs) {
-          const kit =
-            iv.action === 'defuse' && kitHasAt ? kitHasAt(iv.steamId, iv.start) : null;
-          const p = actionProgressAt(iv, tick, actionDurationTicks(iv.action, kit, tr));
+          const defuseS =
+            iv.action === 'defuse' ? (defuseStartS.get(`${iv.start}|${iv.steamId}`) ?? null) : null;
+          const p = actionProgressAt(iv, tick, actionDurationTicks(iv.action, defuseS, tr));
           if (p == null) continue;
           drawActionRing(c.x, c.y, r + ACTION_RING_GAP, iv.action, p);
           break; // at most one live attempt per player
@@ -5510,12 +5479,9 @@ export function createRenderer(
   //                   measures no DOM either way), sized to this ONE
   //                   occupant: a small icon cell (~36 px, below) that
   //                   exists only while theater mode is on (the region
-  //                   is empty otherwise). It used to be the control
-  //                   group's 0.28 × cssW share (7450c5b, when
-  //                   .rp-ctrl-list sat TOP-LEFT); b5d21bf moved that
-  //                   group bottom-right and left this button behind —
-  //                   keeping the share skewed the score box rightward
-  //                   whenever the stage narrowed (events panel open).
+  //                   is empty otherwise). The control group does not
+  //                   reserve a share of cssW: the score box would skew
+  //                   rightward whenever the stage narrowed.
   //   top-center    — score + round clock box (drawHUD), HUD_PAD anchors.
   //   top-right     — kill feed (drawKillFeed), KILL_FEED_EDGE anchors —
   //                   the gameplay record: it NEVER ellipsizes, and the
@@ -5523,10 +5489,9 @@ export function createRenderer(
   //                   measured FIRST every frame (killFeedLayout) and the
   //                   box lays into [leftBound, feedLeft − SCORE_FEED_GAP].
   //   bottom-left   — in-game chat (drawChat), KILL_FEED_EDGE anchors.
-  //                   The bottom playback readout that used to
-  //                   stack above it is gone: follow / loop / skip-freeze
-  //                   / camera / packNote are DOM rows of the control
-  //                   group, so snapshots carry gameplay only.
+  //                   Follow / loop / skip-freeze / camera / packNote are
+  //                   DOM rows of the control group, so snapshots carry
+  //                   gameplay only.
   //   bottom-right  — CONTROL GROUP, DOM (Replay.svelte .rp-ctrl-list):
   //                   right/bottom 8 px, max-width 0.28 × stage — at its
   //                   widest its left edge lands at 72% of the stage,
@@ -5652,7 +5617,8 @@ export function createRenderer(
       if (!l || l.round !== roundNumber || !Number.isFinite(l.tick)) continue;
       if (tick < l.tick) continue;
       const end = bombEndTick(l, tr, explodes, defuses, roundStarts);
-      if (tick <= end) return end;
+      // An unknown end (no timer in the demo, no terminator) has no countdown.
+      if (tick <= end && Number.isFinite(end)) return end;
     }
     return null;
   }
@@ -5799,8 +5765,8 @@ export function createRenderer(
   // its segments out around the SCORE segment — scoreLineLayout pins it
   // dead-center of the box so unequal team names pad the shorter side
   // instead of pushing the score off-center; the default 'left' keeps
-  // each line's own HUD_PAD inset (the retired bottom readout's style —
-  // every current caller centers, both spellings stay).
+  // each line's own HUD_PAD inset (every current caller centers; both
+  // spellings stay).
   // `metrics` (optional) is the caller's measureLine pass for these
   // lines — pass it whenever the caller already measured (drawHUD's
   // centered box), so a box never measures the same line twice; `w` the
@@ -6461,9 +6427,7 @@ export function createRenderer(
   // corner (adjacent to the edge) and the stack grows upward on the feed's PITCH. Returns { rows, top } where `top`
   // is the stack's top edge — cssH when nothing is in scope (the empty
   // rows short-circuit drawChat before `top` matters). The bottom-left
-  // corner is the CHAT's alone now: the playback readout that used to
-  // stack 8 px above this moved to the DOM control group, so nothing
-  // else reads `top`.
+  // corner is the CHAT's alone: nothing else reads `top`.
   function chatLayout() {
     if (!hud || !hud.round || !Number.isFinite(hud.round.number)) return { rows: [], top: cssH };
     const st = engine.state;
@@ -6709,8 +6673,8 @@ export function createRenderer(
     // entities at the followed player — a mismatched frame that NOTHING
     // repaints while PAUSED (the engine's per-frame draw stops and the
     // smart settle loop is disabled while following), which is why one
-    // zoom used to snap it back (input.js's zoomAt → draw is a second
-    // draw whose key now reads the follow-recentred camera). With the
+    // zoom would snap it back (input.js's zoomAt → draw is a second
+    // draw whose key reads the follow-recentred camera). With the
     // camera final before ANY layer paints, the radar key, the radar
     // paint and the entities all read ONE camera in one draw — and
     // radarMoving() sees follow motion on the frame it happens instead

@@ -154,7 +154,6 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   const killsRamp = $derived(cb ? HEAT_STOPS_CB : HEAT_STOPS);
   const zoneNote = $derived.by(() => {
     if (!showZones || !zoneMeta) return '';
-    if (zoneInfo.status === 'reextract') return S.fill(S.heatmaps.zonesReextract, { map });
     if (zoneInfo.status === 'missing') return S.fill(S.heatmaps.zonesMissing, { map });
     return '';
   });

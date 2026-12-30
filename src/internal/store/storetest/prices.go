@@ -21,8 +21,6 @@ var CompetitiveGameSettings = map[string]int{
 // weapon-data extraction does: through ApplyExtraction, the production
 // price writer (the extraction carries the prices and their sides in
 // one payload and publishes the prospective fingerprints beside them).
-// store.SetEquipmentPrices had no production caller — the extraction
-// writes the table inline — so tests reach the same path through here.
 //
 // The fingerprints are derived from the NEW prices before the write,
 // exactly as the extraction computes them, because a price-changing

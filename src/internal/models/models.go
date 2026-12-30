@@ -368,6 +368,11 @@ type Match struct {
 	// messages dispatch as normal chat events when ParseOptions.NetKey is
 	// set), so this counter is the only provenance the UI has for the "chat possibly encrypted" lock chip.
 	EncryptedMessages int `json:"encryptedMessages"`
+	// MpMaxRounds and MpStartingLosses are the server settings the demo carries
+	// (the mp_maxrounds and mp_starting_losses convars, read at parse end). Nil =
+	// the demo did not carry the convar: the value is unknown, never a default.
+	MpMaxRounds      *int `json:"mpMaxRounds"`
+	MpStartingLosses *int `json:"mpStartingLosses"`
 	// CopyState is the fs-derived demo-copy state ("copied" | "external" |
 	// "missing" — library.CopyState*). SERVICE-OWNED: the store never
 	// fills it; MatchService.GetMatch stamps it from Importer.CopyState

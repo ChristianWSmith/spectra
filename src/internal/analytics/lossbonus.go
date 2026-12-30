@@ -8,30 +8,32 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/thresholds"
 )
 
-// LossBonusRules are the loss bonus amounts one LossBonus walk runs under: Base is the
-// bonus at loss count 0 (cash_team_loser_bonus), Step the amount added per loss in the
-// count (cash_team_loser_bonus_consecutive_rounds), Start the count both teams begin each
-// half at (mp_starting_losses). Base and Step are extracted; Start is the thresholds
-// constant.
+// LossBonusRules are the loss bonus numbers one LossBonus walk runs under: Base is the bonus
+// at loss count 0 (cash_team_loser_bonus), Step the amount added per loss in the count
+// (cash_team_loser_bonus_consecutive_rounds), Start the count both teams begin each half at
+// (the match's mp_starting_losses). Base and Step are extracted from the game files; Start is
+// the match's own.
 type LossBonusRules struct {
 	Base, Step, Start int
 }
 
-// LossBonusRulesFrom returns the rules for the extracted game settings, or false when
-// either amount is absent (the walk then has no rules and stores no rows, never a guess).
-func LossBonusRulesFrom(settings map[string]int) (LossBonusRules, bool) {
+// LossBonusRulesFor is the one constructor of LossBonusRules: Base and Step from the extracted
+// game settings, Start from the match's mp_starting_losses (nil = unknown). It returns false
+// when any of the three is unknown, and the walk then stores no rows, never a guess.
+func LossBonusRulesFor(settings map[string]int, startingLosses *int) (LossBonusRules, bool) {
 	base, okBase := settings[models.GameSettingLossBonus]
 	step, okStep := settings[models.GameSettingLossBonusStep]
-	if !okBase || !okStep {
+	if !okBase || !okStep || startingLosses == nil {
 		return LossBonusRules{}, false
 	}
-	return LossBonusRules{Base: base, Step: step, Start: thresholds.LossBonusStart}, true
+	return LossBonusRules{Base: base, Step: step, Start: *startingLosses}, true
 }
 
-// lossBonusFor is the LossBonus derivation's entry under a Config: the walk runs under the
-// extracted amounts (cfg.GameSettings). Without them the derivation stores no rows.
-func lossBonusFor(cfg Config, eco []models.RoundEconomyView, rounds []models.RoundInfo, exact map[int]map[string]string) []models.RoundLossBonus {
-	rules, ok := LossBonusRulesFrom(cfg.GameSettings)
+// lossBonusFor is the LossBonus derivation's entry under a Config and the match's starting
+// count: the walk runs under the extracted amounts (cfg.GameSettings) and the match's
+// mp_starting_losses. Any unknown value stores no rows.
+func lossBonusFor(cfg Config, startingLosses *int, eco []models.RoundEconomyView, rounds []models.RoundInfo, exact map[int]map[string]string) []models.RoundLossBonus {
+	rules, ok := LossBonusRulesFor(cfg.GameSettings, startingLosses)
 	if !ok {
 		return nil
 	}
@@ -47,13 +49,13 @@ func freePistolsFor(cfg Config, gear []models.FreezeGearItem, exact map[int]map[
 // LossBonus derives round_loss_bonus: for every economy row (round, side)
 // whose round is a counted round, the side's CS2 loss-bonus level — the
 // team's loss count BEFORE the round and the bonus that count pays on a loss
-// (CS2.md "Loss bonus"; the amounts are the extracted rules, the cap is
-// thresholds.LossBonusMax, declared by the LossBonus derivation).
+// (CS2.md "Loss bonus"; the amounts are the extracted rules and the match's starting count, the
+// cap is thresholds.LossBonusMax, declared by the LossBonus derivation).
 //
 // The walk:
 //   - a per-TEAM loss count: +1 after a loss, -1 after a win (floor 0, cap
 //     LossBonusMax — mp_consecutive_loss_aversion = 1, a win steps down);
-//   - every half starts both teams at rules.Start (mp_starting_losses);
+//   - every half starts both teams at rules.Start (the match's mp_starting_losses);
 //   - a lost round pays rules.Base + rules.Step × count.
 //
 // Sides are not teams: they swap at every side switch, so the walk tracks

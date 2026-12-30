@@ -39,9 +39,7 @@ export const economy = {
   pistolSub: 'pistol wins held next round',
   gapSub: 'avg winner − loser equip per round',
   // The card LABELS and TOOLTITS come from the metric definition now
-  // (title = the catalog's label, doc = the card's Formula tooltip) —
-  // the card-set migration (owner 2026-11-18) retired the hardcoded
-  // label/title/no-force-buys strings with the composed cards.
+  // (title = the catalog's label, doc = the card's Formula tooltip).
 
   // provenance chips (the summary cards — the table's inferred
   // markers left with its footnote, 2026-11-18)

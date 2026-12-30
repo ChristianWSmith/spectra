@@ -62,7 +62,7 @@ To re-check an entry, run its check. If the number changed, change the written v
 
 - **Meaning.** The loss count after which the loss bonus stops growing. With $1400 at count 0 and $500 per loss, the top is $3400.
 - **Copies.** `src/internal/thresholds/thresholds.go`, `LossBonusMax` (written value, Go only). The amounts are not repeated in code: `src/frontend/src/lib/econ.js` comments name the convars.
-- **Not in this list.** The base and step are not constants. `cash_team_loser_bonus` (1400) and `cash_team_loser_bonus_consecutive_rounds` (500) are read from the install's `gamemode_competitive.cfg` (`src/internal/mappack/gamesettings.go`, stored in `game_settings`, the LossBonus derivation's input). Without them no `round_loss_bonus` rows are stored. The same file sets `mp_starting_losses` to 1, which is still `LossBonusStart` in `thresholds.go` and is not yet read from the file.
+- **Not in this list.** The base and step are not constants. `cash_team_loser_bonus` (1400) and `cash_team_loser_bonus_consecutive_rounds` (500) are read from the install's `gamemode_competitive.cfg` (`src/internal/mappack/gamesettings.go`, stored in `game_settings`, the LossBonus derivation's input). Without them no `round_loss_bonus` rows are stored. The starting count is the match's own `mp_starting_losses` (the matches row, from the demo), not a constant. If the match does not carry it, no `round_loss_bonus` rows are stored.
 - **Source.** CS2.md, "Loss bonus": a public money wiki and Valve's convar list.
 - **Disagreement to settle.** The code comment names `mp_consecutive_loss_max` for the cap. CS2.md names `mp_consecutive_loss_aversion` for the step down after a win. Settle which convar does what when re-checking.
 - **If outdated.** The loss-bonus analysis (`round_loss_bonus`) is wrong for teams on long losing streaks.
@@ -104,7 +104,7 @@ To re-check an entry, run its check. If the number changed, change the written v
 
 - **Meaning.** The beep rate of the planted C4 at fraction p of the beeping span: g(p) = 1.04865 · e^(0.24402·p + 1.76380·p²) beeps per second, about 1.05 a second right after the plant and about 7.8 a second (128 ms apart) at p = 1, where the ending sound starts. `c4BeepRate` in `src/frontend/src/lib/replay/sfx.js` evaluates it, and `c4BeepTicks` maps the span to the detonation minus the ending's lead.
 - **Copies.** `src/frontend/src/lib/replay/sfx.js`, `c4BeepRate` (the only copy of the fit). `c4BeepTicks` in the same file uses it.
-- **Source.** A community fit to CS:GO's 45 s fuse (gritter.nl, "csgo bomb beep pattern", 2020-07-21). Not measured in CS2. The curve is evaluated against CS2's 40 s timer (`C4_TIMER_S`), so the shape is taken from CS:GO and the timing is not claimed to match CS2.
+- **Source.** A community fit to CS:GO's 45 s fuse (gritter.nl, "csgo bomb beep pattern", 2020-07-21). Not measured in CS2. The curve is evaluated against the planted C4 timer the demo carries (`c4TimerS`, 40 s in CS2), so the shape is taken from CS:GO and the timing is not claimed to match CS2.
 - **If outdated.** The replay's beeps come too fast or too slow over the fuse, and the warning begins at the wrong pace.
 - **Check.** Probably: the real beep spacing in a CS2 recording of a planted bomb, compared with the curve over the same span. Confidence: low. Not yet run.
 

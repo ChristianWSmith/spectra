@@ -16,8 +16,7 @@
   //
   // Sub-tab state is DURABLE NAVIGATION STATE, so it lives in the route
   // query (AGENTS "State placement"; the PlayerProfile `?tab=` shape):
-  // `#/zones?tab=rules`. The route NAME stays `zones` — no legacy
-  // redirect (router.js legacyTabRedirect precedent), so warm.js's
+  // `#/zones?tab=rules`. The route NAME stays `zones`, so warm.js's
   // 'zones' entry and the router pins hold — and ?map/?set keep working
   // beside it. Absent `?tab=` shows Zones, which keeps today's URLs
   // behaving exactly as before; an unknown `?tab=` value falls back to
