@@ -26,6 +26,7 @@ func seedTickRateMatch(t *testing.T, st *store.Store, name string, tickRate floa
 	em.Match.Path = "/d/" + name + ".dem"
 	em.Match.SHA256 = "sha-" + name
 	em.Match.TickRate = tickRate
+	em.Voice = models.VoiceProvenance{Status: models.VoiceAbsent}
 	id, err := st.CreateMatchRow(em.Match.Path, em.Match.SHA256, 1)
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
@@ -56,6 +57,19 @@ func behindMatches(t *testing.T, st *store.Store) int {
 		t.Fatalf("CountMatches(behind): %v", err)
 	}
 	return n
+}
+
+// stampTalkSegments writes the CommSegments stamp an import's talk-segment step writes
+// before the compute pass (no voice here, so no rows).
+func stampTalkSegments(t *testing.T, st *store.Store, id int64) {
+	t.Helper()
+	cfp, err := CommSegmentsFingerprint()
+	if err != nil {
+		t.Fatalf("CommSegmentsFingerprint: %v", err)
+	}
+	if err := st.WriteDerivation(id, store.CommSegmentsDerivation, cfp, []models.CommSegment(nil), store.Stamped(store.ReplaceCommSegmentsTx)); err != nil {
+		t.Fatalf("stamp the talk segments: %v", err)
+	}
 }
 
 // publishedTickRates reads the distinct tick rates the last publish wrote
@@ -100,6 +114,7 @@ func TestPublishedFingerprintsMatchEachMatchTickRate(t *testing.T) {
 	}
 	cfg := ConfigFrom(in.Config, in.Buy, 0) // ComputeContextDeferCareer fills each match's rate from its row
 	for _, id := range []int64{defaultID, otherID} {
+		stampTalkSegments(t, st, id)
 		if err := ComputeContextDeferCareer(context.Background(), st, id, cfg, nil); err != nil {
 			t.Fatalf("ComputeContextDeferCareer(%d): %v", id, err)
 		}
@@ -129,6 +144,7 @@ func TestRuleChangeSendsNonDefaultRateMatchBehind(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAnalysisInput: %v", err)
 	}
+	stampTalkSegments(t, st, id)
 	if err := ComputeContextDeferCareer(context.Background(), st, id, ConfigFrom(in.Config, in.Buy, 0), nil); err != nil {
 		t.Fatalf("ComputeContextDeferCareer: %v", err)
 	}
