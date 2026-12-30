@@ -563,7 +563,7 @@ console.log('O. images: add, paste, refuse, limit, remove, save lock, draft, edi
     if (!String(url).startsWith('/api/annotation-media/')) return realFetch(url, init);
     uploads.push(init.body);
     if (hold) await hold;
-    const text = await init.body.text();
+    const text = await new Response(init.body).text();
     if (text.startsWith('SVG')) return new Response('image_unsupported\n', { status: 422 });
     return new Response(JSON.stringify({ sha256: Buffer.from(text).toString('hex').padEnd(64, '0').slice(0, 64), mime: 'image/png', width: 8, height: 6 }), { status: 201 });
   };
@@ -677,7 +677,7 @@ console.log('P. a note of 30 images: add in one go, save, reload in order, remov
   const digestOf = (d) => Buffer.from('PNG-' + d).toString('hex').padEnd(64, '0').slice(0, 64);
   globalThis.fetch = async (url, init) => {
     if (!String(url).startsWith('/api/annotation-media/')) return realFetch(url, init);
-    const text = await init.body.text();
+    const text = await new Response(init.body).text();
     return new Response(JSON.stringify({ sha256: Buffer.from(text).toString('hex').padEnd(64, '0').slice(0, 64), mime: 'image/png', width: 8, height: 6 }), { status: 201 });
   };
   // Names p1 … p29, and p1 again as the thirtieth: the same picture twice is kept twice.

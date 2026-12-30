@@ -133,3 +133,11 @@ test('imagesOf reads a note\'s images in order and [] for none; alt text names t
   assert.deepEqual(imagesOf(null), []);
   assert.equal(imageAltText(1, 3), 'Image 1 of 3');
 });
+
+test('stopTicksOf is the notes\' ticks ascending, and leaves the store list alone', async () => {
+  const { stopTicksOf } = await import('./notes.js');
+  const list = [{ tick: 900 }, { tick: 100 }, { tick: 100 }];
+  assert.deepEqual(stopTicksOf(list), [100, 100, 900]);
+  assert.deepEqual(list.map((r) => r.tick), [900, 100, 100], 'the input order is kept');
+  assert.deepEqual(stopTicksOf(null), []);
+});

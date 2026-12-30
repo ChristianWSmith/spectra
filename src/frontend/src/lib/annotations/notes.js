@@ -53,6 +53,12 @@ export function restingRecords(records, ticks, frame, playing) {
   return records.filter((r) => noteFrame(ticks, r.tick) === frame).sort(compareRecords);
 }
 
+// stopTicksOf(records) — the ticks the replay pauses on, ascending: the engine's stop list. A copy, so the
+// store's own list is not reordered.
+export function stopTicksOf(records) {
+  return Array.isArray(records) ? records.map((r) => r.tick).sort((a, b) => a - b) : [];
+}
+
 // notePercent(frames, frame) is a note's place on the scrubber, in percent. The range input runs
 // frame 0 … frames-1 linearly, so this is the same mapping the scrubber uses.
 export function notePercent(frames, frame) {

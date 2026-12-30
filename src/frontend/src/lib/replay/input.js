@@ -115,7 +115,7 @@ export function attachReplayInput({
     if (isActive && !isActive()) return; // collapsed to the mini dock
     if (e.metaKey || e.ctrlKey || e.altKey) return; // browser/app shortcuts
     // A focused component that already handled the key wins (a
-    // LandmarkRow role=button preventDefaults its own Space).
+    // role=button row preventDefaults its own Space).
     if (e.defaultPrevented) return;
     if (isTextEntry(e)) return; // typing swallows every key
     if (e.repeat && !REPEATABLE.has(e.key)) return; // no strobing toggles

@@ -31,7 +31,7 @@
     subscribeActiveZones, zoneEpoch, listedPlayers, teamNames,
     seed, remember, ZonesRadar, HeatControls, ErrorBanner, readDimUnitAsReady, ZONE_KIND_GROUPS,
     filterKey, teamIdsFor, fetchFilter, zoneDefaults, zoneUnit,
-    zoneDrill, zoneRegion, heatRegionTakesBBox, ZoneEvents, zoneRasterName,
+    zoneRegion, heatRegionTakesBBox, ZoneEvents, zoneRasterName,
   } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -60,8 +60,46 @@
   // The kind and format the generated figures were READ under: the radar's labels,
   // shape and colours follow these, so they move only on Generate (a live kind
   // change re-labels nothing). The dirty gate and the stale line stay on the live kind.
-  let shownKind = $state(zoneSeed.kind);
-  let shownFormat = $state('int');
+  let shownKind = $state(zoneSeed.shownKind);
+  let shownFormat = $state(zoneSeed.shownFormat);
+  // The filter the generated figures were READ under (fetchFilter's wire shape). The zone popup
+  // reads this same population, so a control moved after Generate never moves the list.
+  let shownFilter = $state(zoneSeed.shownFilter);
+  // Combined re-seed + write-through (viewstate.svelte.js), the HeatmapCard pattern: the host's
+  // {#if} chain reuses this panel when only the key changes, so a key change applies the NEW
+  // key's record (defaults when it has none) and writes nothing. While the key is unchanged,
+  // every control and figure change writes through, so a remount restores the same panel.
+  // genRun: the Generate run counter (see HeatmapCard): a read that is no longer the latest, or
+  // whose key changed while it was out, lands nothing.
+  let genRun = 0;
+  let zoneLastKey = zoneSeed.key;
+  $effect(() => {
+    const k = registryKey;
+    // Every field is READ before the branch, so this effect tracks the whole record on every
+    // run (the restore branch included): a later control change still writes through.
+    const snap = { kind, player, team, finalTeam, roundFrom, roundTo, layer, unit, lastKey, readEpoch, shownKind, shownFormat, shownFilter };
+    if (k !== zoneLastKey) {
+      zoneLastKey = k;
+      genRun++;
+      loading = false;
+      const s = seed(k, zoneDefaults());
+      kind = s.kind;
+      player = s.player;
+      team = s.team;
+      finalTeam = s.finalTeam;
+      roundFrom = s.roundFrom;
+      roundTo = s.roundTo;
+      layer = s.layer;
+      unit = s.unit;
+      lastKey = s.lastKey;
+      readEpoch = s.readEpoch;
+      shownKind = s.shownKind;
+      shownFormat = s.shownFormat;
+      shownFilter = s.shownFilter;
+      return;
+    }
+    remember(k, snap);
+  });
 
   const metricName = $derived(player ? `match_zone_${kind}` : `match_zone_all_${kind}`);
   // The read's subject: the picked player, or '' for the aggregate rows.
@@ -112,21 +150,16 @@
   // The metric catalog (the figure's format): an empty Map until it lands.
   const format = $derived((catalog.get(metricName) || {}).format || 'int');
 
-  // A zone click opens the results set (the full-screen list, ZoneEvents) for that zone's events,
-  // the same as the Maps and Profile zone click: the region's box and the filter the heatmap's
-  // region click would send (zoneDrill = heatRegionFilter's projection of the rendered kind, no
-  // cell pad). The rendered kind decides the rows: an HE detonation lists no kills, K/D lists
-  // kills and deaths. A row in the popup opens the replay at its tick; the click does not navigate.
+  // A zone click opens the results set (the full-screen list, ZoneEvents) for that zone's events:
+  // the zone's box, and the filter the figures were generated under (shownFilter), so the list
+  // is the population the clicked figure counts. The rendered kind (shownKind) decides the rows.
+  // A row in the popup opens the replay at its tick; the click does not navigate.
   let zoneRequest = $state(null);
   function onZoneRegion(zone, kindNow) {
-    if (!context.matchId || !heatRegionTakesBBox(kindNow)) return;
+    if (!context.matchId || !shownFilter || !heatRegionTakesBBox(kindNow)) return;
     const box = zoneRegion(zone);
-    const drill = zoneDrill(
-      { kind: kindNow, player, team, roundFrom, roundTo, steamIds: teamIdsFor(roster, finalTeam) },
-      zone,
-    );
-    if (!box || !drill) return;
-    zoneRequest = { kind: kindNow, box, filter: drill.filter };
+    if (!box) return;
+    zoneRequest = { kind: kindNow, box, filter: { ...shownFilter } };
   }
 
   // The map's active zone set: the zones of the radar, in the set's own order. SUBSCRIBED
@@ -207,6 +240,10 @@
       error = S.heatmaps.roundRangeError;
       return;
     }
+    const run = ++genRun;
+    const runKey = registryKey;
+    // The values this read is sent under: lastKey records THESE, never the live controls after the await.
+    const sent = { kind, player, team, finalTeam, roundFrom, roundTo };
     loading = true;
     error = '';
     const sel = layer;
@@ -222,6 +259,7 @@
       // heatmap's wire shape exactly: the same HeatmapFilter fields.
       const filter = fetchFilter({ roundFrom, roundTo, player, team, steamIds: teamIds }, packLayers[sel], sel);
       const rows = await settledValue(spectra.stateful.getZoneValues(context.matchId, kind, filter));
+      if (run !== genRun || runKey !== registryKey) return;
       // A zone-set write landed while this read was in flight: HOLD the applied
       // figures (the old set's names over its own numbers is one coherent frame)
       // until its delivery lands — and dirty stays up either way, because the
@@ -230,16 +268,19 @@
         unit = zoneUnit(rows);
         shownKind = issuedKind;
         shownFormat = issuedFormat;
-        lastKey = filterKey(kind, player, team, finalTeam, roundFrom, roundTo, sel);
+        shownFilter = filter;
+        lastKey = filterKey(sent.kind, sent.player, sent.team, sent.finalTeam, sent.roundFrom, sent.roundTo, sel);
         readEpoch = zoneEpoch();
       }
     } catch (e) {
+      if (run !== genRun || runKey !== registryKey) return;
       unit = null;
+      shownFilter = null;
       lastKey = '';
       readEpoch = 0;
       error = errText(e);
     } finally {
-      loading = false;
+      if (run === genRun) loading = false;
     }
   }
 
@@ -247,6 +288,7 @@
   // controls stay as they are; no fetch).
   function clearRead() {
     unit = null;
+    shownFilter = null;
     lastKey = '';
     readEpoch = 0;
     error = '';

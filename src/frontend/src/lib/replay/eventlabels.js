@@ -1,12 +1,10 @@
 // eventlabels.js — THE generic-event labeler (Replay's display text).
 //
 // A generic event's payload is an untyped JSON blob. Replay reads the stored
-// payload (generic.json, the feed's kinds) and derives the row's who and label
-// here, at read time: display text belongs to Replay, not to import (AGENTS
-// "Where does a value live?"). The rules are the ones the import used to apply
-// (the Go labeler it replaced, library/eventlabels.go): payload shapes vary by
-// game build, and unparsable payloads degrade to the compact k=v fallback,
-// never to an error.
+// payload (generic.json) and derives the row's who and label here, at read
+// time: display text belongs to Replay, not to import (AGENTS "Where does a
+// value live?"). Payload shapes vary by game build, and unparsable payloads
+// degrade to the compact k=v fallback, never to an error.
 //
 // labelGenericEvent(name, payload) → { who, label }
 //   who   = the payload's player name when it has one ("" otherwise);

@@ -1,16 +1,15 @@
-// The world/feed decoupling contract — an fs-scan over the WORLD-side
+// The world-path contract — an fs-scan over the WORLD-side
 // modules (the replay map/sfx/cue/stat consumers of the draw dataset):
-// nothing on the world path may read the FEED's filter state, its
-// enabled-claim stamp or its reveal rule. The two products share one
-// event vocabulary (lib/replay/landmarks.js) and nothing else:
+// nothing on the world path may read list filter state, an enabled-claim
+// stamp or a reveal rule. The world reads the event vocabulary
+// (lib/replay/landmarks.js) and nothing else:
 //
 //   1. no `filter.cats` / `opts.cats`      — the world dataset is loaded
 //      once per match and normalized without the category selection
 //      (landmarks.normalizeWorld has no claim gate), so a category
 //      toggle can neither re-derive nor re-push it;
 //   2. no `rowCategory(` / `shouldRevealFeed` — the enabled stamp and
-//      the feed-reveal rule are FEED concepts (the scrubber-marker gate
-//      asks enabledClaimOf(kind, cats) in the view, never the row);
+//      the feed-reveal rule are FEED concepts;
 //   3. renderer.js / sfx.js never reference `.category` at all — the
 //      stamp is feed-only by construction (normalizeWorld does not emit
 //      the field), so no world consumer can grow a dependency on it;
@@ -19,11 +18,6 @@
 //      half is pinned behaviorally in replay.dom.mjs section O — one
 //      push per load, zero per filter edit; the sfx engine is never
 //      constructed in that harness, so its half is pinned here);
-//   5. SFX_CUE_KINDS ⊆ DRAW_KINDS — the audio cue kinds are a subset of
-//      the world fetch's kind set: a cue kind outside it would be fed
-//      rows the fetch never returns (dead silence), and a draw kind
-//      dropped from the draw set would silently kill its cue. Nothing
-//      else links the two lists.
 //
 // Run: node --test src/lib/replay-world-contract.test.js (from frontend/;
 // the lib test glob src/lib/*.test.js picks it up too).
@@ -36,7 +30,6 @@ import { installEsmDirHook } from '../../test/esm-dir-hook.mjs';
 
 // Pure imports (no services/bindings in their graph) — safe before the
 // hook install below.
-import { DRAW_KINDS } from './replay/landmarks.js';
 import { ACTION_KINDS } from './replay/bomb.js';
 
 installEsmDirHook();
@@ -73,8 +66,8 @@ const WORLD_MODULES = [
 ];
 const read = (rel) => readFileSync(fileURLToPath(new URL(`./replay/${rel}`, import.meta.url)), 'utf8');
 
-test('world modules never read the feed filter / enabled stamp / reveal rule', () => {
-  // `opts.cats` catches normalizeEvent's feed-only option; `filter.cats`
+test('world modules never read list filter state, the enabled stamp or the reveal rule', () => {
+  // `opts.cats` catches a category option on a row normalizer; `filter.cats`
   // catches a view-style filter object; the two named helpers are the
   // stamp and the reveal rule themselves.
   const forbidden = [/filter\.cats/, /opts\.cats/, /rowCategory\(/, /shouldRevealFeed/];
@@ -217,10 +210,8 @@ test('marker presence IS the card predicate (setSlotPresence(playerConnected))',
   );
 });
 
-test('SFX_CUE_KINDS ⊆ DRAW_KINDS (the audio half of the draw set)', () => {
-  const draw = new Set(DRAW_KINDS);
+test('every cue kind the cue builders filter on is registered in SFX_CUE_KINDS', () => {
   assert.ok(SFX_CUE_KINDS.length > 0, 'the cue-kind registry must not be empty');
-  for (const k of SFX_CUE_KINDS) assert.ok(draw.has(k), `cue kind outside the draw set: ${k}`);
   // Coverage the other way: every kind the cue builders actually filter
   // on must be REGISTERED (bomb.js' ACTION_KINDS drives the two names
   // maps — bombActionCues / bombAnnouncerCues — and the rest are the

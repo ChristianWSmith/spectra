@@ -1135,11 +1135,9 @@
            "probably just a multi-select is good enough") — it replaces
            the three toggle-button lines: a trigger opens ONE checkbox
            panel with two labelled groups (Origin / Type) over the SAME viewstate booleans and the SAME debounced
-           list read below — all four SERVER-side. The FilterBar
-           vein — the control commits, the parent owns the filter state,
-           the debounced refetch follows — without reusing FilterBar
-           itself (that is the landmark feed's conditional-fields
-           panel). Dismissal is the canonical Popover's (Escape /
+           list read below — all four SERVER-side. The control commits,
+           the parent owns the filter state, and the debounced refetch
+           follows. Dismissal is the canonical Popover's (Escape /
            outside pointerdown); focus returns to the trigger on Escape
            only. -->
       <div class="bld-search-row">

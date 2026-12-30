@@ -17,7 +17,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   import ErrorBanner from './ErrorBanner.svelte';
   import HeatmapLayer from './HeatmapLayer.svelte';
   import HeatControls from './HeatControls.svelte';
-  import { KIND_GROUPS, heatDefaults, filterKey, teamIdsFor, fetchFilter, regionFilter } from '../heatmapshared.js';
+  import { KIND_GROUPS, heatDefaults, filterKey, teamIdsFor, fetchFilter, regionPad } from '../heatmapshared.js';
 
   // The heatmap card: the controls, the radar (HeatmapLayer, zone outlines), the
   // legend and the region drill. It holds NO match-bound logic: the host passes the
@@ -353,10 +353,18 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   // so on a key change the record for the NEW key is applied (fresh defaults
   // when it has none) and nothing is written. While the key is unchanged
   // every control/raster change writes through.
+  // genRun: the Generate run counter. A read whose run is no longer the latest, or whose key
+  // changed while it was out, lands nothing (its result and its error are dropped).
+  let genRun = 0;
   let heatLastKey = heatSeed.key;
   $effect(() => {
     const k = heatKey;
+    // Every field is READ before the branch, so this effect tracks the whole record on every run
+    // (the restore branch included): a control changed after a key change still writes through.
+    const snap = { kind, player, team, finalTeam, roundFrom, roundTo, layer, grid, gridLayer, lastKey, gen, showZones };
     if (k !== heatLastKey) {
+      genRun++;
+      loading = false;
       // Another match without a remount: apply its record (defaults
       // when it has none) and do not write — the entry keeps exactly
       // what was applied, so the old match's raster/controls can never
@@ -377,7 +385,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
       showZones = s.showZones;
       return;
     }
-    remember(k, { kind, player, team, finalTeam, roundFrom, roundTo, layer, grid, gridLayer, lastKey, gen, showZones });
+    remember(k, snap);
   });
 
   // The heavy fetch fires only on Generate — never on control changes.
@@ -396,6 +404,10 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
       error = S.heatmaps.roundRangeError;
       return;
     }
+    const run = ++genRun;
+    const runKey = heatKey;
+    // The values this read is sent under: lastKey records THESE, never the live controls after the await.
+    const sent = { kind, player, team, finalTeam, roundFrom, roundTo };
     loading = true;
     error = '';
     regionNote = '';
@@ -415,18 +427,21 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     try {
       // The pack's own z band for the selected floor (see fetchFilter).
       const filter = fetchFilter({ roundFrom, roundTo, player, team, steamIds: teamIds }, l, sel);
-      grid = await generate(kind, filter);
+      const raster = await generate(kind, filter);
+      if (run !== genRun || runKey !== heatKey) return;
+      grid = raster;
       gridLayer = sel;
-      lastKey = filterKey(kind, player, team, finalTeam, roundFrom, roundTo, sel);
+      lastKey = filterKey(sent.kind, sent.player, sent.team, sent.finalTeam, sent.roundFrom, sent.roundTo, sel);
       // …and the population that fetch selected travels WITH the raster
       // (the record keeps grid/gridLayer/lastKey/gen together).
       gen = genSel;
     } catch (e) {
+      if (run !== genRun || runKey !== heatKey) return;
       grid = null;
       gen = null; // no raster → no generating settings (never a stale pair)
       error = errText(e);
     } finally {
-      loading = false;
+      if (run === genRun) loading = false;
     }
   }
 
@@ -527,14 +542,16 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   // (heatRegionTakesBBox — presence, and any future bbox-less kind) lists
   // nothing: the gate reads the predicate, never a kind name — HeatmapLayer
   // hides the click affordance for the SAME predicate.
-  function onRegionClick(bbox, value, source) {
+  // The cell's value (HeatmapLayer's callback argument) is not needed: a region drill
+  // names no endpoint, so the list reads the same kinds whatever the cell holds.
+  function onRegionClick(bbox, _value, source) {
     const carries = heatRegionTakesBBox(src.kind);
     if (!carries) {
       regionChip = S.heatmaps.regionNotApplied;
       regionNote = S.fill(S.heatmaps.noEventRows, { kind: src.kind });
       return;
     }
-    const { pad } = regionFilter(src, value, source, grid);
+    const pad = regionPad(source, grid);
     const applied = {
       minX: bbox.minX - pad,
       minY: bbox.minY - pad,

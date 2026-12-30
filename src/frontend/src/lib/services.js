@@ -913,13 +913,6 @@ export async function settleAssetRun(final) {
   if (closed) publishRun(closed);
 }
 
-// --- Cross-view navigation ---------------------------------------------------
-// Durable event-navigation context (filters, scope, selected landmark,
-// initial tick) rides the ROUTE QUERY — see lib/router.js and
-// lib/replay/landmarks.js parseLandmarkFilter/serializeLandmarkFilter.
-// Every writer navigates with query params, so deep links, refresh and
-// back/forward all preserve context by construction.
-
 // --- AnalyticsService (M3) ---------------------------------------------------
 
 export function getAnalysisConfig() {
@@ -1196,12 +1189,6 @@ export function getProfileClutches(steamId) {
     ProfileService.GetProfileClutches(steamId),
   );
 }
-
-// The landmark feed's filter state lives in the route query
-// (lib/replay/landmarks.js parseLandmarkFilter — {cats, roundFrom,
-// roundTo, steamId, side, team, weapon, distMin, distMax, headshotOnly,
-// bbox}). Heatmap click →
-// nav(buildHash('/replay/'+id, serializeLandmarkFilter({bbox}))).
 
 // --- MetricsService (M5) -----------------------------------------------------
 

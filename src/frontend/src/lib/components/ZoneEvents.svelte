@@ -2,7 +2,7 @@
   // ZoneEvents — the heat-events list popup a zone click opens on the Profile, Maps and
   // Match Zones panels. It is the list HeatmapCard's region drill opens (the same
   // getCareerHeatmapEvents / getMapHeatmapEvents / getMatchHeatmapEvents read, paged,
-  // HeatEventsPreview as the popup), fed a zone's region (zoneDrill / zoneRegion) instead
+  // HeatEventsPreview as the popup), fed a zone's region (zoneRegion) instead
   // of a drawn box.
   //
   //   scope    { kind:'career', steamId, window, map, side }, { kind:'map', map } or

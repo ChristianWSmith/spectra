@@ -162,7 +162,7 @@ test('the full drag path: gesture → world box emitted AS-IS + anchor value', (
   // The drawn box runs past the raster on every side — NOT clipped: the
   // region IS the gesture (the view pads only a 'cell' emission).
   assert.deepEqual(box, { minX: -40, minY: -460, maxX: 460, maxY: 40 });
-  // The anchor cell's value rides along (kd sign source in Heatmaps.onRegion).
+  // The anchor cell's value rides along (HeatmapLayer's callback argument).
   const anchor = clientToWorld(tf, RECT, 10, 10, 1024, 1024);
   assert.equal(cellAt(GRID, anchor).value, 13);
   // A gesture that misses the raster entirely: the region is STILL the

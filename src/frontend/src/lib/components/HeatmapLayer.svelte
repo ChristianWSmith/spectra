@@ -74,7 +74,7 @@
     zoneMeta = null,
     // Region drill callback: (bbox, value, source) — `source` is 'drag'
     // (the drawn world rect, queried as-is) or 'cell' (the clicked cell,
-    // which the view expands by grid.pad). See Heatmaps.onRegion.
+    // which the view expands by grid.pad). See HeatmapCard's onRegionClick.
     onRegion = () => {},
     // false: no region drill on this radar (the Profile Positioning card, which has no
     // drill). The drag box and the cell click are off; the card passes it from onRegion.
@@ -95,7 +95,7 @@
   } = $props();
 
   // The ONE drill affordance predicate (lib/heatkinds.js — generic: any
-  // future bbox-less kind is covered here and in Heatmaps.onRegion, never
+  // future bbox-less kind is covered here and in HeatmapCard's onRegionClick, never
   // a kind-name special case in either place) — AND a raster to drill:
   // before the first Generate a drag yields no result at all, so the
   // crosshair (which promises one) and the "Drag a box" title stay off
@@ -634,7 +634,7 @@
   // shared by the bare click and the rubber-band drag.
   //
   // Two gestures, one drill — the callback's THIRD argument names which
-  // (Heatmaps.onRegion pads only a 'cell'):
+  // (HeatmapCard's onRegionClick pads only a 'cell'):
   //   • a BARE CLICK (pointer down + up with under 4px of movement) emits
   //     the CELL containing the point — exactly what the map did before the
   //     drag existed, snapped to cell size;
@@ -790,7 +790,7 @@
   // The bare click: the cell containing the point (heatselect's cellAt —
   // row-major, row 0 at grid.minY, missing value outside the raster).
   // 'cell' tags the emission so the view applies grid.pad to THIS shape
-  // only (the pad's contract is the clicked cell — see Heatmaps.onRegion).
+  // only (the pad's contract is the clicked cell — see HeatmapCard's onRegionClick).
   // Through the composed transform, so a click lands on the cell under
   // the cursor at any zoom.
   function emitCell(clientX, clientY, rect) {
