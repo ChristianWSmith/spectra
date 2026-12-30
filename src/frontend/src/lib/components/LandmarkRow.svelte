@@ -131,7 +131,7 @@
   {:else if row.source === 'chat'}
     <!-- THE chat display rule: linked name, channel/side tag, ': ' + text
          (fmt.chatTag — [ALL] always, [T]/[CT] only for team chat with a
-         resolved side; no tag → the legacy `name: text` line). -->
+         resolved side; no tag → the plain `name: text` line). -->
     {@render person(row.steamId, row.who)}{#if chatTagText}{' '}{chatTagText}{/if}: {row.label}
   {:else if row.who}
     <!-- Generic rows carry no id — link only when the caller's resolver

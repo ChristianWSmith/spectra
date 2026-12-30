@@ -49,8 +49,7 @@ let {
   // round page — the host decides what "open round N" means there (a
   // seek, a filter, …). Null (no shipped caller passes it — Replay
   // always supplies one) keeps the canonical
-  // nav(buildHash('/match/…/round/…')) behavior — that legacy link now
-  // redirects to the Rounds tab.
+  // nav(buildHash('/match/…/round/…')) behavior, which opens the Rounds tab.
   onselect = null,
 } = $props();
 
