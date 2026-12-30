@@ -174,6 +174,10 @@ type Meta struct {
 	// SideSwitches is the match's recorded side-switch count (MatchFacts).
 	SideSwitches int `json:"sideSwitches"`
 
+	// MpMaxRounds is the match's regulation length (the demo's mp_maxrounds); nil when the
+	// demo did not carry it, and the replay then draws no separators (nothing assumed).
+	MpMaxRounds *int `json:"mpMaxRounds"`
+
 	// TeamNames are the two clan names the demo recorded (MatchFacts), by
 	// side: "" when the demo recorded none (readers show their neutral name).
 	TeamNames TeamNames `json:"teamNames"`
@@ -267,6 +271,7 @@ type MatchFacts struct {
 	DurationTicks int
 	Map           string
 	SideSwitches  int
+	MpMaxRounds   *int
 	TeamNames     TeamNames
 	Roster        []RosterEntry
 	Rounds        []RoundFact

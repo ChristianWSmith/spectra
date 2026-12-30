@@ -824,3 +824,32 @@ func TestBoundaryRowsFollowNextRound(t *testing.T) {
 		t.Errorf("generic rows = %d, want 0 after a discarded boundary", len(b.generic))
 	}
 }
+
+// TestSwitchRoundClearsGunBaselineByMatchLength: the gun baseline is cleared at the half
+// switch of the match's own regulation. With mp_maxrounds 30 that is counted round index 15,
+// not the golden 12; with the length unknown nothing is cleared.
+func TestSwitchRoundClearsGunBaselineByMatchLength(t *testing.T) {
+	run := func(reg *int, idx int) bool {
+		a := newAgg()
+		a.meta.mpMaxRounds = reg
+		for i := 0; i <= idx; i++ {
+			a.roundStart(1000*(i+1), false, false, 115, "BOMB TARGET")
+			if i < idx {
+				a.roundEnd(1000*(i+1)+500, "ct", "CTWin", "", 64)
+			}
+		}
+		a.gunPrev = map[*common.Player][]models.InventoryItem{}
+		a.roundStart(1000*(idx+2), false, false, 115, "BOMB TARGET")
+		return a.gunPrev == nil
+	}
+	thirty := 30
+	if !run(&thirty, 14) {
+		t.Errorf("reg 30: baseline not cleared at counted index 15 (the half switch)")
+	}
+	if run(&thirty, 11) {
+		t.Errorf("reg 30: baseline cleared at index 12, which is not a switch for 30 rounds")
+	}
+	if run(nil, 14) {
+		t.Errorf("unknown regulation: baseline cleared, want nothing assumed")
+	}
+}

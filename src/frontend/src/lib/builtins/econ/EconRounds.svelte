@@ -287,7 +287,7 @@
     open = toggleExpanded(open, round);
   }
 
-  const sepFlags = $derived(separatorFlags(rows.map((r) => ({ number: r.round }))));
+  const sepFlags = $derived(separatorFlags(rows.map((r) => ({ number: r.round })), src.maxRounds));
 
   function winnerName(r) {
     return roundWinnerName(rounds, r.round, names);

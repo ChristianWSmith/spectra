@@ -15,6 +15,7 @@
     rounds: src.rounds,
     names: src.names,
     sideSwitches: src.sideSwitches,
+    maxRounds: src.maxRounds,
   });
 </script>
 
@@ -37,7 +38,7 @@
   {#if sub === null || sub === 'rounds'}
     <spectra.Child
       name="match-economy-rounds"
-      props={{ rows: view.rows, rounds: view.rounds, names: view.names, sideSwitches: view.sideSwitches, back, expandRound }}
+      props={{ rows: view.rows, rounds: view.rounds, names: view.names, sideSwitches: view.sideSwitches, maxRounds: view.maxRounds, back, expandRound }}
     />
   {/if}
 </div>

@@ -464,7 +464,9 @@ func (a *agg) roundStart(tick int, warmup, pregame bool, timeLimit int, objectiv
 	a.currentRound++
 	a.discarding = !counted
 	if counted {
-		if rules.IsSwitchRound(len(a.rounds)) {
+		// The regulation length is read at the RoundStart handler (a.meta.mpMaxRounds);
+		// unknown assumes no switch round, so no gun baseline is cleared here.
+		if reg := a.meta.mpMaxRounds; reg != nil && rules.IsSwitchRound(len(a.rounds), *reg) {
 			// A side switch clears every player's guns at round start. Clearing
 			// the baseline makes the FrameDone diff seed silently on this
 			// round's first frame, so the reset is never read as a drop.
