@@ -11,8 +11,7 @@
 
 import { layerIndexForZ } from '../replay/layers.js';
 
-// Image px between side-by-side panels. Must equal replay/renderer.js LAYER_GAP; the geometry
-// test pins the two against each other.
+// Image px between side-by-side panels. The renderer imports it.
 export const LAYER_GAP = 32;
 
 // Samples per curved line when a curve is flattened to a polyline for hit tests.
