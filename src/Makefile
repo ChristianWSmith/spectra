@@ -212,7 +212,7 @@ bindings: deps
 
 # test-full — THE canonical full suite (AGENTS.md "Canonical full suite"): Go vet, lint and tests,
 # then the frontend's test:all (the node unit suite, every DOM harness, the production build).
-# Run it before a commit that touches either side, and before any push to main.
+# Reserved for the run before a push to main; commits and integrations use test-auto-fast.
 test-full: | frontend/dist bindings $(WINE_HOST_DEPS)
 	$(MAKE) vet lint test
 	$(NOWARN) deadscan -- $(DEADSCAN_CMD) -js frontend/src,frontend/test
