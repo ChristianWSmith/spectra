@@ -26,7 +26,7 @@ func writeOtherWorld(t *testing.T, dir, mapName string) {
 // TestStillKeyStableForEqualCameras: the cache key is the map plus every camera
 // input in shortest round-trip form. Cameras whose floats are equal (however
 // they were computed) share a key; a camera one ulp away, or one that differs
-// only in crouching, or a different map, does not.
+// only in eye height, or a different map, does not.
 func TestStillKeyStableForEqualCameras(t *testing.T) {
 	three, ten := 3.0, 10.0
 	a := Camera{Feet: [3]float64{0.3, 100, -64}, Yaw: 33.5, Pitch: -7.25}
@@ -42,10 +42,10 @@ func TestStillKeyStableForEqualCameras(t *testing.T) {
 	if stillKey("testmap", a) == stillKey("testmap", oneUlp) {
 		t.Fatal("cameras one ulp apart collide on the key")
 	}
-	crouch := a
-	crouch.Crouched = true
-	if stillKey("testmap", a) == stillKey("testmap", crouch) {
-		t.Fatal("crouched and standing cameras collide on the key")
+	standing, crouched := a, a
+	standing.EyeZ, crouched.EyeZ = 64, 46
+	if stillKey("testmap", standing) == stillKey("testmap", crouched) {
+		t.Fatal("different eye heights collide on the key")
 	}
 }
 

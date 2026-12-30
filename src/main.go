@@ -1210,9 +1210,7 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		return
 	}
 	sub, tail, hasTail := strings.Cut(rem, "/")
-	// "fires" belongs here too: its case below was unreachable without it
-	// (the fire-cell stream's route 404'd at this guard) — fixed while
-	// adding "smokevoxels".
+	// "fires" belongs here too: its case below is unreachable without it.
 	if sub != "positions" && sub != "meta" && sub != "voice" && sub != "state" &&
 		sub != "tracks" && sub != "fires" && sub != "doors" &&
 		sub != "events" && sub != "sounds" && sub != "generic" && sub != "rows" && sub != "analysis" && sub != "details" {
@@ -1270,7 +1268,7 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 	case "state":
 		// Sparse player-state records (state.go). A match without the
 		// stream has no state.bin — ErrNoState is absence, not a
-		// failure (404, same as a missing sidecar).
+		// failure (404: the match has no state stream).
 		from, _ := strconv.Atoi(r.URL.Query().Get("from"))
 		to, _ := strconv.Atoi(r.URL.Query().Get("to"))
 		buf, err := rd.ReadStateRange(from, to)
@@ -1289,8 +1287,7 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		}
 	case "tracks":
 		// Per-tick grenade flight tracks (sidecar tracks.go): the raw
-		// JSON document. A match without them (a parse before the stream
-		// existed, or no grenade flights) is 404 — absence, and the
+		// JSON document. A match with no grenade flights is 404 — absence, and the
 		// replay draws the straight chord between the stored endpoints.
 		doc, err := sidecar.ReadTracks(matchDir)
 		if errors.Is(err, sidecar.ErrNoTracks) {
@@ -1308,9 +1305,8 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		}
 	case "fires":
 		// Per-frame inferno cell streams (sidecar fires.go): the raw
-		// JSON document. A match without them (a parse before the stream
-		// existed, or no fire in a counted round) is 404 — absence, and
-		// the replay draws the fixed-radius circle it draws today.
+		// JSON document. A match with no fire in a counted round is 404 —
+		// absence, and the replay draws the fixed-radius circle.
 		doc, err := sidecar.ReadFires(matchDir)
 		if errors.Is(err, sidecar.ErrNoFires) {
 			http.NotFound(w, r)
@@ -1361,9 +1357,8 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 	case "doors":
 		// The per-match door pose timeline (sidecar doors.go): the raw
 		// JSON document (pose runs only; the door state spans are in
-		// analysis). A match without it (a parse before the stream
-		// existed, or a demo whose entity stream carried no doors — the
-		// common case) is 404 — absence, and Replay shows no door poses.
+		// analysis). A match whose demo carried no doors is 404 — absence,
+		// and Replay shows no door poses.
 		doc, err := sidecar.ReadDoors(matchDir)
 		if errors.Is(err, sidecar.ErrNoDoors) {
 			http.NotFound(w, r)

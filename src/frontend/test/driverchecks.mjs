@@ -1914,7 +1914,10 @@ export const EXPECTED = {
   // 100 → 123 (utility library still and filter gaps): a superseded pending still is aborted by a second
   // pin, the still cache survives a popup close and reopen (no refetch) and a different pin fetches its own,
   // two kind groups off together, and a pinned map with no extracted pack gets no map button.
-  'utility-library.dom.mjs': 123,
+  // 123 → 130 (utility still eye height): the still's request carries the pin's own eye height (no
+  // detail_json lookup), and a pin with no eye height sends no request, shows the unavailable text in
+  // the overlay, and has no Save button or error state; switching to a pin with an eye loads its still.
+  'utility-library.dom.mjs': 130,
   // utility-chips (2026-12-21, the throw chips): NEW at 23 — ThrowChips on its own across the throw
   // states (stance, strength, jump, the speed bands, the direction glyph and its title), and the match
   // view's UtilLogRow rendering the same chips for each state (a plain run: 23 ok lines, exit 0).

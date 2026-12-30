@@ -26,7 +26,7 @@ package store
 // inputs already carry subject_key = '', and mapDimSumText's GROUP BY
 // r.subject_key, r.dim keeps that one row.
 //
-// The k/d seeds compose the pool macros with {{KD_FOLD}}, the retired zone
+// The k/d seeds compose the pool macros with {{KD_FOLD}}, the zone
 // K/D shape (kills ÷ max(deaths, 1), NULL when both are 0).
 //
 // The kind→population table below is the SQL twin of main's heatmap admit
@@ -257,7 +257,7 @@ func mapDimSumText(name string) string {
 		" WHERE :map_name <> '''' GROUP BY r.subject_key, r.dim"
 }
 
-// zoneKDFoldText is {{KD_FOLD}}: the retired zone K/D shape over the k and
+// zoneKDFoldText is {{KD_FOLD}}: the zone K/D shape over the k and
 // d CTEs (each yielding subject_key, dim, value) — kills ÷ deaths with the
 // death floor of one, NULL only when neither side has a value.
 const zoneKDFoldText = ", dims AS (SELECT subject_key, dim FROM k UNION SELECT subject_key, dim FROM d)" +

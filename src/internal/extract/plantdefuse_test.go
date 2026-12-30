@@ -23,7 +23,7 @@ func TestPlantDefuseLifecycleKinds(t *testing.T) {
 	a.bombPlantBegin(100, "A", 76561198000000001, "planter")
 	a.genericEvent("bomb_beginplant", 100, `{"userid":4,"site":1}`)
 	a.bombPlantAborted(120, 76561198000000001, "planter")
-	a.bombDefuseStart(200, "B", 76561198000000002, "defuser", true)
+	a.bombDefuseStart(200, "B", 76561198000000002, "defuser", true, nil)
 	a.genericEvent("bomb_begindefuse", 200, `{"userid":5,"site":2}`)
 	a.bombDefuseAborted(210, 76561198000000002, "defuser")
 	a.flushRaw()

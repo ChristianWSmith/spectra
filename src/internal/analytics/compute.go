@@ -299,8 +299,12 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// The side-switch derivation (TeamSides): the only place a side becomes a team. Classify
 	// places its pistol rounds with the switch indexes it stores, and round_side_classes takes
 	// each side's team key from it.
-	teamSides := TeamSides(rounds, eco, sides, playerSides, m.SideSwitches, m.ScoreCT, m.ScoreT)
-	classes, sideClasses := Classify(eco, rounds, freeze, cfg, teamSides.Flips)
+	reg := 0 // the match's mp_maxrounds; unknown (0) derives no switch, team or pistol cadence
+	if m.MpMaxRounds != nil {
+		reg = *m.MpMaxRounds
+	}
+	teamSides := TeamSides(rounds, eco, sides, playerSides, m.SideSwitches, m.ScoreCT, m.ScoreT, reg)
+	classes, sideClasses := Classify(eco, rounds, freeze, cfg, teamSides.Flips, reg)
 	for i := range sideClasses {
 		sideClasses[i].Team = teamSides.SideTeam(sideClasses[i].Round, sideClasses[i].Side)
 	}
@@ -358,10 +362,12 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// The CS2 loss-bonus level per side (round_loss_bonus) and the held free
 	// spawn-issued pistol value per side (round_free_pistols): both derived
 	// here from the stored facts, never at ingest or read time.
-	if err := stamp(env, "LossBonus", LossBonus(eco, rounds, sides), store.Stamped(store.ReplaceRoundLossBonusTx)); err != nil {
+	// The loss bonus starts each half at the match's mp_starting_losses and runs under the extracted
+	// amounts. Any unknown value stores no rows: the bonus is unknown for that match, never assumed.
+	if err := stamp(env, "LossBonus", lossBonusFor(cfg, m.MpStartingLosses, eco, rounds, sides), store.Stamped(store.ReplaceRoundLossBonusTx)); err != nil {
 		return err
 	}
-	if err := stamp(env, "FreePistols", FreePistols(gear, sides), store.Stamped(store.ReplaceRoundFreePistolsTx)); err != nil {
+	if err := stamp(env, "FreePistols", freePistolsFor(cfg, gear, sides), store.Stamped(store.ReplaceRoundFreePistolsTx)); err != nil {
 		return err
 	}
 	if err := stamp(env, "KillCredit", credits, store.Stamped(store.ReplaceKillCreditTx)); err != nil {

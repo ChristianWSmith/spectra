@@ -206,7 +206,7 @@ test('isNavEnabled: Match is the only gated action — the other memory-backed o
   for (const h of [
     '#/match/5',
     '#/match/5/scoreboard',
-    '#/match/5/round/7',
+    '#/match/5/rounds',
     '#/replay/5?cat=chat&tick=100',
   ]) {
     assert.equal(isNavEnabled(byLabel.Match, { lastMatchHash: h }), true, h);

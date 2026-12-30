@@ -102,7 +102,7 @@ func TestRenderTexturedTriangleUsesTexture(t *testing.T) {
 			return nil
 		},
 	}
-	img, st := renderFrame(scene, Camera{}, 320, 180)
+	img, st := renderFrame(scene, Camera{EyeZ: 64}, 320, 180)
 	if st.TexturedTriangles != 1 {
 		t.Fatalf("textured triangles = %d, want 1", st.TexturedTriangles)
 	}
@@ -122,7 +122,7 @@ func TestUntexturedFallbackWhenTextureSourceAbsent(t *testing.T) {
 		Names:   []string{"wall"},
 		Texture: nil,
 	}
-	img, st := renderFrame(scene, Camera{}, 320, 180)
+	img, st := renderFrame(scene, Camera{EyeZ: 64}, 320, 180)
 	if st.Triangles != 1 {
 		t.Fatalf("triangles drawn = %d, want 1", st.Triangles)
 	}

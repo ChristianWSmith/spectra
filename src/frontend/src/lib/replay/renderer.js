@@ -90,11 +90,8 @@ import { LIFETIME_OVERLAY_ALPHA, remainingLifetimeFraction } from './lifetime.js
 import { cellsAt, fireCellKey } from './firecells.js';
 import { journalCellsAt, journalExtentU, smokeVoxKey, VOX_CELL_U, VOX_CENTER } from './smokevoxels.js';
 // fmt.js chatTag — the ONE chat display rule's tag spelling (drawChat).
-// The seconds clock (fmtClock over tickSeconds) used to ride here too,
-// aliased as fmtClockSecs for the bottom playback readout's `loop:`
-// line — that readout moved to the DOM control group
-// (Replay.svelte .rp-ctrl-list), which formats the SAME times through
-// fmt.js itself; the renderer no longer owns any clock text.
+// The renderer owns no clock text: the DOM control group (Replay.svelte
+// .rp-ctrl-list) formats times through fmt.js itself.
 import { chatTag } from '../fmt.js';
 import { chartToken, onChartThemeChange } from '../chartcolors.js';
 import { teamNames, teamIdentityRole } from '../teams.js';
@@ -1222,8 +1219,6 @@ export function unionArcs(discs) {
 // decay to 0 at `durS` seconds of DEMO time, 0 outside the window
 // (before the event — a scrub past it — and after it). Pure, tick-only:
 // seek-correct by construction and self-clearing (nothing to reset).
-// (The tracers no longer window through it — their lifetime is the
-// TRAVEL_S travel, see strokeTracer/tracerProgress.)
 // `tickRate <= 0` or a non-finite start yields 0 (never a stuck flash).
 export function windowAlpha(tick, startTick, tickRate, durS) {
   if (!Number.isFinite(tick) || !Number.isFinite(startTick)) return 0;
@@ -1322,26 +1317,27 @@ export function shotBloom(tick, startTick, tickRate, anchorR) {
 // heRingRadius — the HE blast ring's radius in css px at loop progress k
 // (age / its duration, in [0, 1]). It grows from the old 4 px start to the
 // blast's own size on screen: the larger of the old 24 px maximum and
-// HE_BLAST_REACH_U world units at this zoom (screenPerUnit: css px per
-// world unit at the blast's panel, the playerDotRadius basis). So the
-// ring never shrinks below today's size, and zoomed in it reaches the
-// real reach. A null or non-positive screenPerUnit keeps the fixed 24 px
-// (no pack transform). Pure — head-tested in src/lib/renderer.test.js.
+// reachU world units at this zoom (screenPerUnit: css px per world unit at
+// the blast's panel, the playerDotRadius basis). So the ring never shrinks
+// below today's size, and zoomed in it reaches the real reach. reachU is the
+// extracted HE blast reach (game_settings weapon_hegrenade.m_flRange); the
+// caller draws no HE circle when it is unknown. A null or non-positive
+// screenPerUnit keeps the fixed 24 px (no pack transform). Pure — head-tested
+// in src/lib/replay/renderer.test.js.
 export const HE_RING_START_PX = 4;
 export const HE_RING_MIN_MAX_PX = 24;
-export const HE_BLAST_REACH_U = 350; // weapon_hegrenade m_flRange (CS2.md)
-export function heRingRadius(k, screenPerUnit) {
+export function heRingRadius(k, screenPerUnit, reachU) {
   const kk = Math.max(0, Math.min(1, Number.isFinite(k) ? k : 0));
   const reachPx =
-    Number.isFinite(screenPerUnit) && screenPerUnit > 0 ? HE_BLAST_REACH_U * screenPerUnit : 0;
+    Number.isFinite(screenPerUnit) && screenPerUnit > 0 && Number.isFinite(reachU) && reachU > 0
+      ? reachU * screenPerUnit
+      : 0;
   const maxPx = Math.max(HE_RING_MIN_MAX_PX, reachPx);
   return HE_RING_START_PX + kk * (maxPx - HE_RING_START_PX);
 }
 
-// fireJump — the seek/frame-jump detector — was removed with the
-// attack-edge firing indicator: tracers no longer arm from state edges
-// (bullets.js's pre-derived rows are seek-correct by construction —
-// nothing to re-seed across a scrub). Shot derivation and its own
+// Tracers come from bullets.js's pre-derived rows, which are seek-correct by
+// construction (nothing to re-seed across a scrub). Shot derivation and its
 // continuity rules are pinned by src/lib/bullets.test.js.
 
 // killEndTick — the death-marker lifetime (spec 28): an X drawn for a kill
@@ -1628,6 +1624,10 @@ export function createRenderer(
   let plants = [];
   let explodes = [];
   let defuses = [];
+  // The defuse length the demo carried for each defuse attempt, keyed by its
+  // start tick and actor (rows.json defuseS on bomb_defuse_start). The ring's
+  // denominator reads it; an attempt with no entry has no ring.
+  let defuseStartS = new Map();
   let drops = []; // bomb_drop evidence rows (carrier position — bomb.js)
   let pickups = []; // bomb_pickup evidence rows
   // round_start rows (bucket 'start') — the death-X NEXT-round
@@ -1685,14 +1685,6 @@ export function createRenderer(
   // until setKitEvidence pushes the view's build — no evidence → no
   // kit marker, never a guessed window.
   let kitWins = new Map();
-  // kitHasAt — the kit-POSSESSION probe from the same bundle (kits.js
-  // buildKitEvidence's tri-state hasKitAt(steamId, tick) → true | false |
-  // null), retained by setKitEvidence for the defuse ring's duration
-  // (bomb.js actionDurationTicks: only an answered `true` buys the 5 s
-  // denominator). null until evidence arrives / a match with no kit rows
-  // → the ring reads NO kit (10 s), the conservative side.
-  let kitHasAt = null;
-
   // --- setIcons / setVoices / setStateIndex inputs (all optional) -----------
   // icons: canonical equipment name ('C4', 'Smoke Grenade', …) → a
   // preloaded HTMLImageElement (or null when the pipeline has none for
@@ -2180,6 +2172,7 @@ export function createRenderer(
     plants = [];
     explodes = [];
     defuses = [];
+    defuseStartS = new Map();
     drops = [];
     pickups = [];
     wdrops = [];
@@ -2307,6 +2300,9 @@ export function createRenderer(
           break;
         case 'defuse':
           defuses.push(l);
+          break;
+        case 'defuse_start':
+          if (Number.isFinite(l.defuseS) && l.defuseS > 0) defuseStartS.set(`${l.tick}|${l.steamId}`, l.defuseS);
           break;
         case 'drop':
           drops.push(l);
@@ -2631,7 +2627,15 @@ export function createRenderer(
   // read on each pulse index build, so a fader or mute change rebuilds the
   // index; absent, the gate is taken as constant.
   let soundPulseGate = null;
+  // The extracted HE blast reach (setHeBlastReach); null until known.
+  let heBlastReachU = null;
   let soundPulseKeyOf = null;
+  // setHeBlastReach(u): the extracted HE blast reach in world units (game_settings
+  // weapon_hegrenade.m_flRange), or null while unknown. An unknown reach draws no HE blast circle.
+  function setHeBlastReach(u) {
+    heBlastReachU = Number.isFinite(u) && u > 0 ? u : null;
+    draw();
+  }
   function setSoundPulseGate(fn, keyFn) {
     soundPulseGate = typeof fn === 'function' ? fn : null;
     soundPulseKeyOf = typeof keyFn === 'function' ? keyFn : null;
@@ -2978,21 +2982,11 @@ export function createRenderer(
   // it beside setLandmarks). ev.drops is Map<kit drop row, {from, to}>;
   // anything else (absent / malformed / a match with no kit rows) reads
   // as an EMPTY map, so drawDrops draws no kit marker — fail-soft to
-  // nothing, never a guessed window. ev.hasKitAt (the tri-state
-  // possession probe) is RETAINED too: the defuse ring's denominator
-  // (bomb.js actionDurationTicks — 5 s with a kit, 10 s without) resolves
-  // it for the defuser at the attempt's start tick. Both inputs are
-  // match-static, so a repeat push just rebuilds the same lookups.
-  //
-  // TWO-SETTER ORDERING: setBombActions builds actionBySlot (the stored
-  // intervals) and this arrives separately, in either order. The ring's
-  // duration is therefore stamped LAZILY AT DRAW, where both are in
-  // scope — no rebuild-on-arrival coupling, and whichever setter lands
-  // last just triggers the next draw with everything present. Absent
-  // hasKitAt reads as NO kit (10 s) — the conservative side.
+  // nothing, never a guessed window. The defuse ring's length no longer
+  // reads the kit probe: it is the demo's defuseS for the attempt
+  // (setLandmarks defuseStartS).
   function setKitEvidence(ev) {
     kitWins = ev && ev.drops instanceof Map ? ev.drops : new Map();
-    kitHasAt = ev && typeof ev.hasKitAt === 'function' ? ev.hasKitAt : null;
     draw();
   }
 
@@ -4253,8 +4247,10 @@ export function createRenderer(
         // real reach at this zoom, a decoy keeps the fixed 24 px pop (it is
         // a 'he' style too, but its pop is not the grenade's blast).
         const heBlast = style === 'he' && l.weapon !== 'Decoy Grenade';
+        // No extracted reach: an HE blast draws no circle (never a guessed size).
+        if (heBlast && heBlastReachU === null) continue;
         const spu = heBlast ? (cam.fit * cam.zoom) / scaleForZ(l.z) : 0;
-        const r = heRingRadius(age / dur, spu);
+        const r = heRingRadius(age / dur, spu, heBlastReachU);
         hvRing(c.x, c.y, r, 2, 0.9 - age * 0.4);
         ctx.strokeStyle = rgbaOf(stageTones().danger, 0.9 - age * 0.4);
         ctx.lineWidth = 2;
@@ -4688,10 +4684,8 @@ export function createRenderer(
     }
   }
 
-  // stepFiring / the attack-edge arming was removed with the tracer
-  // rework: tracers no longer arm per-draw from state edges. The rows
-  // come pre-derived from setBullets (lib/replay/bullets.js — the ONE
-  // shot filter, tested in src/lib/bullets.test.js), so there is no
+  // Tracers come pre-derived from setBullets (lib/replay/bullets.js — the
+  // ONE shot filter, tested in src/lib/bullets.test.js), so there is no
   // edge state to re-seed across a seek and no per-draw detector.
 
   // hvOutline — THE high vis outline call (replay/outline.js): the two-tone 1 px line around the
@@ -5406,23 +5400,20 @@ export function createRenderer(
       // round end; bomb.js actionIntervals is the pinned reference).
       // Progress is elapsed over the FIXED game duration, not the
       // interval's span (bomb.js actionDurationTicks — the registry's
-      // PLANT_DURATION_S plant, DEFUSE_DURATION_S / DEFUSE_KIT_DURATION_S
-      // defuse): the span bounds VISIBILITY only, so
+      // PLANT_DURATION_S plant, the attempt's demo defuseS defuse): the span
+      // bounds VISIBILITY only, so
       // a tapped/faked attempt shows a brief sliver instead of racing
-      // to full. The kit resolves HERE at draw — see the two-setter
-      // ordering note in setKitEvidence (setBombActions owns the
-      // interval, setKitEvidence owns hasKitAt; both are closure state
-      // by the time any frame renders). The defuser's kit is read at
-      // the attempt's START tick; null (unanswerable) → NO kit → 10 s.
+      // to full. The defuse length is the demo's defuseS on the attempt's
+      // start row (defuseStartS, filled by setLandmarks); no defuseS → no ring.
       // Drawn after the follow ring (r+4 sits inside the follow ring's
       // r+5) and before the carried-C4 badge (which the second pass
       // after the loop paints above everything).
       const actionIvs = actionBySlot.get(slot);
       if (actionIvs) {
         for (const iv of actionIvs) {
-          const kit =
-            iv.action === 'defuse' && kitHasAt ? kitHasAt(iv.steamId, iv.start) : null;
-          const p = actionProgressAt(iv, tick, actionDurationTicks(iv.action, kit, tr));
+          const defuseS =
+            iv.action === 'defuse' ? (defuseStartS.get(`${iv.start}|${iv.steamId}`) ?? null) : null;
+          const p = actionProgressAt(iv, tick, actionDurationTicks(iv.action, defuseS, tr));
           if (p == null) continue;
           drawActionRing(c.x, c.y, r + ACTION_RING_GAP, iv.action, p);
           break; // at most one live attempt per player
@@ -5488,12 +5479,9 @@ export function createRenderer(
   //                   measures no DOM either way), sized to this ONE
   //                   occupant: a small icon cell (~36 px, below) that
   //                   exists only while theater mode is on (the region
-  //                   is empty otherwise). It used to be the control
-  //                   group's 0.28 × cssW share (7450c5b, when
-  //                   .rp-ctrl-list sat TOP-LEFT); b5d21bf moved that
-  //                   group bottom-right and left this button behind —
-  //                   keeping the share skewed the score box rightward
-  //                   whenever the stage narrowed (events panel open).
+  //                   is empty otherwise). The control group does not
+  //                   reserve a share of cssW: the score box would skew
+  //                   rightward whenever the stage narrowed.
   //   top-center    — score + round clock box (drawHUD), HUD_PAD anchors.
   //   top-right     — kill feed (drawKillFeed), KILL_FEED_EDGE anchors —
   //                   the gameplay record: it NEVER ellipsizes, and the
@@ -5501,10 +5489,9 @@ export function createRenderer(
   //                   measured FIRST every frame (killFeedLayout) and the
   //                   box lays into [leftBound, feedLeft − SCORE_FEED_GAP].
   //   bottom-left   — in-game chat (drawChat), KILL_FEED_EDGE anchors.
-  //                   The bottom playback readout that used to
-  //                   stack above it is gone: follow / loop / skip-freeze
-  //                   / camera / packNote are DOM rows of the control
-  //                   group, so snapshots carry gameplay only.
+  //                   Follow / loop / skip-freeze / camera / packNote are
+  //                   DOM rows of the control group, so snapshots carry
+  //                   gameplay only.
   //   bottom-right  — CONTROL GROUP, DOM (Replay.svelte .rp-ctrl-list):
   //                   right/bottom 8 px, max-width 0.28 × stage — at its
   //                   widest its left edge lands at 72% of the stage,
@@ -5630,7 +5617,8 @@ export function createRenderer(
       if (!l || l.round !== roundNumber || !Number.isFinite(l.tick)) continue;
       if (tick < l.tick) continue;
       const end = bombEndTick(l, tr, explodes, defuses, roundStarts);
-      if (tick <= end) return end;
+      // An unknown end (no timer in the demo, no terminator) has no countdown.
+      if (tick <= end && Number.isFinite(end)) return end;
     }
     return null;
   }
@@ -6439,9 +6427,7 @@ export function createRenderer(
   // corner (adjacent to the edge) and the stack grows upward on the feed's PITCH. Returns { rows, top } where `top`
   // is the stack's top edge — cssH when nothing is in scope (the empty
   // rows short-circuit drawChat before `top` matters). The bottom-left
-  // corner is the CHAT's alone now: the playback readout that used to
-  // stack 8 px above this moved to the DOM control group, so nothing
-  // else reads `top`.
+  // corner is the CHAT's alone: nothing else reads `top`.
   function chatLayout() {
     if (!hud || !hud.round || !Number.isFinite(hud.round.number)) return { rows: [], top: cssH };
     const st = engine.state;
@@ -6687,8 +6673,8 @@ export function createRenderer(
     // entities at the followed player — a mismatched frame that NOTHING
     // repaints while PAUSED (the engine's per-frame draw stops and the
     // smart settle loop is disabled while following), which is why one
-    // zoom used to snap it back (input.js's zoomAt → draw is a second
-    // draw whose key now reads the follow-recentred camera). With the
+    // zoom would snap it back (input.js's zoomAt → draw is a second
+    // draw whose key reads the follow-recentred camera). With the
     // camera final before ANY layer paints, the radar key, the radar
     // paint and the entities all read ONE camera in one draw — and
     // radarMoving() sees follow motion on the frame it happens instead
@@ -6962,6 +6948,7 @@ export function createRenderer(
     setChat,
     setBullets,
     setSoundPulseGate,
+    setHeBlastReach,
     setPlayerSoundCues,
     setDecoyPlan,
     setGrenadeTracks,

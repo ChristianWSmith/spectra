@@ -35,12 +35,12 @@ func TestApplyBlindRuleFlags(t *testing.T) {
 	seq := func(v int) *int { return &v }
 	want := []models.FlashBlind{
 		{FlashSeq: 1, BlindSeq: 10, Round: 1, Thrower: "T", Victim: "E1", BlindTick: 100, FlashEndTick: 500, DurMs: pairs[0].DurMs,
-			Counts: false, CappedMS: 200, KilledWhileBlind: true, AssistSeq: seq(51), Killer: "M", KillerOnThrowerSide: true},
+			Counts: false, BlindMS: 200, KilledWhileBlind: true, AssistSeq: seq(51), Killer: "M", KillerOnThrowerSide: true},
 		{FlashSeq: 1, BlindSeq: 11, Round: 1, Thrower: "T", Victim: "E2", BlindTick: 100, FlashEndTick: 500, DurMs: pairs[1].DurMs,
-			Counts: true, CappedMS: 6000, KilledWhileBlind: true, KillSeq: seq(50), Killer: "T", KillerIsThrower: true},
+			Counts: true, BlindMS: 6000, KilledWhileBlind: true, KillSeq: seq(50), Killer: "T", KillerIsThrower: true},
 		{FlashSeq: 1, BlindSeq: 12, Round: 1, Thrower: "T", Victim: "E2", BlindTick: 120, FlashEndTick: 500, DurMs: pairs[2].DurMs,
-			Counts: true, CappedMS: 6000, KilledWhileBlind: true, KillSeq: seq(50), Killer: "T", KillerIsThrower: true},
-		{FlashSeq: 1, BlindSeq: 13, Round: 1, Thrower: "T", Victim: "E3", BlindTick: 100, FlashEndTick: 500, CappedMS: 0},
+			Counts: true, BlindMS: 6000, KilledWhileBlind: true, KillSeq: seq(50), Killer: "T", KillerIsThrower: true},
+		{FlashSeq: 1, BlindSeq: 13, Round: 1, Thrower: "T", Victim: "E3", BlindTick: 100, FlashEndTick: 500, BlindMS: 0},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ApplyBlindRule =\n %+v\nwant\n %+v", got, want)
@@ -80,7 +80,7 @@ func TestBlindTimeIsNotCapped(t *testing.T) {
 		{FlashSeq: 7, BlindSeq: 20, Round: 1, Thrower: "T", Victim: "E1", BlindTick: 100, FlashEndTick: 500, DurMs: &ms},
 	}
 	got := ApplyBlindRule(pairs, nil, nil, Config{BlindFloorMS: 300})
-	if len(got) != 1 || got[0].CappedMS != 5170 || !got[0].Counts {
+	if len(got) != 1 || got[0].BlindMS != 5170 || !got[0].Counts {
 		t.Fatalf("ApplyBlindRule = %+v, want the 5170 ms blind kept whole and counted", got)
 	}
 }

@@ -89,10 +89,8 @@ type PlayerStatsRow struct {
 }
 
 // RoundRow is the round-browser row (round joined with display names).
-// Number is the dense counted-round index — knife/warmup rounds are
-// discarded at ingest, so no flag distinguishes them anymore (the
-// frontend's r.warmup/r.pregame reads are retired with the discard,
-// Phase 3).
+// Number is the dense counted-round index — knife and warmup rounds are
+// discarded at ingest, so no flag distinguishes them.
 type RoundRow struct {
 	Number          int     `json:"number"`
 	Winner          string  `json:"winner"`

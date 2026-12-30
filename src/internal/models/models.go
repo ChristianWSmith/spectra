@@ -368,6 +368,11 @@ type Match struct {
 	// messages dispatch as normal chat events when ParseOptions.NetKey is
 	// set), so this counter is the only provenance the UI has for the "chat possibly encrypted" lock chip.
 	EncryptedMessages int `json:"encryptedMessages"`
+	// MpMaxRounds and MpStartingLosses are the server settings the demo carries
+	// (the mp_maxrounds and mp_starting_losses convars, read at parse end). Nil =
+	// the demo did not carry the convar: the value is unknown, never a default.
+	MpMaxRounds      *int `json:"mpMaxRounds"`
+	MpStartingLosses *int `json:"mpStartingLosses"`
 	// CopyState is the fs-derived demo-copy state ("copied" | "external" |
 	// "missing" — library.CopyState*). SERVICE-OWNED: the store never
 	// fills it; MatchService.GetMatch stamps it from Importer.CopyState
@@ -681,8 +686,8 @@ type FreezeGearItem struct {
 
 // FreeSpawnPistolItems are the canonical names of the default sidearms the
 // round start issues for free (CS2.md "Free spawn-issued default pistol"):
-// USP-S / P2000 for CT, Glock-18 for T. The analysis values a held one at
-// thresholds.FreePistolValue (analytics.FreePistols).
+// USP-S / P2000 for CT, Glock-18 for T. The analysis values a held one at its
+// extracted price (FreeSpawnPistolPrices, analytics.FreePistols).
 var FreeSpawnPistolItems = []string{"USP-S", "P2000", "Glock-18"}
 
 // DeathPosition is one participant's place at a death tick: the victim

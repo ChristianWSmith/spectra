@@ -15,7 +15,7 @@
   // looped in isolation) and a Render tab (the first-person still).
   import { untrack } from 'svelte';
   import * as S from '../strings/index.js';
-  import { componentQuery, loadUtilityPins, unpinUtility, errText, onAssetsChanged, getMapPackStatus } from '../services.js';
+  import { loadUtilityPins, unpinUtility, errText, onAssetsChanged, getMapPackStatus } from '../services.js';
   import { mapIdFromName } from '../maps.js';
   import { refreshUtilPins, utilPinSet, utilPinKey, utilPinsLoaded } from '../utilitypins.svelte.js';
   import { DASH } from '../fmt.js';
@@ -38,7 +38,7 @@
   import UtilLogRow from '../components/UtilLogRow.svelte';
   import UtilityThrowReplay from '../components/UtilityThrowReplay.svelte';
   import { parsePinQuery, pinQuery } from '../replay/utilitywindow.js';
-  import { fetchUtilityStill, throwLookupSql, crouchedOf } from '../utilitystill.js';
+  import { fetchUtilityStill, pinEye } from '../utilitystill.js';
 
   let { nav = () => {}, openDocs = () => {}, query = null } = $props();
 
@@ -251,6 +251,12 @@
     if (tab !== 'render') return;
     if (inflight && inflight.key === key) return;
     inflight?.ac.abort();
+    inflight = null;
+    // A pin the demo recorded no eye height for has no still: no request, a plain unavailable state.
+    if (pinEye(p) === null) {
+      still = { key, status: 'unavailable' };
+      return;
+    }
     const ac = new AbortController();
     inflight = { key, ac };
     still = null;
@@ -258,16 +264,8 @@
       if (inflight && inflight.ac === ac) inflight = null;
     };
     (async () => {
-      // The crouch state is the throw row's, not the pin's: a failed lookup draws the standing still.
-      let crouched = false;
       try {
-        crouched = crouchedOf(await componentQuery(throwLookupSql(p)));
-      } catch {
-        crouched = false;
-      }
-      if (ac.signal.aborted) return;
-      try {
-        const r = await fetchUtilityStill(p, ac.signal, { crouched });
+        const r = await fetchUtilityStill(p, ac.signal);
         if (ac.signal.aborted) {
           URL.revokeObjectURL(r.url);
           return;
@@ -515,6 +513,8 @@
                   <div class="utility-still-overlay">
                     {#if still && still.key === selKey && still.status === 'error'}
                       <p class="error" role="alert">{S.utility.popStillError}</p>
+                    {:else if still && still.key === selKey && still.status === 'unavailable'}
+                      <p class="muted">{S.utility.popStillUnavailable}</p>
                     {:else}
                       <div class="utility-still-pending" role="status" aria-label={S.utility.popRenderPending}>
                         <StatusChip block detail={S.utility.popRenderPending} />

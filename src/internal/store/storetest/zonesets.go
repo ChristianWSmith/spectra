@@ -24,8 +24,7 @@ import (
 // extraction would have left both.
 //
 // The set id is read back after the write (the map keeps ONE extracted
-// set) — the id the deleted entry point used to hand back. The
-// official-map refusal comes from the pack write's own gate, the gate
+// set). The official-map refusal comes from the pack write's own gate, the gate
 // production runs first.
 //
 // TWIN: internal/store's seedExtractedZoneSet (_test.go) is the same

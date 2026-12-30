@@ -27,6 +27,7 @@
     onAnalysisDone,
     onSpatialPrefChanged,
     exportWindowIO,
+    getGameSettings,
   } from '../services.js';
   import { whenCurrent } from '../current.js';
   import { SPEEDS } from '../replay/engine.js';
@@ -523,6 +524,8 @@ import { copyText as copyClipboard } from '../clipboard.js';
   // null = no reporter. teardown() stops it with reason 'close'.
   let probeStop = null;
   let renderer = null;
+  // The extracted HE blast reach in world units (getGameSettings); null while unknown.
+  let heBlastReachU = null;
   let input = null;
   let ro = null;
   let offChange = null;
@@ -2376,6 +2379,13 @@ import { copyText as copyClipboard } from '../clipboard.js';
 
   onMount(() => {
     load();
+    // The extracted HE blast reach (game_settings): the HE circle needs it, and draws none until it is known.
+    getGameSettings()
+      .then((settings) => {
+        heBlastReachU = settings?.['weapon_hegrenade.m_flRange'] ?? null;
+        scene?.setHeBlastReach(heBlastReachU);
+      })
+      .catch((err) => console.warn('[replay] HE blast reach unavailable; no HE circle:', err));
     if (probeWanted()) {
       // Dev probe route (probesink.go); a literal so the boundary test can read it.
       fetch('/api/probe/export')
@@ -3441,6 +3451,7 @@ import { copyText as copyClipboard } from '../clipboard.js';
     // in the order the renderer has always been fed. The overlay push is the
     // current-state push (the popover may have flipped an element before the
     // engine rebuilt), except over the collapsed dock, where active is false.
+    scene.setHeBlastReach(heBlastReachU);
     const started = scene.start(composeRendererInputs(rendererView(), {}));
     renderer = started.renderer;
     const sessionBullets = started.bullets;
@@ -4359,14 +4370,12 @@ import { copyText as copyClipboard } from '../clipboard.js';
           <RoundStrip
             {rounds}
             current={roundAtPlayhead ? roundAtPlayhead.number : 0}
-            matchId={id}
             teamAbove={teamNames ? teamNames.ct : ''}
             teamBelow={teamNames ? teamNames.t : ''}
             {hiddenFinalSide}
             sideAbove={leftSide}
             sideBelow={rightSide}
             teams={analysisTeams}
-            {nav}
             onselect={onRibbonRound}
           />
         {/if}

@@ -29,7 +29,7 @@ func TestTeamSidesWinnerTeams(t *testing.T) {
 	winners[13] = ""   // no winner
 	rounds := teamSidesRounds(winners)
 
-	ts := TeamSides(rounds, nil, nil, nil, 1, 7, 6)
+	ts := TeamSides(rounds, nil, nil, nil, 1, 7, 6, 24)
 	if ts.Rows.MatchWinnerTeam != "ct" {
 		t.Errorf("match winner_team = %q, want ct (7-6)", ts.Rows.MatchWinnerTeam)
 	}
@@ -39,10 +39,10 @@ func TestTeamSidesWinnerTeams(t *testing.T) {
 			t.Errorf("round %d winner_team = %q, want %q", r.Round, r.Team, want[i])
 		}
 	}
-	if got := TeamSides(rounds, nil, nil, nil, 1, 3, 9).Rows.MatchWinnerTeam; got != "t" {
+	if got := TeamSides(rounds, nil, nil, nil, 1, 3, 9, 24).Rows.MatchWinnerTeam; got != "t" {
 		t.Errorf("match winner_team = %q, want t (3-9)", got)
 	}
-	if got := TeamSides(rounds, nil, nil, nil, 1, 6, 6).Rows.MatchWinnerTeam; got != "" {
+	if got := TeamSides(rounds, nil, nil, nil, 1, 6, 6, 24).Rows.MatchWinnerTeam; got != "" {
 		t.Errorf("tied match winner_team = %q, want empty", got)
 	}
 }
@@ -54,7 +54,7 @@ func TestTeamSidesFlipsAndSideTeams(t *testing.T) {
 	rounds := teamSidesRounds(make([]string, 24))
 	ts := TeamSides(rounds, []models.RoundEconomyView{
 		{Round: 1, Side: "ct"}, {Round: 13, Side: "ct"}, {Round: 99, Side: "ct"},
-	}, nil, nil, 1, 13, 10)
+	}, nil, nil, 1, 13, 10, 24)
 	if len(ts.Flips) != 1 || ts.Flips[0] != 12 {
 		t.Fatalf("flips = %v, want [12]", ts.Flips)
 	}
@@ -69,5 +69,18 @@ func TestTeamSidesFlipsAndSideTeams(t *testing.T) {
 	}
 	if got := ts.SideTeam(99, "ct"); got != "" {
 		t.Errorf("round with no stored round team = %q, want empty", got)
+	}
+}
+
+// TestTeamSidesUnknownRegulationDerivesNoTeams: with mp_maxrounds unknown (reg 0) the derivation
+// places no switch and gives no side a team, rather than assuming the golden 24.
+func TestTeamSidesUnknownRegulationDerivesNoTeams(t *testing.T) {
+	rounds := teamSidesRounds(make([]string, 24))
+	ts := TeamSides(rounds, []models.RoundEconomyView{{Round: 1, Side: "ct"}}, nil, nil, 1, 13, 10, 0)
+	if len(ts.Flips) != 0 {
+		t.Errorf("flips = %v, want none for an unknown regulation length", ts.Flips)
+	}
+	if got := ts.SideTeam(1, "ct"); got != "" {
+		t.Errorf("round 1 ct team = %q, want empty (unknown, not guessed)", got)
 	}
 }

@@ -1,5 +1,6 @@
 // Formatting helpers for the M1 views. Pure functions — no services.
 import * as S from './strings/index.js';
+import { UTIL_DEFAULT_TICK_RATE } from './thresholds.generated.js';
 
 // THE missing-value dash: the one glyph a missing value shows.
 export const DASH = '\u2014';
@@ -156,11 +157,11 @@ export function tickSeconds(ticks, tickRate) {
 }
 
 // normTickRate normalizes a match tick rate: anything absent, non-numeric
-// or <= 0 falls back to 64 (CS2's fixed simulation rate). The single home
+// or <= 0 falls back to UTIL_DEFAULT_TICK_RATE (CS2's fixed simulation rate). The single home
 // of the `> 0 ? : 64` rule — replay/engine.js (createEngine) and
 // replay/audio.js call it.
 export function normTickRate(tickRate) {
-  return Number(tickRate) > 0 ? Number(tickRate) : 64;
+  return Number(tickRate) > 0 ? Number(tickRate) : UTIL_DEFAULT_TICK_RATE;
 }
 
 // fmtMoney renders a money amount in the signed, rounded, grouped style

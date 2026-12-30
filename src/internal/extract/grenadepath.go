@@ -24,8 +24,7 @@ import (
 // player-frame stream's sibling — see sidecar.Writer.AddGrenades), never
 // into SQLite: they are derived replay geometry, keyed by the throw row's
 // projectile entity id, and a match without them simply draws the chord
-// it draws today (pre-release policy: no version marker, no compat
-// branch — absence is ordinary runtime behavior).
+// it draws today (absence is ordinary runtime behavior).
 
 // GrenadeSample is one frame's observation of one live grenade projectile:
 // the projectile ENTITY id (the same join key the throw/bounce/detonation

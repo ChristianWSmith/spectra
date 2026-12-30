@@ -7,8 +7,7 @@
 // orchestration (read → derive → replace, plus the career rebuild when the
 // caller asks for it). The combat damage conversions are stored here as the
 // DamageCredit derivation (the which-damage-counts rule and its HP-capped
-// credit); they are no longer metric seeds — the dmg_no_kill /
-// kill_conversion seeds were retired 2026-12-14. The trade-opportunity
+// credit); they are not metric seeds. The trade-opportunity
 // counts (tradeopps.go) are stored the same way: derived here at analyze
 // time, stored in match_trade_opps, and read back only as metric rows
 // (`match_trade_rate` over that source).
@@ -20,12 +19,10 @@
 //     classes (round_side_classes — ClassCT/ClassT/ClassWhy* on the
 //     economy view) come from the SAME Classify pass, stored at analyze
 //     time and read verbatim (owner, 2026-11-12: read-time thresholding
-//     of rule outputs is forbidden — the retired read-time fill,
-//     EconomyRows, survives only as the reference oracle in
-//     eco_equivalence_test.go).
+//     of rule outputs is forbidden).
 //   - Pistol rounds (round_classifications.label = "pistol") are round 1
 //     and the first round after the first side switch, never an overtime
-//     round (classify.go pistolRound; rules.RegulationRounds bounds it).
+//     round (classify.go pistolRound; the match's regulation length bounds it).
 //   - Per-player money_start/equip/spent come from the extractor's
 //     round-end prop samples (m_iStartAccount / m_unRoundStartEquipmentValue
 //     / m_iCashSpentThisRound — round_player_money; owner ruling
@@ -96,6 +93,12 @@ type Config struct {
 	// WeaponSpeeds are the weapons' max run speeds (Buy.WeaponSpeeds, weapon_key ->
 	// units/s): the AimFacts counter-strafe judgment reads them. Absent = no threshold.
 	WeaponSpeeds map[string]float64
+	// FreePistolPrices are the free spawn-issued default sidearms' extracted prices
+	// (Buy.FreePistolPrices): the FreePistols derivation's valuation input. Absent = unpriced.
+	FreePistolPrices map[string]int
+	// GameSettings are the extracted CS2 game values (Buy.GameSettings, models.GameSettingKeys):
+	// the LossBonus derivation reads the two loss bonus amounts from them. Absent = unknown.
+	GameSettings map[string]int
 }
 
 // thresholds returns the team equipment thresholds one side's freeze-end
@@ -151,6 +154,8 @@ func ConfigFrom(c models.AnalysisConfig, buy models.BuyRules, tickRate float64) 
 		EncounterRule:     encounter.RuleText(c.VisGridN, c.VisRequired, c.VisMaxDistance),
 		UtilityPrices:     buy.UtilityPrices,
 		WeaponSpeeds:      buy.WeaponSpeeds,
+		FreePistolPrices:  buy.FreePistolPrices,
+		GameSettings:      buy.GameSettings,
 	}
 }
 

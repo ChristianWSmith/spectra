@@ -1251,9 +1251,10 @@ at the end of the section.
   cited 3.2 s — either the game's constant really is 3.125 s or one of
   the two plant events is offset ~5 ticks; NOT resolved
   (needs-authoritative-source). spectra's replay ATTEMPT rings measure
-  progress against this fixed game duration — **10 s / 5 s defuse by
-  kit evidence (an unanswerable kit = no kit = the conservative 10 s),
-  3.125 s plant — clamped to one full turn**; the ring's VISIBILITY is
+  progress against the game duration the demo carries for each attempt —
+  **the defuse length `defuseS` (m_flDefuseLength; 10 s, or 5 s with a
+  kit, in the golden demos; unknown = no ring) and the fixed 3.125 s
+  plant — clamped to one full turn**; the ring's VISIBILITY is
   still bounded by the observed begin → completion/abort/round-end
   interval (never an invented one), so a fake/tapped attempt (3–152
   ticks) shows only a brief sliver instead of racing to full. Sound
@@ -2744,3 +2745,31 @@ at the end of the section.
   sized from) and `m_nDamage` = **99**. **Source** — the local CS2 install's
   `scripts/weapons.vdata_c`, `weapon_hegrenade` block, read by the lead on
   2026-12-28 (not web-verified).
+
+- **Planted C4 timer (CPlantedC4 m_flTimerLength)** — the fuse length the
+  server set for this match. **Answer** — **40 s** in every golden demo
+  (7 of 7), readable on the planted entity as soon as it exists (the
+  frame the plant completes, not at the `bomb_planted` dispatch, which
+  comes first). Stored per plant as `c4TimerS` (bomb_plant detail);
+  absent = unknown, and the replay shows no countdown, beeps or song.
+  The `mp_c4timer` convar is NOT in any golden demo (`BombTime()` reads
+  nothing there), so the entity is the only source found. **Source** —
+  local probe over `golden/*.dem.zst`, demoinfocs v6.0.0-rc.2 sendtables,
+  2026-12-29.
+
+- **Defuse length (CPlantedC4 m_flDefuseLength)** — the defuse time the
+  server set for an attempt. **Answer** — **10 s** without a kit and
+  **5 s** with one (every defuse start in the golden demos). It is 0
+  on the planted entity until a defuse starts, so it is read at each
+  `bomb_defuse_start` and stored per attempt as `defuseS`. Absent =
+  unknown: no defuse ring. **Source** — the same local probe, 2026-12-29.
+
+- **Server settings in the demo (mp_maxrounds, mp_starting_losses)** —
+  the match's round limit and the loss count each half starts from.
+  **Answer** — `mp_maxrounds` = **24** and `mp_starting_losses` = **1**
+  in all seven golden demos, both present from tick 0 (demoinfocs
+  `GameState().Rules().ConVars()`, the SetConVar messages). Stored per
+  match as nullable `matches.mp_maxrounds` / `mp_starting_losses`; a demo
+  without the convar stores NULL and the consumers show it as unknown.
+  The loss-bonus start reads `mp_starting_losses`. **Source** — the same
+  local probe, 2026-12-29.

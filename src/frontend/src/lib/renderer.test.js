@@ -87,7 +87,6 @@ import {
   playerDotRadius,
   shotBloom,
   heRingRadius,
-  HE_BLAST_REACH_U,
   killEndTick,
   scoreLineWidth,
   scoreLineLayout,
@@ -973,6 +972,7 @@ test('world layers follow the tick: smoke/fire, death X, C4 icon, bullet tracer,
   // and paints). One shot at alice's frame 192 — EVERY row animates
   // (no `draw` field exists anymore).
   r.setBullets([{ tick: 192, frame: 192, slot: 0, weapon: 'AK-47' }]);
+  r.setHeBlastReach(350); // the game's HE blast reach (weapon_hegrenade m_flRange)
   r.resize(); // first draw at tick 0 (nothing of ours is live yet)
 
   const since = (mark) => canvas.log.slice(mark);
@@ -1535,6 +1535,7 @@ test('death X: gone AT the next round_start (the ribbon seek), a kill on the rou
     mk({ id: 4, seq: 4, tick: 400, round: 1, kind: 'round_end' }),
     mk({ id: 5, seq: 5, tick: 450, round: 2, kind: 'round_start' }),
   ]);
+  r.setHeBlastReach(350); // the game's HE blast reach (weapon_hegrenade m_flRange)
   r.resize();
   const deathX = (from) =>
     canvas.log
@@ -2822,6 +2823,7 @@ test('pops die at the next round_start: an HE det after round_end pops only unti
     // the round, not the duration
     mk({ id: 3, seq: 3, tick: 470, round: 2, kind: 'round_start' }),
   ]);
+  r.setHeBlastReach(350); // the game's HE blast reach (weapon_hegrenade m_flRange)
   r.resize();
   const ring = (tick) => {
     const mark = canvas.log.length;
@@ -7631,7 +7633,7 @@ test('plant/defuse progress ring: red arc on the planter, growing, seek-safe', (
   const rows = [
     mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'bomb_plant_begin', attacker: '1' }),
     mk({ id: 2, seq: 2, tick: 300, round: 1, kind: 'bomb_plant', attacker: '1' }),
-    mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2' }),
+    mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2', defuseS: 10 }),
     mk({ id: 4, seq: 4, tick: 920, round: 1, kind: 'bomb_defuse', attacker: '2' }),
   ];
   r.setLandmarks(rows);
@@ -7740,7 +7742,7 @@ test('an aborted attempt’s ring stops at the abort tick (no completion)', () =
   r.destroy();
 });
 
-test('defuse ring denominator: kit evidence at the attempt start (5 s vs 10 s)', () => {
+test('defuse ring denominator: the demo\'s defuseS (10 s vs 5 s), and no ring when unknown', () => {
   headlessGlobals();
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
@@ -7755,14 +7757,6 @@ test('defuse ring denominator: kit evidence at the attempt start (5 s vs 10 s)',
   });
   r.resize();
   const mk = (ev) => normalizeEvent(ev, {});
-  const rows = [
-    mk({ id: 1, seq: 1, tick: 0, round: 1, kind: 'round_start' }),
-    // bob holds a kit from 500 (the stream's holds block, below) — BEFORE
-    // the attempt begins at 600, so hasKitAt('2', 600) answers true.
-    mk({ id: 2, seq: 2, tick: 500, round: 1, kind: 'weapon_pickup', attacker: '2', weapon: 'Defuse Kit', cat: 'kit' }),
-    mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2' }),
-    mk({ id: 4, seq: 4, tick: 920, round: 1, kind: 'bomb_defuse', attacker: '2' }),
-  ];
   const at = (tick) => {
     const mark = canvas.log.length;
     engine.seekTick(tick);
@@ -7771,25 +7765,31 @@ test('defuse ring denominator: kit evidence at the attempt start (5 s vs 10 s)',
       .slice(mark)
       .filter((e) => e.op === 'arc' && e.strokeStyle === '#4caf7d' && e.args[2] === 13)[0];
   };
+  const attempt = (defuseS) => [
+    mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2', defuseS }),
+    mk({ id: 4, seq: 4, tick: 920, round: 1, kind: 'bomb_defuse', attacker: '2' }),
+  ];
 
-  // BEFORE setKitEvidence: no hasKitAt → conservative 10 s (640 ticks)
-  // → at 760, (760−600)/640 = 0.25 → a quarter turn (end angle 0).
-  r.setLandmarks(rows);
-  r.setBombActions(actionIntervals(rows)); // the producer's pairing (stream `bomb`)
-  const noKit = at(760);
-  assert.ok(noKit, 'the defuse rings before any kit evidence arrives');
-  assert.ok(Math.abs(noKit.args[4] - 0) < 1e-9, 'no kit evidence → 10 s denominator → a quarter turn');
+  // defuseS 10 (the golden no-kit length): at 760, (760−600)/640 = 0.25 → a quarter turn.
+  const ten = attempt(10);
+  r.setLandmarks(ten);
+  r.setBombActions(actionIntervals(ten));
+  const quarter = at(760);
+  assert.ok(quarter, 'the defuse rings with a known length');
+  assert.ok(Math.abs(quarter.args[4] - 0) < 1e-9, '10 s → 640 ticks → a quarter turn at 160 ticks in');
 
-  // AFTER setKitEvidence — pushed AFTER setLandmarks on purpose: the
-  // two setters are independent (the duration stamps lazily at draw, see
-  // setKitEvidence's ordering note). hasKitAt('2', 600) === true → the
-  // 5 s (320-tick) denominator → at 760, (760−600)/320 = 0.5 → half a
-  // turn (end angle π/2) — the SAME attempt, the SAME tick.
-  r.setKitEvidence(buildKitEvidence(rows, { holds: [['2', 500, null]], windows: [] }));
-  const withKit = at(760);
-  assert.ok(withKit, 'the defuse still rings with kit evidence');
-  assert.ok(Math.abs(withKit.args[4] - Math.PI / 2) < 1e-9, 'kit at the attempt start → 5 s denominator → half a turn');
-  assert.ok(noKit.args[4] < withKit.args[4], 'kit evidence strictly grows the sweep at the same tick');
+  // defuseS 5 (the golden kit length) on the same tick: (760−600)/320 = 0.5 → half a turn.
+  const five = attempt(5);
+  r.setLandmarks(five);
+  r.setBombActions(actionIntervals(five));
+  const half = at(760);
+  assert.ok(half && Math.abs(half.args[4] - Math.PI / 2) < 1e-9, '5 s → 320 ticks → half a turn');
+
+  // A demo that did not carry the length: no ring at all, never a guessed 10 s or 5 s.
+  const unknown = attempt(undefined);
+  r.setLandmarks(unknown);
+  r.setBombActions(actionIntervals(unknown));
+  assert.equal(at(760), undefined, 'an unknown defuse length draws no ring');
   r.destroy();
 });
 
@@ -10170,7 +10170,7 @@ test('colorblind: the defuse arc is dashed, the plant arc stays solid', () => {
   const ringRows = [
     mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'bomb_plant_begin', attacker: '1' }),
     mk({ id: 2, seq: 2, tick: 300, round: 1, kind: 'bomb_plant', attacker: '1' }),
-    mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2' }),
+    mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2', defuseS: 10 }),
     mk({ id: 4, seq: 4, tick: 920, round: 1, kind: 'bomb_defuse', attacker: '2' }),
   ];
   r.setLandmarks(ringRows);
@@ -11202,22 +11202,31 @@ test('tintedIconPx keeps dpr 1 as today and doubles the bitmap at dpr 2', () => 
 });
 
 // heRingRadius: the HE blast ring starts at 4 px and grows to the larger of
-// the old 24 px maximum and the 350-unit reach on screen (m_flRange).
-test('heRingRadius: 4 px at the blast, 24 px floor at a far zoom, the 350-unit reach when zoomed in', () => {
-  assert.equal(heRingRadius(0, 0.01), 4);
+// the old 24 px maximum and the extracted reach on screen (m_flRange, 350 in the game).
+const TEST_HE_REACH_U = 350;
+test('heRingRadius: 4 px at the blast, 24 px floor at a far zoom, the reach when zoomed in', () => {
+  assert.equal(heRingRadius(0, 0.01, TEST_HE_REACH_U), 4);
   // far: 350 u is 3.5 px, below the floor, so the ring stops at 24 px.
-  assert.equal(heRingRadius(1, 0.01), 24);
+  assert.equal(heRingRadius(1, 0.01, TEST_HE_REACH_U), 24);
   // close: 350 u at 0.2 px per unit is 70 px, the ring's full radius.
-  assert.ok(Math.abs(heRingRadius(1, 0.2) - HE_BLAST_REACH_U * 0.2) < 1e-9);
-  assert.ok(Math.abs(heRingRadius(0.5, 0.2) - (4 + 0.5 * (70 - 4))) < 1e-9, 'linear in the loop progress');
+  assert.ok(Math.abs(heRingRadius(1, 0.2, TEST_HE_REACH_U) - TEST_HE_REACH_U * 0.2) < 1e-9);
+  assert.ok(Math.abs(heRingRadius(0.5, 0.2, TEST_HE_REACH_U) - (4 + 0.5 * (70 - 4))) < 1e-9, 'linear in the loop progress');
+  // a different extracted reach scales the same way
+  assert.ok(Math.abs(heRingRadius(1, 0.2, 400) - 80) < 1e-9);
 });
 
 test('heRingRadius: no usable scale keeps the fixed 24 px ring; the progress is clamped', () => {
-  assert.equal(heRingRadius(1, 0), 24);
-  assert.equal(heRingRadius(1, NaN), 24);
-  assert.equal(heRingRadius(1, undefined), 24);
-  assert.equal(heRingRadius(-3, 0), 4);
-  assert.equal(heRingRadius(9, 0), 24);
+  assert.equal(heRingRadius(1, 0, TEST_HE_REACH_U), 24);
+  assert.equal(heRingRadius(1, NaN, TEST_HE_REACH_U), 24);
+  assert.equal(heRingRadius(1, undefined, TEST_HE_REACH_U), 24);
+  assert.equal(heRingRadius(-3, 0, TEST_HE_REACH_U), 4);
+  assert.equal(heRingRadius(9, 0, TEST_HE_REACH_U), 24);
+});
+
+test('heRingRadius: an unknown reach is never a guessed size', () => {
+  assert.equal(heRingRadius(1, 0.2, null), 24);
+  assert.equal(heRingRadius(1, 0.2, 0), 24);
+  assert.equal(heRingRadius(1, 0.2, NaN), 24);
 });
 
 

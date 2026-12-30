@@ -23,7 +23,7 @@
 // every 3 OT rounds after that (27, 30, 33, …) — and only while another
 // counted round follows, so a match ending on a boundary cell gets no
 // dangling marker (the gating lives in ../rounds.js separatorFlags).
-  import { DASH, roundsTabHash } from '../helperdefs.js';
+  import { DASH } from '../helperdefs.js';
 import { teamNameClass, roundCutClasses } from '../teams.js';
 import { roundIndexLabel, separatorFlags } from '../rounds.js';
 import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
@@ -31,7 +31,6 @@ import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 let {
   rounds = [],
   current = 0,
-  matchId = 0,
   teamAbove = '',
   teamBelow = '',
   // The hidden-team rule (teams.js): the hidden team's FINAL side ('ct' | 't' | ''), and the side each
@@ -43,14 +42,10 @@ let {
   // each round's team on each side and its winning team. The strip derives nothing;
   // with no row for a round its arrow and cut stay neutral.
   teams = [],
-  nav = () => {},
-  // Optional IN-PLACE round picker (Replay's round ribbon): when set, a
-  // cell click calls onselect(r.number) instead of navigating to the
-  // round page — the host decides what "open round N" means there (a
-  // seek, a filter, …). Null (no shipped caller passes it — Replay
-  // always supplies one) keeps the canonical
-  // nav(buildHash('/match/…/round/…')) behavior, which opens the Rounds tab.
-  onselect = null,
+  // The round picker (Replay's round ribbon): a cell click calls
+  // onselect(r.number); the host decides what "open round N" means there
+  // (a seek, a filter, …).
+  onselect,
 } = $props();
 
 // Per-cell data: the separator marker after this cell (if any), the winning
@@ -101,10 +96,7 @@ const cells = $derived.by(() => {
         title={`${kind} — ${r.winner ? r.winner.toUpperCase() : DASH}${r.reason ? ' · ' + r.reason : ''}`}
         aria-label={kind}
         aria-current={current === r.number ? 'true' : undefined}
-        onclick={() =>
-          onselect
-            ? onselect(r.number)
-            : nav(roundsTabHash(matchId, r.number))}
+        onclick={() => onselect(r.number)}
       >
         {#if winnerTeam}<span
             class="round-cell-arrow {winnerTeam === 'a' ? 'up' : 'down'}"

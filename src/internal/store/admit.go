@@ -66,6 +66,7 @@ import (
 //	                 refusal (SetMatchStatus, DeleteMatchData) and the
 //	                 row-exists refusals of the import facts (matchExistsGate)
 //	equipment_prices ApplyExtraction's merge read (the price/side compare)
+//	game_settings    ApplyExtraction's merge read (the game-settings compare)
 //	weapons          ApplyExtraction's merge read (the weapon-fact compare)
 //
 // NOT on this list: plugins. The plan's row for "plugin name UNIQUE"
@@ -83,7 +84,7 @@ import (
 // columns Derived writes that a validator reads are the written
 // justifications in TestValidatorsVsDerivedWrites.
 var validationReadTables = []string{
-	"components", "component_refs", "equipment_prices", "jobs",
+	"components", "component_refs", "equipment_prices", "game_settings", "jobs",
 	"layout_placements", "map_zone_selection", "matches", "metric_deps",
 	"metrics", "query_history", "plugins", "report_templates",
 	"saved_queries", "weapons", "zone_sets",
@@ -158,7 +159,7 @@ var (
 	// the run compares against — the read half of its read-modify-write,
 	// answered on the fenced surface inside the admission so the "it
 	// differs" decision and the enqueue are one critical section.
-	extractionReads = []string{"equipment_prices", "weapons"}
+	extractionReads = []string{"equipment_prices", "game_settings", "weapons"}
 )
 
 // isValidationReadTable reports whether any validation reads table.

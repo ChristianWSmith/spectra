@@ -19,9 +19,9 @@ func TestMatchPoint(t *testing.T) {
 		{16, 14, false, false}, {19, 15, false, false}, {14, 11, false, false},
 	}
 	for _, c := range cases {
-		aAt, bAt := MatchPoint(c.a, c.b)
+		aAt, bAt := MatchPoint(c.a, c.b, 24)
 		if aAt != c.aAt || bAt != c.bAt {
-			t.Errorf("MatchPoint(%d, %d) = (%v, %v), want (%v, %v)", c.a, c.b, aAt, bAt, c.aAt, c.bAt)
+			t.Errorf("MatchPoint(%d, %d, 24) = (%v, %v), want (%v, %v)", c.a, c.b, aAt, bAt, c.aAt, c.bAt)
 		}
 	}
 }

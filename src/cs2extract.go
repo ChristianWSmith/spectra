@@ -699,5 +699,5 @@ func stepWeapons(ctx context.Context, cs2Dir string, progress func(done, total i
 	if progress != nil {
 		progress(1, 1)
 	}
-	return extractStep{Name: stepNameWeapons, Count: len(wd.Stats)}
+	return extractStep{Name: stepNameWeapons, Count: len(wd.Stats), Notes: wd.Notes}
 }

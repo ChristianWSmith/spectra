@@ -38,7 +38,7 @@ func TestTableListsDeriveTheirOldContents(t *testing.T) {
 			"zone_sets", "zone_set_zones", "zone_set_overrides",
 			"zone_set_override_zones", "map_zone_selection",
 		}},
-		{"priceRuleTables", priceRuleTables, []string{"round_classifications", "round_side_classes", "death_utility", "death_drops"}},
+		{"priceRuleTables", priceRuleTables, []string{"round_classifications", "round_side_classes", "death_utility", "death_drops", "round_loss_bonus", "round_free_pistols"}},
 		{"ruleFieldTables(trade window)", ruleFieldTables(ruleTradeWindow),
 			[]string{"kill_tags", "match_trade_opps", "player_round_stats", "trade_kill_tags"}},
 		{"ruleFieldTables(trade distance)", ruleFieldTables(ruleTradeDistance),
@@ -199,6 +199,7 @@ var wantMetricReadable = map[string]bool{
 	// freshness is gated on.
 	"buy_loadouts":     false,
 	"equipment_prices": false,
+	"game_settings":    false,
 	"metrics":          false,
 	"metric_deps":      false,
 	"component_refs":   false,

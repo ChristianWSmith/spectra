@@ -544,8 +544,14 @@ func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisCo
 	if err != nil {
 		return AnalysisConfigView{}, err
 	}
+	settings, err := s.st.GameSettings()
+	if err != nil {
+		return AnalysisConfigView{}, err
+	}
 	buy := models.DeriveBuyThresholds(loadouts, prices)
 	buy.WeaponSpeeds = store.WeaponSpeedsOf(weapons)
+	buy.FreePistolPrices = models.FreeSpawnPistolPrices(prices)
+	buy.GameSettings = settings
 	fps, err := analytics.LiveFingerprintsByRate(s.st, store.AnalysisInput{
 		Config:   next,
 		Loadouts: loadouts,
@@ -653,6 +659,13 @@ func validateLoadoutThresholds(l models.BuyLoadouts, prices map[string]int) erro
 			v.Full.CT, v.Force.CT)
 	}
 	return nil
+}
+
+// GetGameSettings returns the extracted CS2 game values by name (game_settings,
+// models.GameSettingKeys): the loss bonus amounts and the HE blast reach. A name
+// that is absent is unknown, never a default.
+func (s *AnalyticsService) GetGameSettings() (map[string]int, error) {
+	return s.st.GameSettings()
 }
 
 // GetEquipmentCatalog returns every loadout-able item with its CURRENT
@@ -1532,7 +1545,7 @@ func (s *AnalyticsService) GetHeatmap(matchID int64, kind string, f HeatmapFilte
 // presence raster runs server-side): true while tick sits inside a
 // round's FREEZE time — round start ≤ tick < freezeEndTick, half-open,
 // so the freeze-end frame itself is live play — and only when the row
-// carries a USABLE window (freezeEnd > start: a corrupt or legacy row may
+// carries a USABLE window (freezeEnd > start: a corrupt row may
 // ship fe ≤ start; neither may ever skip a frame it
 // does not actually know about, so both read as "no freeze"). The window
 // is the stored round clock, rounds.start_tick → rounds.freeze_end_tick

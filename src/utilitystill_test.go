@@ -115,7 +115,7 @@ func TestUtilityStillRoute(t *testing.T) {
 	svc := fpview.NewService(dir, nil)
 
 	ok := httptest.NewRecorder()
-	handleUtilityStill(svc, ok, httptest.NewRequest(http.MethodGet, "/api/utility-still/testmap?x=0&y=0&z=0&yaw=0&pitch=0&crouched=1", nil), "testmap")
+	handleUtilityStill(svc, ok, httptest.NewRequest(http.MethodGet, "/api/utility-still/testmap?x=0&y=0&z=0&yaw=0&pitch=0&eye=46", nil), "testmap")
 	if ok.Code != http.StatusOK {
 		t.Fatalf("valid still: status %d, body %q", ok.Code, ok.Body.String())
 	}
@@ -127,13 +127,13 @@ func TestUtilityStillRoute(t *testing.T) {
 	}
 
 	bad := httptest.NewRecorder()
-	handleUtilityStill(svc, bad, httptest.NewRequest(http.MethodGet, "/api/utility-still/testmap?x=nope&y=0&z=0&yaw=0&pitch=0", nil), "testmap")
+	handleUtilityStill(svc, bad, httptest.NewRequest(http.MethodGet, "/api/utility-still/testmap?x=nope&y=0&z=0&yaw=0&pitch=0&eye=64", nil), "testmap")
 	if bad.Code != http.StatusBadRequest {
 		t.Fatalf("bad query: status %d, want 400", bad.Code)
 	}
 
 	missing := httptest.NewRecorder()
-	handleUtilityStill(svc, missing, httptest.NewRequest(http.MethodGet, "/api/utility-still/nomap?x=0&y=0&z=0&yaw=0&pitch=0", nil), "nomap")
+	handleUtilityStill(svc, missing, httptest.NewRequest(http.MethodGet, "/api/utility-still/nomap?x=0&y=0&z=0&yaw=0&pitch=0&eye=64", nil), "nomap")
 	if missing.Code != http.StatusNotFound {
 		t.Fatalf("missing map: status %d, want 404", missing.Code)
 	}
@@ -142,13 +142,13 @@ func TestUtilityStillRoute(t *testing.T) {
 // TestUtilityStillRejectsBadRequests: the route refuses before any render. A
 // non-GET is a 404 (the route is GET-only), a map name outside the pack-name
 // alphabet is a 404 (never reaches the render directory), a missing, non-finite
-// or out-of-range coordinate is a 400, and a crouched value that is not a
-// boolean is a 400.
+// or out-of-range coordinate is a 400, and an eye height that is missing,
+// non-finite, not positive or out of range is a 400.
 func TestUtilityStillRejectsBadRequests(t *testing.T) {
 	dir := t.TempDir()
 	writeWallRender(t, dir, "testmap")
 	svc := fpview.NewService(dir, nil)
-	const good = "x=0&y=0&z=0&yaw=0&pitch=0"
+	const good = "x=0&y=0&z=0&yaw=0&pitch=0&eye=64"
 	cases := []struct {
 		name   string
 		method string
@@ -163,8 +163,12 @@ func TestUtilityStillRejectsBadRequests(t *testing.T) {
 		{"NaN y", http.MethodGet, "testmap", "x=0&y=NaN&z=0&yaw=0&pitch=0", http.StatusBadRequest},
 		{"Inf z", http.MethodGet, "testmap", "x=0&y=0&z=Inf&yaw=0&pitch=0", http.StatusBadRequest},
 		{"out of range yaw", http.MethodGet, "testmap", "x=0&y=0&z=0&yaw=1e7&pitch=0", http.StatusBadRequest},
-		{"missing pitch", http.MethodGet, "testmap", "x=0&y=0&z=0&yaw=0", http.StatusBadRequest},
-		{"crouched not a bool", http.MethodGet, "testmap", good + "&crouched=maybe", http.StatusBadRequest},
+		{"missing pitch", http.MethodGet, "testmap", "x=0&y=0&z=0&yaw=0&eye=64", http.StatusBadRequest},
+		{"missing eye", http.MethodGet, "testmap", "x=0&y=0&z=0&yaw=0&pitch=0", http.StatusBadRequest},
+		{"zero eye", http.MethodGet, "testmap", "x=0&y=0&z=0&yaw=0&pitch=0&eye=0", http.StatusBadRequest},
+		{"negative eye", http.MethodGet, "testmap", "x=0&y=0&z=0&yaw=0&pitch=0&eye=-46", http.StatusBadRequest},
+		{"NaN eye", http.MethodGet, "testmap", "x=0&y=0&z=0&yaw=0&pitch=0&eye=NaN", http.StatusBadRequest},
+		{"out of range eye", http.MethodGet, "testmap", "x=0&y=0&z=0&yaw=0&pitch=0&eye=1e7", http.StatusBadRequest},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

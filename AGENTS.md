@@ -101,8 +101,8 @@ starts the window fullscreen (`SPECTRA_WINDOW_FULLSCREEN=1`, the jank repro swit
 
 ### The canonical full suite
 
-`make test-full` is the one full suite (run it before a commit that touches Go
-or the frontend, and before any push to main). It runs, in order:
+`make test-full` is the one full suite. It is reserved for the run before a push to
+main; commits and normal integrations use `make test-auto-fast`. It runs, in order:
 
 1. `make vet`, `make lint`, `make test` (Go). Before a push to main, also run
    `make test-golden`: the golden tests that `make test` cannot run (the
@@ -198,7 +198,8 @@ checks. Rules:
   worker branch.
 - Run only the harnesses that cover your change, one at a time, from `src/frontend`.
 - Never run `make test-full`, `npm run test:dom`, or `npm test` from a worker branch. The lead
-  runs the full suite at integration, and runs it under `scripts/heavy-test`.
+  checks a normal integration with `make test-auto-fast`, and runs the full suite only before a
+  push to main; both under `scripts/heavy-test`.
 
 `make test` / `make vet` / `make lint` create a stub `frontend/dist/` when
 missing so `//go:embed` compiles on a fresh clone; the first real build
