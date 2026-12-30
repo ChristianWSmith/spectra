@@ -183,10 +183,23 @@ const harnessSrc = `<script>
 <div class="pz"><ProfileZones {spectra} {context} /></div>
 <div class="mz"><MapZones {spectra} {context} /></div>`;
 compileTo(strip(harnessSrc), 'harness.svelte', join(dir, 'harness.js'));
+const keyHarnessSrc = `<script>
+  import MatchZones from './builtins/match/MatchZones.js';
+  import ProfileZones from './builtins/profile/ProfileZones.js';
+  let { spectra } = $props();
+  let ctx = $state(globalThis.__initCtx);
+  globalThis.__setCtx = (c) => {
+    ctx = c;
+  };
+</script>
+<div class="hz"><MatchZones {spectra} context={ctx} /></div>
+<div class="pz"><ProfileZones {spectra} context={ctx} /></div>`;
+compileTo(strip(keyHarnessSrc), 'keyharness.svelte', join(dir, 'keyharness.js'));
 
 const { mount, unmount, flushSync } = await import('svelte');
 const viewstate = await import(pathToFileURL(join(dir, 'viewstate.svelte.js')).href);
 const { default: Harness } = await import(pathToFileURL(join(dir, 'harness.js')).href);
+const { default: KeyHarness } = await import(pathToFileURL(join(dir, 'keyharness.js')).href);
 
 const sleep = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
@@ -1600,6 +1613,105 @@ console.log('L. a pack reload in flight freezes every radar (no line, no redraw)
     `listeners ${subs} -> ${(globalThis.__assetsListeners || []).length}`,
   );
 }
+// --- N. the zones panels remember their state (the HeatmapCard write-through) ---------
+console.log('N. the zones panels remember their state: leave and return, a key change without a remount, the Profile map');
+{
+  const ctlVal = (cls, id) => rootOf(cls)?.querySelector(id)?.value;
+  const snapOf = () => ({
+    match: { rows: rowsIn('.match-zones'), kind: ctlVal('.match-zones', '#heat-kind'), side: ctlVal('.match-zones', '#heat-side'), stale: staleIn('.match-zones') },
+    prof: { rows: rowsIn('.prof-zones'), kind: ctlVal('.prof-zones', '#heat-kind'), map: ctlVal('.prof-zones', '#zone-map'), stale: staleIn('.prof-zones') },
+    map: { rows: rowsIn('.map-zones'), kind: ctlVal('.map-zones', '#heat-kind'), stale: staleIn('.map-zones') },
+  });
+  const mainCtx = { matchId: 7, steamId: ALPHA, round: null, mapName: MAP };
+  viewstate.resetViewState();
+  let app2 = mount(Harness, { target, props: { spectra, context: mainCtx } });
+  await settle();
+  setSide('.match-zones', 'ct');
+  setKind('.match-zones', 'kills');
+  setSel(rootOf('.prof-zones').querySelector('#zone-map'), MAP);
+  await settle();
+  setKind('.prof-zones', 'kills');
+  setKind('.map-zones', 'kills');
+  await generateOn('.match-zones');
+  await generateOn('.map-zones');
+  await generateOn('.prof-zones');
+  const generated = snapOf();
+  const figuresOn = generated.match.rows.length > 0 && generated.prof.rows.length > 0 && generated.map.rows.length > 0;
+  check('generate: every panel draws its figures under the chosen controls', figuresOn && generated.prof.map === MAP,
+    JSON.stringify(generated));
+
+  // Leave and return: the same controls, the same figures, no new read.
+  const readsBeforeLeave = globalThis.__valueReads.length;
+  unmount(app2);
+  app2 = mount(Harness, { target, props: { spectra, context: mainCtx } });
+  await settle();
+  const returned = snapOf();
+  check('leave and return: the same controls and the same figures on every panel',
+    JSON.stringify(returned) === JSON.stringify(generated), `${JSON.stringify(generated)} -> ${JSON.stringify(returned)}`);
+  check('leave and return: no read is issued (the figures come back from the record)',
+    globalThis.__valueReads.length === readsBeforeLeave, JSON.stringify(globalThis.__valueReads.slice(readsBeforeLeave)));
+  await clickAlphaOn('.prof-zones');
+  const popP = globalThis.__careerEventReads.at(-1);
+  check('leave and return: the zone click opens the list of the restored figure (the map and the kind)',
+    !!popP && popP.args[2] === MAP && popP.args[4] === 'kills', JSON.stringify(popP && popP.args.slice(0, 5)));
+  await clickAlphaOn('.match-zones');
+  const popM = globalThis.__matchEventReads.at(-1);
+  check('leave and return: the match click opens the restored kind with the restored side at round',
+    !!popM && popM.args[1] === 'kills' && popM.args[2].team === 'ct', JSON.stringify(popM && popM.args.slice(0, 3)));
+
+  // The Profile map changes after Generate: the old figures never pair with the new map's zones.
+  globalThis.__zones.sets.de_dust2 = { ...SET_A, id: 9, map: 'de_dust2', zones: [
+    { name: 'd', label: 'Delta Zone', polygon: [[0, 0], [10, 0], [10, 10], [0, 10]] },
+  ] };
+  setSel(rootOf('.prof-zones').querySelector('#zone-map'), 'de_dust2');
+  await settle();
+  check('profile map change after Generate: the new map\'s zones show with no old figures',
+    JSON.stringify(rowsIn('.prof-zones')) === JSON.stringify([['Delta Zone', '']]) && !rootOf('.prof-zones').querySelector('.heat-clear'),
+    JSON.stringify(rowsIn('.prof-zones')));
+  setSel(rootOf('.prof-zones').querySelector('#zone-map'), MAP);
+  await settle();
+  check('profile map change back: the picked map\'s own figures return from its record',
+    JSON.stringify(rowsIn('.prof-zones')) === JSON.stringify(generated.prof.rows), JSON.stringify(rowsIn('.prof-zones')));
+  unmount(app2);
+
+  // A key change without a remount: the new key's record applies, and the old one is never written under it.
+  globalThis.__initCtx = mainCtx;
+  const keyApp = mount(KeyHarness, { target, props: { spectra } });
+  await settle();
+  const other = { matchId: 8, steamId: BRAVO, round: null, mapName: MAP };
+  globalThis.__setCtx(mainCtx);
+  await settle();
+  setSel(rootOf('.prof-zones').querySelector('#zone-map'), MAP);
+  setKind('.prof-zones', 'kills');
+  await generateOn('.prof-zones');
+  const aProf = rowsIn('.prof-zones');
+  setSide('.match-zones', 'ct');
+  setKind('.match-zones', 'kills');
+  await generateOn('.match-zones');
+  const aMatch = rowsIn('.match-zones');
+  check('key change setup: the first player and match have figures', aProf.length > 0 && aMatch.length > 0);
+  globalThis.__setCtx(other);
+  await settle();
+  check('key change to another player and match: the new key shows no old figures and no old controls',
+    rowsIn('.prof-zones').length === 0 && rowsIn('.match-zones').every((r) => r[1] === '') &&
+      !rootOf('.prof-zones').querySelector('.heat-clear') && !rootOf('.match-zones').querySelector('.heat-clear') &&
+      ctlVal('.prof-zones', '#heat-kind') === 'kd',
+    `prof=${JSON.stringify(rowsIn('.prof-zones'))} match=${JSON.stringify(rowsIn('.match-zones'))} kind=${ctlVal('.prof-zones', '#heat-kind')}`);
+  setKind('.prof-zones', 'deaths');
+  await settle();
+  globalThis.__setCtx(mainCtx);
+  await settle();
+  check('key change back without a remount: the first record returns intact (its kind is not overwritten)',
+    ctlVal('.prof-zones', '#heat-kind') === 'kills' && JSON.stringify(rowsIn('.prof-zones')) === JSON.stringify(aProf) &&
+      ctlVal('.match-zones', '#heat-side') === 'ct' && JSON.stringify(rowsIn('.match-zones')) === JSON.stringify(aMatch),
+    `kind=${ctlVal('.prof-zones', '#heat-kind')} side=${ctlVal('.match-zones', '#heat-side')}`);
+  globalThis.__setCtx(other);
+  await settle();
+  check("the other player's record keeps what was set on it (deaths), so the write went to its own key",
+    ctlVal('.prof-zones', '#heat-kind') === 'deaths', ctlVal('.prof-zones', '#heat-kind'));
+  unmount(keyApp);
+}
+
 check('no uncaught error or rejection', errors.length === 0, errors.map(String).join(' | '));
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);
