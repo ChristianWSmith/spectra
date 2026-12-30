@@ -1,8 +1,9 @@
 <script>
-  // The replay's notes panel: the match's notes in order, a row per note with its moment, the first line of its text and a marks count. A paused
-  // replay that rests on a note's moment shows that note in full (Replay draws its marks). Add,
-  // edit and delete write through lib/annotations/api.js; the editor is bound to its own moment
-  // and its draft is kept per match (drafts.js). The replay is driven through onSeek and onPause.
+  // The replay's notes panel: the match's notes in tick order, one row per note with its moment,
+  // the first lines of its text and a marks count. A paused replay that rests on a note shows that
+  // note in full (Replay draws its marks). Add, edit and delete write through lib/annotations/api.js.
+  // The editor is bound to the moment it opened on and to its draft (drafts.js), which the session
+  // keeps per match: a save clears the draft it wrote, whichever panel is showing it.
   import ConfirmDialog from './ConfirmDialog.svelte';
   import { annotations as A, fill } from '../strings/index.js';
   import * as S from '../strings/index.js';
@@ -10,15 +11,22 @@
   import { saveRecord, deleteRecord, getAnnotatorIdentity, setAnnotatorNickname } from '../annotations/api.js';
   import { parseMarks } from '../annotations/marks.js';
   import { compareRecords, isNicknameRequired, refusalText } from '../annotations/records.js';
-  import { momentText, normaliseCommentary, commentaryCounter, previewText } from '../annotations/notes.js';
-  import { draftOf, setDraft } from '../annotations/drafts.js';
+  import {
+    momentText,
+    normaliseCommentary,
+    commentaryCounter,
+    previewText,
+    restingRecords,
+  } from '../annotations/notes.js';
+  import { draftOf, newDraftKey, setDraft, subscribeDraft } from '../annotations/drafts.js';
 
   let {
     matchId,
     notes, // the createNotes store (records, status, error, unidentified)
     rounds = [],
     tickRate = 0,
-    tick = 0, // the playhead's tick (what Add writes)
+    ticks = [], // the replay's frame ticks
+    frame = 0, // the playhead's frame (paused or not)
     resting = [], // the notes the paused replay rests on (Replay computes them)
     ready = false, // the replay has its frames: Add and the rows are usable
     onSeek, // (tick) => the replay pauses and seeks to the tick
@@ -32,7 +40,7 @@
   let editingNick = $state(false);
   let nickDraft = $state('');
   let nickError = $state('');
-  // editor: null, or { id, tick, text, busy, error, askNick }
+  // editor: null, or { key, id, tick, text, busy, error, askNick }; key is its draft's key
   let editor = $state(null);
   // choice: the moment already has notes and Add was pressed
   let choice = $state(false);
@@ -43,18 +51,28 @@
   const restingIds = $derived(new Set(resting.map((r) => r.id)));
   const counter = $derived(editor ? commentaryCounter(editor.text) : null);
 
-  // Restore a draft the session kept for this match (leaving and returning keeps the text).
+  // A draft the session kept for this match comes back as the open editor, locked while its save
+  // runs. It is read once, when the panel mounts.
+  let restored = false;
   $effect(() => {
-    if (editor) return;
+    if (restored) return;
+    restored = true;
     const d = draftOf(matchId);
-    if (d) editor = { id: d.id, tick: d.tick, text: d.text, busy: false, error: '', askNick: false };
+    if (d) editor = editorFromDraft(d);
   });
 
-  // Keep the draft as the text changes (cleared only by save, cancel or delete).
-  $effect(() => {
+  // The draft's changes: a cleared draft closes the editor showing it; a saving flag locks it.
+  $effect(() => subscribeDraft(matchId, onDraft));
+
+  function editorFromDraft(d) {
+    return { key: d.key, id: d.id, tick: d.tick, text: d.text, busy: d.saving, error: '', askNick: false };
+  }
+
+  function onDraft(d) {
     if (!editor) return;
-    setDraft(matchId, { id: editor.id, tick: editor.tick, text: editor.text });
-  });
+    if (d === null || d.key !== editor.key) editor = null;
+    else if (editor.busy !== d.saving) editor = { ...editor, busy: d.saving };
+  }
 
   // Scroll the first resting note into view so a paused playhead's note is on screen.
   $effect(() => {
@@ -76,8 +94,10 @@
     return momentText(rounds, t, tickRate);
   }
 
-  function recordsAt(t) {
-    return records.filter((r) => r.tick === t).sort(compareRecords);
+  // The notes on the playhead's frame, read from the props at the moment of the call: the same
+  // frame rule as the resting notes, so Add and Edit see every note the paused replay rests on.
+  function notesOnMoment() {
+    return restingRecords(records, ticks, frame, false);
   }
 
   function marksCount(r) {
@@ -89,9 +109,9 @@
   }
 
   function onAdd() {
-    if (!ready || notes.unidentified) return;
+    if (!ready || notes.unidentified || editor) return;
     onPause?.();
-    if (recordsAt(tick).length) {
+    if (notesOnMoment().length) {
       choice = true;
       return;
     }
@@ -100,49 +120,73 @@
 
   function openNew() {
     choice = false;
-    editor = { id: '', tick, text: '', busy: false, error: '', askNick: false };
+    const key = newDraftKey();
+    const tick = ticks.length ? ticks[Math.min(Math.max(0, frame), ticks.length - 1)] : 0;
+    setDraft(matchId, { key, id: '', tick, text: '' });
+    editor = { key, id: '', tick, text: '', busy: false, error: '', askNick: false };
   }
 
   function openEdit(r) {
     choice = false;
-    editor = { id: r.id, tick: r.tick, text: r.commentary || '', busy: false, error: '', askNick: false };
+    const key = newDraftKey();
+    setDraft(matchId, { key, id: r.id, tick: r.tick, text: r.commentary || '' });
+    editor = { key, id: r.id, tick: r.tick, text: r.commentary || '', busy: false, error: '', askNick: false };
   }
 
   function editFirstHere() {
-    const first = recordsAt(tick)[0];
+    const first = notesOnMoment()[0];
     if (first) openEdit(first);
   }
 
+  // onTextInput keeps the text in the editor and in its draft, as it is typed.
+  function onTextInput(e) {
+    if (!editor || editor.busy) return;
+    editor.text = e.currentTarget.value;
+    setDraft(matchId, { key: editor.key, id: editor.id, tick: editor.tick, text: editor.text });
+  }
+
   function cancelEditor() {
+    if (!editor || editor.busy) return;
     editor = null;
     setDraft(matchId, null);
   }
 
-  // save writes the note. The first save without a nickname is refused: the editor asks for one
-  // inline, stores it, and retries this same save (the marks are passed through unchanged).
+  // save writes the editor it started from. The first save without a nickname is refused: the
+  // editor asks for one inline, stores it, and retries this same save. The marks of an edit come
+  // from the stored record, so they pass through unchanged. A success clears the draft it wrote
+  // (even when this panel is gone); a failure keeps the draft and unlocks it.
   async function save() {
-    if (!editor || editor.busy) return;
-    const text = normaliseCommentary(editor.text);
+    const e = editor;
+    if (!e || e.busy) return;
+    const text = normaliseCommentary(e.text);
     if (commentaryCounter(text).over) {
-      editor = { ...editor, error: A.commentaryTooLong };
+      editor = { ...e, error: A.commentaryTooLong };
       return;
     }
-    editor = { ...editor, busy: true, error: '' };
+    editor = { ...e, busy: true, error: '' };
+    setDraft(matchId, { key: e.key, id: e.id, tick: e.tick, text: e.text, saving: true });
     try {
-      // An edit passes the note's marks through untouched: they are read from the stored record.
-      const kept = editor.id ? records.find((r) => r.id === editor.id) : null;
+      const kept = e.id ? records.find((r) => r.id === e.id) : null;
       const marks = kept ? parseMarks(kept.marks || '[]') : [];
-      await saveRecord(matchId, { id: editor.id, tick: editor.tick, commentary: text, marks });
-      editor = null;
-      setDraft(matchId, null);
+      await saveRecord(matchId, { id: e.id, tick: e.tick, commentary: text, marks });
+      if (draftOf(matchId)?.key === e.key) setDraft(matchId, null);
       notes.reload();
-    } catch (e) {
-      if (isNicknameRequired(e)) {
-        editor = { ...editor, busy: false, askNick: true, error: '' };
-        return;
+    } catch (err) {
+      const cur = draftOf(matchId);
+      if (cur?.key === e.key) setDraft(matchId, { ...cur, saving: false });
+      if (editor?.key === e.key) {
+        if (isNicknameRequired(err)) editor = { ...editor, busy: false, askNick: true, error: '' };
+        else editor = { ...editor, busy: false, error: refusalText(err, A.saveFailed) };
       }
-      editor = { ...editor, busy: false, error: refusalText(e, A.saveFailed) };
     }
+  }
+
+  // nicknameErrorText: the nickname's refusals are our sentences. The one the store names
+  // (control characters) keeps its meaning; any other failure is a plain save failure, never the
+  // store's own text.
+  function nicknameErrorText(err) {
+    const text = String(err?.message ?? err ?? '');
+    return /control characters/.test(text) ? A.nicknameControl : A.nicknameSaveFailed;
   }
 
   // useNickname stores the nickname (from the editor's ask or the Change line) and, from the
@@ -161,8 +205,8 @@
         editor = { ...editor, askNick: false };
         await save();
       }
-    } catch (e) {
-      nickError = String(e?.message ?? e);
+    } catch (err) {
+      nickError = nicknameErrorText(err);
     }
   }
 
@@ -177,10 +221,10 @@
     actionError = '';
     try {
       await deleteRecord(matchId, r.id);
-      if (editor && editor.id === r.id) cancelEditor();
+      if (editor && editor.id === r.id && !editor.busy) cancelEditor();
       notes.reload();
-    } catch (e) {
-      actionError = refusalText(e, A.deleteFailed);
+    } catch (err) {
+      actionError = refusalText(err, A.deleteFailed);
     }
   }
 
@@ -202,7 +246,7 @@
   }
 </script>
 
-<aside class="replay-notes" aria-label={A.panelAria}>
+<aside class="replay-notes" id="rp-notes" aria-label={A.panelAria}>
   <header class="notes-head">
     <h2>{A.panelAria}</h2>
     <span class="spacer"></span>
@@ -242,7 +286,7 @@
   {/if}
 
   {#if editor}
-    <div class="notes-editor" role="group" aria-label={editor.id ? T.editorEdit : T.editorNew}>
+    <div class="notes-editor" role="group" aria-label={fill(editor.id ? T.editorEdit : T.editorNew, { moment: momentLabel(editor.tick) })}>
       <p class="notes-moment muted">
         {fill(editor.id ? T.editorEdit : T.editorNew, { moment: momentLabel(editor.tick) })}
       </p>
@@ -259,7 +303,9 @@
       {/if}
       <textarea
         rows="4"
-        bind:value={editor.text}
+        value={editor.text}
+        oninput={onTextInput}
+        disabled={editor.busy}
         placeholder={S.annotations.placeholder}
         aria-label={S.annotations.placeholder}
         onkeydown={onEditorKey}
@@ -269,7 +315,7 @@
           <span class={["muted num", { over: counter.over }]}>{fill(T.counter, { count: counter.count, limit: counter.limit })}</span>
         {/if}
         <span class="spacer"></span>
-        <button class="btn small" onclick={cancelEditor}>{A.cancel}</button>
+        <button class="btn small" onclick={cancelEditor} disabled={editor.busy}>{A.cancel}</button>
         <button class="btn small primary" onclick={save} disabled={editor.busy || counter?.over}>{A.save}</button>
       </div>
       {#if editor.error}<p class="error" role="alert">{editor.error}</p>{/if}
@@ -293,7 +339,6 @@
             <button
               class="note-select"
               aria-current={restingIds.has(r.id) ? 'true' : undefined}
-              aria-label={fill(T.noteAt, { moment: momentLabel(r.tick) })}
               onclick={() => onSeek?.(r.tick)}
             >
               <span class="note-moment mono">{momentLabel(r.tick)}</span>
@@ -310,7 +355,7 @@
               {/if}
             </button>
             <span class="note-actions">
-              <button class="btn small ghost" aria-label={A.editNote} title={A.editNote} onclick={() => openEdit(r)}>
+              <button class="btn small ghost" aria-label={A.editNote} title={A.editNote} disabled={!!editor} onclick={() => openEdit(r)}>
                 <span class="codicon codicon-pencil" aria-hidden="true"></span>
               </button>
               <button class="btn small ghost" aria-label={A.deleteNote} title={A.deleteNote} onclick={() => remove(r)}>

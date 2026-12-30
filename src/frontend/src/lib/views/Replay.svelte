@@ -3788,7 +3788,7 @@
             class={["btn rp-notes-toggle", { primary: notesOpen }]}
             id="rp-notes-toggle"
             aria-expanded={notesOpen}
-            aria-controls="rp-notes"
+            aria-controls={notesOpen ? 'rp-notes' : undefined}
             aria-label={notesOpen ? S.annotations.panelToggleClose : S.annotations.panelToggleOpen}
             title={notesOpen ? S.annotations.panelToggleClose : S.annotations.panelToggleOpen}
             onclick={toggleNotes}
@@ -4605,7 +4605,8 @@
       {notes}
       rounds={rounds}
       tickRate={notesTickRate}
-      tick={uiTick}
+      ticks={data.ticks}
+      frame={uiFrame}
       resting={restingNotes}
       ready={!!data}
       onSeek={seekToNote}

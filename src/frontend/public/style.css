@@ -3743,8 +3743,18 @@ html[data-highvis='on'] .scrub-marker.note {
 }
 
 @media (max-width: 1000px) {
+  /* Stacked, the view scrolls as one: the main column keeps its natural height (the team cards
+     and the transport stay whole) and the panel takes its own 40% below it. */
+  .replay-view:has(> .replay-notes) {
+    overflow-y: auto;
+  }
+
+  .replay-view:has(> .replay-notes) > .replay-main {
+    flex: 0 0 auto;
+  }
+
   .replay-notes {
     flex: 0 0 auto;
-    max-height: 40%;
+    height: 40vh;
   }
 }

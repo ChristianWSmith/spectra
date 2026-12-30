@@ -45,6 +45,8 @@ export const annotations = {
   nicknameLabel: 'Nickname',
   nicknameSave: 'Use this nickname',
   nicknameEmpty: 'Enter a nickname.',
+  nicknameControl: "A nickname can't contain control characters.",
+  nicknameSaveFailed: "Couldn't save the nickname.",
   changeNickname: 'Change',
 
   // delete
@@ -57,7 +59,6 @@ export const annotations = {
 // clock, {moment} a moment's copy, {name} a nickname, {count} and {limit} the commentary counter.
 export const annotationTemplates = {
   marksCount: '{n} marks',
-  noteAt: 'Note at {moment}',
   momentRound: 'Round {n} · {clock}',
   momentFreeze: 'Freeze time, round {n}',
   momentAfter: 'After round {n}',

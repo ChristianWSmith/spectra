@@ -91,6 +91,7 @@ const mod = await import(pathToFileURL(harness).href);
 const ID1 = '0190a1b2-0000-7000-8000-000000000001';
 const ID2 = '0190a1b2-0000-7000-8000-000000000002';
 const ID3 = '0190a1b2-0000-7000-8000-000000000003';
+const ID4 = '0190a1b2-0000-7000-8000-000000000004';
 const CIRCLE = encodeMarks([{ id: '0190a1b2-0000-7000-8000-0000000000aa', kind: 'circle', layer: 'default', color: 'c1', center: [1, 2], radius: 5 }]);
 let records = [];
 let nickname = '';
@@ -206,24 +207,29 @@ console.log('C. select seeks to the note and pauses');
 
 console.log('D. the resting note shows its full text and is highlighted');
 {
-  globalThis.__ctl.resting = [records[0]];
+  globalThis.__ctl.frame = globalThis.__frameOf(1800);
+  globalThis.__ctl.playing = false;
   await flush();
   const active = $('.note-item.active');
   check('one row is active', active.length === 1, String(active.length));
   check('the active row shows its full text', active[0]?.querySelector('.note-full')?.textContent === 'third line\nsecond', active[0]?.querySelector('.note-full')?.textContent);
   check('the active row is the resting note', active[0]?.dataset.noteId === ID3);
-  globalThis.__ctl.resting = [records[0], records[1]];
+  globalThis.__ctl.frame = globalThis.__frameOf(1500);
   await flush();
-  check('two notes resting show both', $('.note-item.active').length === 2, String($('.note-item.active').length));
-  globalThis.__ctl.resting = [];
+  check('two notes on one moment both rest', $('.note-item.active').length === 2, String($('.note-item.active').length));
+  globalThis.__ctl.playing = true;
   await flush();
-  check('nothing is active off the moment', $('.note-item.active').length === 0);
+  check('playing rests on nothing', $('.note-item.active').length === 0);
+  globalThis.__ctl.playing = false;
+  globalThis.__ctl.frame = globalThis.__frameOf(1900);
+  await flush();
+  check('a frame with no note rests on nothing', $('.note-item.active').length === 0);
 }
 
 console.log('E. add at a moment with no note: pauses, editor, save');
 {
   const pausesBefore = globalThis.__calls.pauses;
-  globalThis.__ctl.tick = 2100;
+  globalThis.__ctl.frame = globalThis.__frameOf(2100);
   await flush();
   buttonByText('Add note').click();
   await flush();
@@ -244,7 +250,7 @@ console.log('E. add at a moment with no note: pauses, editor, save');
 
 console.log('F. the moment already has a note: choice, then a second note');
 {
-  globalThis.__ctl.tick = 1500;
+  globalThis.__ctl.frame = globalThis.__frameOf(1500);
   await flush();
   buttonByText('Add note').click();
   await flush();
@@ -276,14 +282,14 @@ console.log('G. edit keeps marks, normalises the text, Ctrl+Enter saves');
 
 console.log('H0. the editor stays on its own moment while the playhead moves');
 {
-  globalThis.__ctl.tick = 2600;
+  globalThis.__ctl.frame = globalThis.__frameOf(2600);
   await flush();
   buttonByText('Add note').click();
   await flush();
   const ta0 = document.querySelector('.notes-editor textarea');
   setText(ta0, 'bound text');
   const moment0 = document.querySelector('.notes-moment').textContent;
-  globalThis.__ctl.tick = 1700;
+  globalThis.__ctl.frame = globalThis.__frameOf(1700);
   await flush();
   check('moving the playhead keeps the text', document.querySelector('.notes-editor textarea')?.value === 'bound text');
   check('moving the playhead keeps the moment it names', document.querySelector('.notes-moment').textContent === moment0, document.querySelector('.notes-moment').textContent);
@@ -305,7 +311,7 @@ console.log('H. escape cancels the editor');
 let live = null;
 console.log('I. the draft survives a remount');
 {
-  globalThis.__ctl.tick = 2300;
+  globalThis.__ctl.frame = globalThis.__frameOf(2300);
   await flush();
   buttonByText('Add note').click();
   await flush();
@@ -353,7 +359,7 @@ console.log('K. the change event refreshes the list');
 console.log('L. nickname asked once, stored, the save retried');
 {
   nickname = '';
-  globalThis.__ctl.tick = 2400;
+  globalThis.__ctl.frame = globalThis.__frameOf(2400);
   await flush();
   buttonByText('Add note').click();
   await flush();
@@ -372,7 +378,7 @@ console.log('L. nickname asked once, stored, the save retried');
 console.log('M. an empty nickname is refused inline');
 {
   nickname = '';
-  globalThis.__ctl.tick = 2500;
+  globalThis.__ctl.frame = globalThis.__frameOf(2500);
   await flush();
   buttonByText('Add note').click();
   await flush();
@@ -383,6 +389,161 @@ console.log('M. an empty nickname is refused inline');
   buttonByText('Use this nickname').click();
   await flush();
   check('an empty nickname is refused inline', $('.notes-editor [role=alert]')[0]?.textContent === 'Enter a nickname.', $('.notes-editor [role=alert]')[0]?.textContent);
+  buttonByText('Cancel').click();
+  await flush();
+}
+
+console.log('N1. a note between two frames rests on the frame it lands on; Add sees it there');
+{
+  records = [...records, { id: ID4, tick: 1850, commentary: 'between', marks: '[]', createdAt: '2026-12-30T10:20:00Z' }];
+  fire('spectra:annotations-changed', { matchIds: [7] });
+  await flush();
+  globalThis.__ctl.frame = globalThis.__frameOf(1800);
+  await flush();
+  check('not on the frame before it', !$('.note-item.active').some((r) => r.dataset.noteId === ID4));
+  globalThis.__ctl.frame = globalThis.__frameOf(1850);
+  await flush();
+  check('rests on the frame at or after 1850', $('.note-item.active').some((r) => r.dataset.noteId === ID4));
+  buttonByText('Add note').click();
+  await flush();
+  check('Add on that frame offers the existing note', !!$('.notes-choice')[0]);
+  buttonByText('Edit note').click();
+  await flush();
+  check('Edit note opens the note between the frames', document.querySelector('.notes-editor textarea')?.value === 'between', document.querySelector('.notes-editor textarea')?.value);
+  buttonByText('Cancel').click();
+  await flush();
+}
+
+console.log('N2. Edit is disabled while an editor is open; Add is too');
+{
+  globalThis.__ctl.frame = globalThis.__frameOf(2000);
+  await flush();
+  buttonByText('Add note').click();
+  await flush();
+  const edits = $('[aria-label="Edit note"]');
+  check('the row Edit buttons are disabled while editing', edits.length > 0 && edits.every((b) => b.disabled), String(edits.length));
+  check('Add stays disabled while editing', buttonByText('Add note').disabled === true);
+  buttonByText('Cancel').click();
+  await flush();
+  check('Edit is enabled again once the editor closes', $('[aria-label="Edit note"]').every((b) => !b.disabled));
+}
+
+console.log('N3. a save held open locks the editor; the save clears its draft when it lands');
+{
+  nickname = 'Ann';
+  const baseSave = bindings.handlers.SaveAnnotationRecord;
+  let release = null;
+  bindings.handlers.SaveAnnotationRecord = (...args) =>
+    new Promise((resolve) => {
+      release = () => resolve(baseSave(...args));
+    });
+  globalThis.__ctl.frame = globalThis.__frameOf(2200);
+  await flush();
+  buttonByText('Add note').click();
+  await flush();
+  setText(document.querySelector('.notes-editor textarea'), 'held text');
+  buttonByText('Save').click();
+  await flush();
+  const ta = document.querySelector('.notes-editor textarea');
+  check('the textarea is locked while saving', ta?.disabled === true);
+  check('Cancel is locked while saving', buttonByText('Cancel')?.disabled === true);
+  keydown(ta, { key: 'Escape' });
+  await flush();
+  check('Escape does not drop the text while saving', !!document.querySelector('.notes-editor') && document.querySelector('.notes-editor textarea').value === 'held text');
+  check('the draft is marked saving', draftOf(7)?.saving === true);
+  release();
+  await flush();
+  check('the editor closes when the save lands', !document.querySelector('.notes-editor'));
+  check('the draft is gone once saved', draftOf(7) === null);
+  check('the saved note is in the list', records.some((r) => r.commentary === 'held text'));
+  bindings.handlers.SaveAnnotationRecord = baseSave;
+}
+
+console.log('N4. unmount during a save, then remount: the saved text is not offered again');
+{
+  const baseSave = bindings.handlers.SaveAnnotationRecord;
+  let release = null;
+  bindings.handlers.SaveAnnotationRecord = (...args) =>
+    new Promise((resolve) => {
+      release = () => resolve(baseSave(...args));
+    });
+  globalThis.__ctl.frame = globalThis.__frameOf(2300);
+  await flush();
+  buttonByText('Add note').click();
+  await flush();
+  setText(document.querySelector('.notes-editor textarea'), 'mid save');
+  buttonByText('Save').click();
+  await flush();
+  await unmountPanel(live);
+  live = null;
+  const again = await mountPanel();
+  live = again;
+  const restored = document.querySelector('.notes-editor textarea');
+  check('a remount during the save shows the text locked', restored?.value === 'mid save' && restored.disabled === true, restored?.value);
+  release();
+  await flush();
+  check('after the save lands the remounted panel shows no editor', !document.querySelector('.notes-editor'));
+  check('the saved text is not offered again', draftOf(7) === null && records.filter((r) => r.commentary === 'mid save').length === 1);
+  bindings.handlers.SaveAnnotationRecord = baseSave;
+}
+
+console.log('N5. unmount during a save that fails: the draft comes back, unlocked');
+{
+  const baseSave = bindings.handlers.SaveAnnotationRecord;
+  let fail = null;
+  bindings.handlers.SaveAnnotationRecord = () =>
+    new Promise((_, reject) => {
+      fail = () => reject(new Error('the writer is busy'));
+    });
+  globalThis.__ctl.frame = globalThis.__frameOf(2700);
+  await flush();
+  buttonByText('Add note').click();
+  await flush();
+  setText(document.querySelector('.notes-editor textarea'), 'keep me');
+  buttonByText('Save').click();
+  await flush();
+  await unmountPanel(live);
+  live = null;
+  fail();
+  await flush();
+  const again = await mountPanel();
+  live = again;
+  const back = document.querySelector('.notes-editor textarea');
+  check('a failed save keeps the draft on remount', back?.value === 'keep me');
+  check('the remounted draft is unlocked', back?.disabled === false);
+  buttonByText('Cancel').click();
+  await flush();
+  bindings.handlers.SaveAnnotationRecord = baseSave;
+}
+
+console.log('N6. nickname errors read as our sentences, never the store text');
+{
+  const baseNick = bindings.handlers.SetAnnotatorNickname;
+  nickname = '';
+  globalThis.__ctl.frame = globalThis.__frameOf(2900);
+  await flush();
+  buttonByText('Add note').click();
+  await flush();
+  setText(document.querySelector('.notes-editor textarea'), 'nick test');
+  buttonByText('Save').click();
+  await flush();
+  setText(document.querySelector('.notes-editor input[type=text]'), 'Ann');
+  bindings.handlers.SetAnnotatorNickname = () => {
+    throw new Error('couldn\'t save the nickname: write /home/x/prefs: permission denied');
+  };
+  buttonByText('Use this nickname').click();
+  await flush();
+  const shown = $('.notes-editor [role=alert]')[0]?.textContent ?? '';
+  check('a storage failure shows our plain sentence', shown === "Couldn't save the nickname.", shown);
+  check('the internal error text is not shown', !document.body.textContent.includes('permission denied'));
+  bindings.handlers.SetAnnotatorNickname = () => {
+    throw new Error('A nickname cannot contain control characters.');
+  };
+  buttonByText('Use this nickname').click();
+  await flush();
+  const ctl = $('.notes-editor [role=alert]')[0]?.textContent ?? '';
+  check('a control-character refusal reads as our sentence', ctl === "A nickname can't contain control characters.", ctl);
+  bindings.handlers.SetAnnotatorNickname = baseNick;
   buttonByText('Cancel').click();
   await flush();
 }
