@@ -1,0 +1,222 @@
+package library
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/extract"
+	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/klauspost/compress/zstd"
+)
+
+// prefixParse is a parser that stops early: it reads the first bytes of the stream and returns
+// a match with a player and a round, like fakeParse, so the import must drain the rest.
+func prefixParse(ctx context.Context, r io.Reader, opts extract.ParseOptions) (*models.ExtractedMatch, error) {
+	if _, err := io.ReadFull(r, make([]byte, 64)); err != nil {
+		return nil, err
+	}
+	return &models.ExtractedMatch{
+		Match:   models.Match{Map: testMap, TickRate: 64},
+		Players: []models.Player{{SteamID: "100", Name: "tester", Side: "ct"}},
+		Rounds:  []models.Round{{Number: 1, StartTick: 1, EndTick: 64}},
+	}, nil
+}
+
+// demoPayload is a deterministic stream large enough to span many reads.
+func demoPayload() []byte {
+	var b bytes.Buffer
+	for i := 0; b.Len() < 3<<20; i++ {
+		b.WriteString("demo-frame-" + strconv.Itoa(i*7919%100003) + "\n")
+	}
+	return b.Bytes()
+}
+
+// zstdBytes compresses p as a .dem.zst file would hold it.
+func zstdBytes(t *testing.T, p []byte) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	enc, err := zstd.NewWriter(&out)
+	if err != nil {
+		t.Fatalf("zstd writer: %v", err)
+	}
+	if _, err := enc.Write(p); err != nil {
+		t.Fatalf("zstd write: %v", err)
+	}
+	if err := enc.Close(); err != nil {
+		t.Fatalf("zstd close: %v", err)
+	}
+	return out.Bytes()
+}
+
+func sha256Hex(p []byte) string {
+	sum := sha256.Sum256(p)
+	return hex.EncodeToString(sum[:])
+}
+
+// importAndWait runs one import of path and returns its match id; the job must finish done.
+func importAndWait(t *testing.T, im *Importer, st *store.Store, path string) int64 {
+	t.Helper()
+	jobID := im.Enqueue([]string{path})[0]
+	waitStatus(t, st, jobID, models.JobDone)
+	id := jobByID(t, st, jobID).MatchID
+	if id == 0 {
+		t.Fatalf("import of %s has no match link", path)
+	}
+	return id
+}
+
+// TestContentHashIsTheDecompressedStream pins the identity: a .dem and its .dem.zst give the same
+// content hash and different raw hashes, and a parser that stops early still gets the whole
+// stream hashed (the drain after the parse).
+func TestContentHashIsTheDecompressedStream(t *testing.T) {
+	payload := demoPayload()
+	dir := t.TempDir()
+	rawPath := filepath.Join(dir, "same.dem")
+	zstPath := filepath.Join(dir, "same.dem.zst")
+	if err := os.WriteFile(rawPath, payload, 0o644); err != nil {
+		t.Fatalf("write dem: %v", err)
+	}
+	if err := os.WriteFile(zstPath, zstdBytes(t, payload), 0o644); err != nil {
+		t.Fatalf("write zst: %v", err)
+	}
+	im, st := newTestImporterWith(t, Options{Parse: prefixParse, CopyEnabled: func() bool { return false }})
+
+	rawID := importAndWait(t, im, st, rawPath)
+	zstID := importAndWait(t, im, st, zstPath)
+	want := sha256Hex(payload)
+	for _, id := range []int64{rawID, zstID} {
+		got, err := st.ContentSHA256(id)
+		if err != nil {
+			t.Fatalf("ContentSHA256(%d): %v", id, err)
+		}
+		if got != want {
+			t.Errorf("match %d content hash = %s, want the decompressed stream's %s", id, got, want)
+		}
+	}
+	rawM, _ := st.GetMatch(rawID)
+	zstM, _ := st.GetMatch(zstID)
+	if rawM.SHA256 == zstM.SHA256 {
+		t.Errorf("raw hashes are equal (%s); the .dem and .dem.zst should differ", rawM.SHA256)
+	}
+}
+
+// TestDrainStreamStopsOnErrorAndCancel pins the drain's two exits: a read error is reported (the
+// import then fails rather than store a prefix's hash), and a cancelled context stops it first.
+func TestDrainStreamStopsOnErrorAndCancel(t *testing.T) {
+	boom := errors.New("disk fell over")
+	broken := io.MultiReader(bytes.NewReader(make([]byte, 10)), errReader{boom})
+	if err := drainStream(context.Background(), broken); !errors.Is(err, boom) {
+		t.Errorf("drainStream over a failing reader = %v, want %v", err, boom)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := drainStream(ctx, bytes.NewReader(make([]byte, 10))); !errors.Is(err, context.Canceled) {
+		t.Errorf("drainStream with a cancelled context = %v, want context.Canceled", err)
+	}
+}
+
+type errReader struct{ err error }
+
+func (e errReader) Read([]byte) (int, error) { return 0, e.err }
+
+// TestImportRefusesTruncatedZstAfterParse pins the import's answer to a damaged tail: the parse
+// finished, the drain hits a truncated zstd frame, and the import fails with the file named as
+// unreadable to its end, with no match data stored.
+func TestImportRefusesTruncatedZstAfterParse(t *testing.T) {
+	zst := zstdBytes(t, demoPayload())
+	path := filepath.Join(t.TempDir(), "cut.dem.zst")
+	if err := os.WriteFile(path, zst[:len(zst)*3/4], 0o644); err != nil {
+		t.Fatalf("write truncated zst: %v", err)
+	}
+	im, st := newTestImporterWith(t, Options{Parse: prefixParse, CopyEnabled: func() bool { return false }})
+	jobID := im.Enqueue([]string{path})[0]
+	job := waitStatus(t, st, jobID, models.JobFailed)
+	if !strings.Contains(job.Error, "could not be read to its end") {
+		t.Errorf("job error = %q, want the unreadable-to-its-end message", job.Error)
+	}
+}
+
+// TestReprocessRefusesChangedContent pins the reprocess rule: a file whose content changed is
+// refused before anything is touched (the job fails with the refusal, the match goes back to its
+// prior state, and its sidecar meta stays as it was), while the same content re-compressed and an
+// unchanged file are accepted.
+func TestReprocessRefusesChangedContent(t *testing.T) {
+	payload := demoPayload()
+	path := filepath.Join(t.TempDir(), "change.dem")
+	if err := os.WriteFile(path, payload, 0o644); err != nil {
+		t.Fatalf("write dem: %v", err)
+	}
+	im, st := newTestImporterWith(t, Options{Parse: prefixParse, CopyEnabled: func() bool { return false }})
+	id := importAndWait(t, im, st, path)
+	hash := sha256Hex(payload)
+
+	// Unchanged bytes: accepted.
+	reID, err := im.Reprocess(id)
+	if err != nil {
+		t.Fatalf("Reprocess unchanged: %v", err)
+	}
+	waitStatus(t, st, reID, models.JobDone)
+
+	// The same content re-compressed: the raw sha changes, the content does not, so it is accepted.
+	if err := os.WriteFile(path, zstdBytes(t, payload), 0o644); err != nil {
+		t.Fatalf("rewrite as zst: %v", err)
+	}
+	reID, err = im.Reprocess(id)
+	if err != nil {
+		t.Fatalf("Reprocess re-compressed: %v", err)
+	}
+	waitStatus(t, st, reID, models.JobDone)
+	if got, _ := st.ContentSHA256(id); got != hash {
+		t.Fatalf("identity after re-compressed reprocess = %s, want %s", got, hash)
+	}
+	metaPath := filepath.Join(im.sidecarDir, strconv.FormatInt(id, 10), "meta.json")
+	metaBefore, err := os.ReadFile(metaPath)
+	if err != nil {
+		t.Fatalf("read sidecar meta: %v", err)
+	}
+	before, err := st.GetMatch(id)
+	if err != nil {
+		t.Fatalf("GetMatch: %v", err)
+	}
+
+	// Different content under the same name: refused, and nothing moves.
+	changed := append([]byte("changed "), payload...)
+	if err := os.WriteFile(path, changed, 0o644); err != nil {
+		t.Fatalf("rewrite changed: %v", err)
+	}
+	reID, err = im.Reprocess(id)
+	if err != nil {
+		t.Fatalf("Reprocess changed: %v", err)
+	}
+	job := waitStatus(t, st, reID, models.JobFailed)
+	if !strings.Contains(job.Error, "changed since the match was imported") {
+		t.Errorf("refusal = %q, want the content-changed message", job.Error)
+	}
+	after, err := st.GetMatch(id)
+	if err != nil {
+		t.Fatalf("GetMatch after refusal: %v", err)
+	}
+	if after.Status != before.Status || after.Error != before.Error {
+		t.Errorf("match after refusal = status %q error %q, want %q %q", after.Status, after.Error, before.Status, before.Error)
+	}
+	if got, _ := st.ContentSHA256(id); got != hash {
+		t.Errorf("identity after refusal = %s, want the stored %s", got, hash)
+	}
+	metaAfter, err := os.ReadFile(metaPath)
+	if err != nil {
+		t.Fatalf("read sidecar meta after refusal: %v", err)
+	}
+	if !bytes.Equal(metaBefore, metaAfter) {
+		t.Errorf("sidecar meta changed by a refused reprocess")
+	}
+}
