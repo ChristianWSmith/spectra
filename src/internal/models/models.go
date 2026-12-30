@@ -737,12 +737,39 @@ type DeathInventoryItem struct {
 	Reserve int    `json:"reserve"`
 }
 
+// Voice presence states (match_voice.status). A match imported before the
+// row existed has no row at all, which readers treat as VoiceUnknown.
+const (
+	// VoicePresent: raw voice messages were seen in the demo.
+	VoicePresent = "present"
+	// VoiceAbsent: no raw voice messages and no encrypted messages either.
+	VoiceAbsent = "absent"
+	// VoiceUnknown: no voice message was seen, but encrypted messages
+	// arrived without a net key, so voice may sit inside them.
+	VoiceUnknown = "unknown"
+)
+
+// VoiceProvenance is one match's voice facts from the import: the presence
+// status and the counts behind it. VoiceMessages counts raw CSVCMsg_VoiceData
+// messages (before any audio check and before the voice gate); Chunks counts
+// the chunks the gate delivered to the analysis sidecar; Speakers and Casters
+// are the distinct sender XUIDs among those chunks.
+type VoiceProvenance struct {
+	Status        string `json:"status"`
+	VoiceMessages int    `json:"voiceMessages"`
+	Chunks        int    `json:"chunks"`
+	Speakers      int    `json:"speakers"`
+	Casters       int    `json:"casters"`
+}
+
 // ExtractedMatch is the complete extract output for one demo — the single
 // value internal/extract produces and internal/store persists in one
 // transaction. Match fields filled here: everything except ID/Status/Error
 // (the store joins it onto the existing lifecycle row).
 type ExtractedMatch struct {
-	Match        Match             `json:"match"`
+	Match Match `json:"match"`
+	// Voice is the match's voice provenance (the match_voice row).
+	Voice        VoiceProvenance   `json:"voice"`
 	Teams        []Team            `json:"teams"`
 	Players      []Player          `json:"players"`
 	PlayerStats  []PlayerStats     `json:"playerStats"`

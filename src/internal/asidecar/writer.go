@@ -1,6 +1,7 @@
 package asidecar
 
 import (
+	"cmp"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 
 	"github.com/ChristianWSmith/spectra/internal/atomicfile"
@@ -40,6 +42,10 @@ type Writer struct {
 	fData    [][]byte
 	fTotal   int
 
+	// Voice section: one fact per delivered voice chunk, in delivery order
+	// (Close groups them per speaker and sorts each group by tick).
+	voice []extract.VoiceFact
+
 	// Tick stream: pending counted ticks (tick, round, positioned samples).
 	tHave    bool
 	tLast    int32
@@ -71,18 +77,26 @@ type frameSample struct {
 	flags               byte
 }
 
-// tickSample is one positioned counted sample: the weapon index, the in-air flag and the
-// feet position at full precision (float64 bits). The speed is not stored: the EncounterBuild
-// derivation computes it from consecutive positions (encounter.TickSpeed).
+// tickSample is one playing participant's counted sample: the weapon index, the in-air
+// flag, the alive and has-position bits, and the feet position at full precision (float64
+// bits). A sample without a position stores zero bits and HasPosition false: no position is
+// fabricated. The speed is not stored: the EncounterBuild derivation computes it from
+// consecutive positions (encounter.TickSpeed).
 type tickSample struct {
-	key    uint32
-	weapon uint32
-	inAir  bool
-	x, y   uint64
+	key     uint32
+	weapon  uint32
+	inAir   bool
+	alive   bool
+	hasPos  bool
+	x, y, z uint64
 }
 
 // Tick sample flag bits (the flags byte of a tick group).
-const tickFlagAir = 1 << 0
+const (
+	tickFlagAir    = 1 << 0
+	tickFlagAlive  = 1 << 1
+	tickFlagHasPos = 1 << 2
+)
 
 // Meta summarizes a written analysis file.
 type Meta struct {
@@ -90,6 +104,8 @@ type Meta struct {
 	Frames int // frames written (every AddFrame call)
 	Ticks  int // counted ticks written
 	Keys   int // distinct player keys
+	// Voices is the number of voice facts written (zero is a valid empty section).
+	Voices int
 	// Doors is the number of door tracks stored; Smokes the number of smoke
 	// journals. Zero when the section was not written.
 	Doors  int
@@ -242,9 +258,11 @@ func encodeFrameBlock(ticks []int32, counts []int, samples []frameSample) []byte
 	return b
 }
 
-// AddTicks stores one counted frame's tick samples: the round, and each positioned player's
-// weapon, in-air flag and feet position at full precision. The speed is derived by the
-// analysis (encounter.TickSpeed), never stored here. A repeated tick is dropped.
+// AddTicks stores one counted frame's tick samples: the round, and every playing participant's
+// alive bit, weapon, in-air flag and feet position at full precision (Z included) when it has
+// one. A participant without a position is kept with HasPosition false and zero position bits.
+// The speed is derived by the analysis (encounter.TickSpeed), never stored here. A repeated
+// tick is dropped.
 func (w *Writer) AddTicks(tick int32, round int, samples []models.TickSample) error {
 	if w.closed {
 		return errors.New("asidecar: AddTicks after Close")
@@ -254,10 +272,10 @@ func (w *Writer) AddTicks(tick int32, round int, samples []models.TickSample) er
 	}
 	start := len(w.tSamples)
 	for _, s := range samples {
-		if !s.HasPosition {
-			continue
+		ts := tickSample{inAir: s.InAir, alive: s.Alive, hasPos: s.HasPosition}
+		if s.HasPosition {
+			ts.x, ts.y, ts.z = math.Float64bits(s.X), math.Float64bits(s.Y), math.Float64bits(s.Z)
 		}
-		ts := tickSample{inAir: s.InAir, x: math.Float64bits(s.X), y: math.Float64bits(s.Y)}
 		key, err := strconv.ParseUint(s.SteamID, 10, 64)
 		if err != nil {
 			continue
@@ -289,7 +307,7 @@ func (w *Writer) flushTicks() {
 
 // encodeTickBlock lays out one tick block: tick deltas, per-tick rounds and counts, then
 // one group per player (key index, member count, tick deltas, slots within the tick,
-// weapon indices, air flags, X and Y positions as XOR planes).
+// weapon indices, flags, then X, Y and Z positions as XOR planes).
 func encodeTickBlock(ticks []int32, rounds []int, counts []int, samples []tickSample) []byte {
 	b := binary.AppendUvarint(nil, uint64(len(ticks)))
 	var prev int64
@@ -339,24 +357,87 @@ func encodeTickBlock(ticks []int32, rounds []int, counts []int, samples []tickSa
 		for _, m := range g {
 			b = binary.AppendUvarint(b, uint64(samples[m].weapon))
 		}
-		// Flags per sample: bit 0 in air (the window builder's Air).
+		// Flags per sample: air (the window builder's Air), alive, has-position.
 		for _, m := range g {
 			var f byte
 			if samples[m].inAir {
 				f |= tickFlagAir
 			}
+			if samples[m].alive {
+				f |= tickFlagAlive
+			}
+			if samples[m].hasPos {
+				f |= tickFlagHasPos
+			}
 			b = append(b, f)
 		}
 		xs := make([]uint64, len(g))
 		ys := make([]uint64, len(g))
+		zs := make([]uint64, len(g))
 		for k, m := range g {
-			xs[k], ys[k] = samples[m].x, samples[m].y
+			xs[k], ys[k], zs[k] = samples[m].x, samples[m].y, samples[m].z
 		}
 		b = appendPlanes(b, xs, 8)
 		b = appendPlanes(b, ys, 8)
+		b = appendPlanes(b, zs, 8)
 	}
 	return b
 }
+
+// AddVoice stores one accepted voice chunk's analysis fact (no payload). It is called on the
+// same gate as the replay voice sink, in the same order, so the two agree chunk for chunk.
+func (w *Writer) AddVoice(f extract.VoiceFact) error {
+	if w.closed {
+		return errors.New("asidecar: AddVoice after Close")
+	}
+	w.voice = append(w.voice, f)
+	return nil
+}
+
+// encodeVoiceSection lays out the voice facts columnar, one group per speaker in
+// first-appearance order: the speaker's XUID, the member count, tick deltas (the group is
+// stable-sorted by tick, so equal ticks keep delivery order), section numbers, and one flag
+// byte per member (bit 0 caster). An empty input is a valid one-byte section (zero speakers).
+func encodeVoiceSection(facts []extract.VoiceFact) []byte {
+	var speakers []uint64
+	groupOf := make(map[uint64]int)
+	var groups [][]extract.VoiceFact
+	for _, f := range facts {
+		gi, ok := groupOf[f.Speaker]
+		if !ok {
+			gi = len(speakers)
+			groupOf[f.Speaker] = gi
+			speakers = append(speakers, f.Speaker)
+			groups = append(groups, nil)
+		}
+		groups[gi] = append(groups[gi], f)
+	}
+	b := binary.AppendUvarint(nil, uint64(len(groups)))
+	for gi, g := range groups {
+		slices.SortStableFunc(g, func(a, c extract.VoiceFact) int { return cmp.Compare(a.Tick, c.Tick) })
+		b = binary.AppendUvarint(b, speakers[gi])
+		b = binary.AppendUvarint(b, uint64(len(g)))
+		var prev int64
+		for _, f := range g {
+			b = binary.AppendVarint(b, int64(f.Tick)-prev)
+			prev = int64(f.Tick)
+		}
+		for _, f := range g {
+			b = binary.AppendUvarint(b, uint64(f.Section))
+		}
+		for _, f := range g {
+			var flag byte
+			if f.Caster {
+				flag |= voiceFlagCaster
+			}
+			b = append(b, flag)
+		}
+	}
+	return b
+}
+
+// voiceFlagCaster is the caster bit of a voice member's flag byte.
+const voiceFlagCaster = 1 << 0
 
 // AddDoorFacts stores the parse's RAW door facts at full precision
 // (doorrule.Facts, JSON-encoded: float64 round-trips exactly). The state rule
@@ -399,6 +480,7 @@ func (w *Writer) Close() (Meta, error) {
 	w.closed = true
 	w.flushFrames()
 	w.flushTicks()
+	voice := compress(encodeVoiceSection(w.voice))
 
 	ix := index{Version: Version, Keys: w.keys, Weapons: w.weapon}
 	if ix.Keys == nil {
@@ -420,6 +502,10 @@ func (w *Writer) Close() (Meta, error) {
 	for i, d := range w.tData {
 		off, n := add(d)
 		ix.Ticks = append(ix.Ticks, blockRef{First: w.tBlocks[i].first, Last: w.tBlocks[i].last, N: w.tBlocks[i].n, Off: off, Len: n})
+	}
+	{
+		off, n := add(voice)
+		ix.Voice = section{Off: off, Len: n}
 	}
 	if w.doors != nil {
 		off, n := add(w.doors)
@@ -452,5 +538,5 @@ func (w *Writer) Close() (Meta, error) {
 		return Meta{}, fmt.Errorf("asidecar: rename: %w", err)
 	}
 	return Meta{Path: path, Frames: w.fTotal, Ticks: w.tTotal, Keys: len(w.keys),
-		Doors: w.nDoors, Smokes: w.nSmokes, Bytes: int64(len(out))}, nil
+		Voices: len(w.voice), Doors: w.nDoors, Smokes: w.nSmokes, Bytes: int64(len(out))}, nil
 }

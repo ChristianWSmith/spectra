@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"sort"
 
 	"github.com/ChristianWSmith/spectra/internal/doorrule"
 	"github.com/ChristianWSmith/spectra/internal/extract"
@@ -53,16 +54,25 @@ func Open(matchDir string) (*Reader, error) {
 			}
 		}
 	}
+	// A file written before the voice section existed has no such section
+	// in its index, and its tick blocks predate the alive, has-position and
+	// Z fields. It must fail here, not decode as "no voice" or as dead players.
+	if ix.Voice.Len == 0 {
+		return nil, fmt.Errorf("%w: no voice section (written before the current layout)", ErrCorrupt)
+	}
 	return r, nil
 }
 
-// TickSample is one positioned player's counted-tick values: the feet position at full
-// precision (the analysis derives the speed from consecutive positions).
+// TickSample is one playing participant's counted-tick values: the alive bit, and the feet
+// position at full precision with its Z when HasPosition (the analysis derives the speed from
+// consecutive positions). Without a position, X, Y and Z are zero and must not be read as one.
 type TickSample struct {
-	SteamID uint64
-	Weapon  string
-	InAir   bool
-	X, Y    float64
+	SteamID     uint64
+	Weapon      string
+	InAir       bool
+	Alive       bool
+	HasPosition bool
+	X, Y, Z     float64
 }
 
 // TickFrame is one counted tick's samples, in the order they were written
@@ -72,6 +82,9 @@ type TickFrame struct {
 	Round   int
 	Samples []TickSample
 }
+
+// VoiceFact is re-exported for readers of the voice section.
+type VoiceFact = extract.VoiceFact
 
 // Frames returns the stored frames whose tick lies in [from, to] (inclusive),
 // in stored order. cb (when non-nil) is called before each frame block is
@@ -145,8 +158,30 @@ func (r *Reader) FramesAt(from, to int) ([]Frame, error) {
 	return out, nil
 }
 
-// Ticks returns the counted tick samples whose tick lies in [from, to].
+// Ticks returns the counted tick samples whose tick lies in [from, to], keeping only the
+// samples that carry a position: this is the view every analysis consumer reads (the
+// encounter build's speed and windows). The participants without a position are on
+// RawTicks. This is the one place that filters on HasPosition.
 func (r *Reader) Ticks(from, to int32) ([]TickFrame, error) {
+	raw, err := r.RawTicks(from, to)
+	if err != nil {
+		return nil, err
+	}
+	for i := range raw {
+		kept := raw[i].Samples[:0]
+		for _, s := range raw[i].Samples {
+			if s.HasPosition {
+				kept = append(kept, s)
+			}
+		}
+		raw[i].Samples = kept
+	}
+	return raw, nil
+}
+
+// RawTicks returns every counted tick whose tick lies in [from, to] with all of its playing
+// participants, including those without a position (Alive and HasPosition say which).
+func (r *Reader) RawTicks(from, to int32) ([]TickFrame, error) {
 	var out []TickFrame
 	for _, b := range r.ix.Ticks {
 		if b.Last < from || b.First > to {
@@ -167,6 +202,91 @@ func (r *Reader) Ticks(from, to int32) ([]TickFrame, error) {
 		}
 	}
 	return out, nil
+}
+
+// Voice returns the voice facts whose tick lies in [from, to]. Facts come grouped per speaker
+// (first-appearance order), each group in tick order with equal ticks in delivery order, so
+// Voice(MinInt32, MaxInt32) is the full section and a range read is its filtered subset.
+func (r *Reader) Voice(from, to int32) ([]VoiceFact, error) {
+	raw, err := r.section(r.ix.Voice)
+	if err != nil {
+		return nil, err
+	}
+	groups, err := decodeVoiceSection(raw)
+	if err != nil {
+		return nil, err
+	}
+	var out []VoiceFact
+	for _, g := range groups {
+		lo := sort.Search(len(g), func(i int) bool { return g[i].Tick >= from })
+		hi := sort.Search(len(g), func(i int) bool { return g[i].Tick > to })
+		out = append(out, g[lo:hi]...)
+	}
+	return out, nil
+}
+
+// decodeVoiceSection parses the voice section into one tick-ordered group per speaker. A group
+// whose ticks decrease is corrupt: the writer never produces one.
+func decodeVoiceSection(raw []byte) ([][]VoiceFact, error) {
+	c := &cursor{b: raw}
+	n, err := c.count(3)
+	if err != nil {
+		return nil, err
+	}
+	groups := make([][]VoiceFact, 0, n)
+	for gi := 0; gi < n; gi++ {
+		speaker, err := c.uvarint()
+		if err != nil {
+			return nil, err
+		}
+		m, err := c.count(3)
+		if err != nil {
+			return nil, err
+		}
+		ticks := make([]int64, m)
+		var prev int64
+		for k := range ticks {
+			d, err := c.varint()
+			if err != nil {
+				return nil, err
+			}
+			if k > 0 && d < 0 {
+				return nil, fmt.Errorf("%w: voice ticks out of order", ErrCorrupt)
+			}
+			prev += d
+			if prev < math.MinInt32 || prev > math.MaxInt32 {
+				return nil, fmt.Errorf("%w: voice tick out of range", ErrCorrupt)
+			}
+			ticks[k] = prev
+		}
+		sections := make([]uint64, m)
+		for k := range sections {
+			if sections[k], err = c.uvarint(); err != nil {
+				return nil, err
+			}
+			if sections[k] > math.MaxUint32 {
+				return nil, fmt.Errorf("%w: voice section out of range", ErrCorrupt)
+			}
+		}
+		flags, err := c.take(m)
+		if err != nil {
+			return nil, err
+		}
+		g := make([]VoiceFact, m)
+		for k := range g {
+			g[k] = VoiceFact{
+				Tick:    int32(ticks[k]),
+				Speaker: speaker,
+				Caster:  flags[k]&voiceFlagCaster != 0,
+				Section: uint32(sections[k]),
+			}
+		}
+		groups = append(groups, g)
+	}
+	if c.remaining() != 0 {
+		return nil, fmt.Errorf("%w: voice section has trailing bytes", ErrCorrupt)
+	}
+	return groups, nil
 }
 
 // DoorFacts returns the stored raw door facts (the zero Facts when none were
@@ -441,17 +561,24 @@ func decodeTickBlock(raw []byte, keys []uint64, weapons []string) ([]TickFrame, 
 		if err != nil {
 			return nil, err
 		}
+		zs, err := c.planes(m, 8)
+		if err != nil {
+			return nil, err
+		}
 		for k := 0; k < m; k++ {
 			ti := ticksOf[k]
 			if ti >= n || slots[k] >= counts[ti] || weapon[k] >= uint64(len(weapons)) {
 				return nil, fmt.Errorf("%w: tick sample position", ErrCorrupt)
 			}
 			samples[ti][slots[k]] = TickSample{
-				SteamID: keys[kidx],
-				Weapon:  weapons[weapon[k]],
-				InAir:   flags[k]&tickFlagAir != 0,
-				X:       math.Float64frombits(xs[k]),
-				Y:       math.Float64frombits(ys[k]),
+				SteamID:     keys[kidx],
+				Weapon:      weapons[weapon[k]],
+				InAir:       flags[k]&tickFlagAir != 0,
+				Alive:       flags[k]&tickFlagAlive != 0,
+				HasPosition: flags[k]&tickFlagHasPos != 0,
+				X:           math.Float64frombits(xs[k]),
+				Y:           math.Float64frombits(ys[k]),
+				Z:           math.Float64frombits(zs[k]),
 			}
 			filled++
 		}

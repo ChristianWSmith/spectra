@@ -116,6 +116,10 @@ type index struct {
 	Ticks   []blockRef `json:"ticks"`
 	Doors   section    `json:"doors"`
 	Smokes  section    `json:"smokes"`
+	// Voice is the voice facts section. Every file written by this layout
+	// has it with a non-zero length (an empty section still compresses to
+	// bytes), so a file without it predates the layout and fails to open.
+	Voice section `json:"voice"`
 }
 
 // sideCode maps the side strings the extract sinks deliver onto 2 bits.

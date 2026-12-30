@@ -38,6 +38,7 @@ func (s *doorFactsSink) AddFrame(int32, []PositionPlayer) error         { return
 func (s *doorFactsSink) AddTicks(int32, int, []models.TickSample) error { return nil }
 func (s *doorFactsSink) AddDoorFacts(f doorrule.Facts) error            { s.facts = &f; return nil }
 func (s *doorFactsSink) AddSmokeFacts(smokerule.Facts) error            { return nil }
+func (s *doorFactsSink) AddVoice(VoiceFact) error                       { return nil }
 
 // End-to-end (demo → timeline): the golden de_nuke parse must hand the
 // replay stream one track per PHYSICAL door — the demo's 112 door entity
