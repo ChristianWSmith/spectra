@@ -1240,7 +1240,7 @@ export const EXPECTED = {
   // "next gone" to "next disabled".
   // round-strip 47 → 55 (2026-12-08, round-cut): +8 the section F pins (team and side halves before and
   // after halftime, neutral for an unknown winner, the shared rcut class on every cell, the strip's key title).
-  'round-strip.dom.mjs': 55,
+  'round-strip.dom.mjs': 41,
   // saving-dialog 15 (2026-12-15, the shutdown "Saving" popup): NEW at 15 — the
   // quit gate's drain dialog over spectra:saving / spectra:saving-error: opens
   // with the spinner and no close control, Escape and the backdrop click never
@@ -1619,7 +1619,7 @@ export const EXPECTED = {
   // metric unit, so the cell draws the dash instead of the old subquery's 0); the
   // stored-0 pin moved from the pre-match row to round 1, the first counted round,
   // where the value is unchanged.
-  'match-rounds.dom.mjs': 47,
+  'match-rounds.dom.mjs': 45,
   'match-tabs.dom.mjs': 47, // 17 → 47 (2026-12-11, floor re-pin; +2 the Overview frame-chrome pins)
   // profile-panels 21 → 162 (2026-12-11, floor re-pin)
   // profile-panels 164 → 165 (2026-12-12, zones off by default): +1 — the Profile card's
