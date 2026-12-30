@@ -68,8 +68,9 @@ test('an unknown or foreign sub-tab segment falls back to the default sub-tab, n
   assert.deepEqual(parseHash('#/match/42/aim/weapons/extra'), { name: 'library' });
 });
 
-test('the Match tabs are 9 (Weapons merged into Aim, CR3-070), with no Heatmaps tab (folded into Positioning, 2026-11-29) and no Details tab (removed, CR-101)', () => {
-  assert.equal(MATCH_TABS.length, 9);
+test('the Match tabs are 10 (Weapons merged into Aim, CR3-070; Communication beside Aim), with no Heatmaps tab (folded into Positioning, 2026-11-29) and no Details tab (removed, CR-101)', () => {
+  assert.equal(MATCH_TABS.length, 10);
+  assert.ok(MATCH_TABS.includes('Communication'));
   assert.ok(!MATCH_TABS.includes('Weapons'));
   assert.ok(!MATCH_TABS.includes('Heatmaps'));
   assert.ok(!MATCH_TABS.includes('Details'));

@@ -34,6 +34,7 @@ const PROFILE_IDS = [
   'profile-records',
   'profile-positioning',
   'profile-zones',
+  'profile-comms',
 ];
 
 test('every built-in id is in the reserved namespace and resolves back to itself', () => {
@@ -64,7 +65,7 @@ test('every built-in source passes the save gate under its built-in rules', asyn
 test('every registry id is listed in BUILTIN_COMPONENTS exactly once', () => {
   const listed = BUILTIN_COMPONENTS.map((b) => b.id);
   assert.equal(new Set(listed).size, listed.length, 'no id is listed twice');
-  assert.equal(REGISTRY.length, 52, 'the registry declares 52 compiled builtins (40 + the Maps view map-view, the map-overview, map-economy, map-xvy, map-heatmaps, map-zones and map-reports tabs, the three profile panels split out of the aim, openings and clutches panels, and the three zones panels beside the heatmaps panels)');
+  assert.equal(REGISTRY.length, 55, 'the registry declares 55 compiled builtins (40 + the Maps view map-view, the map-overview, map-economy, map-xvy, map-heatmaps, map-zones and map-reports tabs, the three profile panels split out of the aim, openings and clutches panels, the three zones panels beside the heatmaps panels, and the Communication panels match-comms, profile-comms and map-comms)');
   assert.equal(listed.length, REGISTRY.length, 'the list has one entry per registry id, no more and no fewer');
   for (const id of REGISTRY) {
     assert.equal(listed.filter((x) => x === id).length, 1, `${id} is listed exactly once`);
@@ -77,7 +78,7 @@ test('every registry id is listed in BUILTIN_COMPONENTS exactly once', () => {
 
 // (b) the Profile view and its twenty panels (twenty-one ids) are listed with labels.
 test('the Profile view and each of its panels is listed, labelled from the catalog', () => {
-  assert.equal(PROFILE_IDS.length, 21);
+  assert.equal(PROFILE_IDS.length, 22);
   for (const id of PROFILE_IDS) {
     const b = builtinById(id);
     assert.ok(b, `${id} is listed`);

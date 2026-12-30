@@ -70,6 +70,7 @@ export const MATCH_TABS = [
   'Utility',
   'Positioning',
   'Aim',
+  'Communication',
   'Reports',
 ];
 
@@ -93,6 +94,7 @@ export const MATCH_TAB_SECTIONS = {
   Utility: 'match-analysis',
   Positioning: 'match-analysis',
   Aim: 'match-analysis',
+  Communication: 'match-analysis',
   Reports: 'reports',
 };
 

@@ -119,6 +119,8 @@
   <spectra.Child name="profile-utility" />
 {:else if tab === 'economy'}
   <spectra.Child name="profile-economy" />
+{:else if tab === 'communication'}
+  <spectra.Child name="profile-comms" />
 {:else if tab === 'reports'}
   <spectra.Child name="match-reports" props={{ surface: 'profile' }} />
 {/if}
