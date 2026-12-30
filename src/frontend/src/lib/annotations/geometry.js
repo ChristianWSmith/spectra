@@ -6,8 +6,8 @@
 //   layout  = panelLayout(packTf)        the panels, side by side, LAYER_GAP apart
 //   cam     = { cx, cy, zoom, fit }      the renderer's camera (cam.fit * cam.zoom is the scale)
 //   cssW, cssH                           the canvas size in CSS px
-// worldToScreen and screenToWorld are exact inverses over that data. The renderer should call
-// these instead of its own copy once the drawing work lands (one formula, not two).
+// worldToScreen and screenToWorld are exact inverses over that data. The renderer's projection is
+// projectOnPanel (this file), and its layout is panelLayout: one formula, one layout rule.
 
 import { layerIndexForZ } from '../replay/layers.js';
 
