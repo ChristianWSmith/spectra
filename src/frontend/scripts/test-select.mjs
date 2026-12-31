@@ -10,7 +10,9 @@
 // The default mode is a PLAN: it prints what would run and why, and runs
 // nothing. --run executes the plan (vet + lint + the selected tests) — and
 // nothing at all when the change set is empty: "no changes" is information,
-// not missing information, so a clean tree runs no gate and no test.
+// not missing information, so a clean tree runs no gate and no test. Only the vet/lint
+// gate and the Go tests take the heavy lock (scripts/heavy-test); the frontend tests
+// and DOM harnesses run unlocked.
 //
 // The two profiles differ in one place only, how much evidence an exclusion
 // needs:
@@ -57,6 +59,16 @@ function sh(cmd, args, opts = {}) {
 }
 
 const git = (repo, args) => sh('git', ['-C', repo, ...args])
+
+// The machine-wide heavy lock (scripts/heavy-test) guards only the phases that
+// load the machine: the vet/lint gate and the Go tests. Frontend node tests, DOM
+// harnesses and builds run unlocked. heavy-test passes straight through when the
+// caller already holds the lock (SPECTRA_HEAVY_HELD), so a wrapped `make test-auto-fast`
+// does not deadlock on its own inner steps. Windows has no flock: run unlocked there.
+function heavy(repo, cmd, args, opts) {
+  if (process.platform === 'win32') return sh(cmd, args, opts)
+  return sh('bash', [path.join(repo, 'scripts', 'heavy-test'), cmd, ...args], opts)
+}
 
 // Settings the Makefile passes through the environment (WINE=1, scripts/make/wine.mk):
 // SPECTRA_GO_TEST_EXEC is the -exec program of the go test runs (wine), and
@@ -585,7 +597,7 @@ function execute(plan, { repo }) {
 
   // Gates first, fail-fast, through the Makefile's own recipes (MAKEFLAGS is
   // cleared so the nested make does not inherit our jobserver).
-  const gate = sh('make', ['vet', 'lint', ...MAKE_ARGS], { cwd: src, env: { ...process.env, MAKEFLAGS: '' } })
+  const gate = heavy(repo, 'make', ['vet', 'lint', ...MAKE_ARGS], { cwd: src, env: { ...process.env, MAKEFLAGS: '' } })
   process.stdout.write(gate.out)
   process.stderr.write(gate.err)
   if (gate.status !== 0) return gate.status
@@ -601,8 +613,15 @@ function execute(plan, { repo }) {
   }
 
   const go = plan.go
-  if (go.mode === 'closure') step('go tests (affected packages)', 'go', ['test', '-short', '-timeout', '60m', ...GO_TEST_EXEC, ...go.packages], { cwd: src })
-  else if (go.mode === 'all') step('go tests (full suite, cache-scoped)', 'go', ['test', '-short', '-timeout', '60m', ...GO_TEST_EXEC, './...'], { cwd: src })
+  const goTest = (label, args) => {
+    console.log(`\n== ${label}`)
+    const r = heavy(repo, 'go', ['test', '-short', '-timeout', '60m', ...GO_TEST_EXEC, ...args], { cwd: src })
+    process.stdout.write(r.out)
+    process.stderr.write(r.err)
+    if (r.status !== 0 && status === 0) status = r.status
+  }
+  if (go.mode === 'closure') goTest('go tests (affected packages)', go.packages)
+  else if (go.mode === 'all') goTest('go tests (full suite, cache-scoped)', ['./...'])
 
   const fe = plan.frontend
   if (fe && (fe.mode === 'selected' || fe.mode === 'all')) {
@@ -629,7 +648,7 @@ function runFullWithoutSelection(repo) {
   const src = path.join(repo, 'src')
   const frontend = path.join(src, 'frontend')
   let status = 0
-  const gate = sh('make', ['vet', 'lint', 'test', ...MAKE_ARGS], { cwd: src, env: { ...process.env, MAKEFLAGS: '' } })
+  const gate = heavy(repo, 'make', ['vet', 'lint', 'test', ...MAKE_ARGS], { cwd: src, env: { ...process.env, MAKEFLAGS: '' } })
   process.stdout.write(gate.out)
   process.stderr.write(gate.err)
   status = status || gate.status

@@ -155,6 +155,11 @@ nothing (both graphs are rebuilt per run, ~0.4 s, so no metadata can go stale).
   the selected tests — and run **nothing at all** when the change set is empty:
   "no changes" is information, not missing information. `FORCE=1` runs
   everything anyway.
+- **Locking:** the selector takes the heavy lock (`scripts/heavy-test`) only around
+  the vet/lint gate and the Go test runs. The frontend node tests, the DOM harnesses and
+  the frontend build run unlocked, so a docs-or-frontend change does not queue behind a Go
+  run in another worktree. A caller that wraps the whole target in `scripts/heavy-test`
+  is safe (re-entry, see "Heavy work shares one machine" above).
 - **`test-auto-fast` prunes on positive evidence only.** Go runs the reverse
   dependency closure of the changed packages as **whole packages** (dependents
   are never skipped, and there is no `-run` name filtering). A frontend test
@@ -194,20 +199,37 @@ Put any new harness's cache there too (`join('.dom-cache', '<driver>')`), and ke
 `.dom-cache/` in `frontend/.gitignore`. Do not write a harness cache into `node_modules`, a
 path a symlinked install shares across worktrees.
 
-**Test runs share one machine. Keep them small and serial.** Several agents work in
-parallel, so unbounded test runs overload the box, and load causes timeouts and flaky DOM
-checks. Rules:
+**Heavy work shares one machine. Lock only what loads it.** Several agents work in
+parallel on one 16-core, 15 GB box. `scripts/heavy-test <command>` takes ONE machine-wide
+lock, so heavy runs queue behind each other across worktrees. Wrap a command in it only
+when it is heavy:
 
-- Run every `go test` and every `test/*.dom.mjs` through `scripts/heavy-test`, so only one
-  heavy run executes machine-wide at a time (from `src/`):
-  `cd src && ../scripts/heavy-test go test ./internal/store/ -run '^TestName$' -count=1`.
+- **Takes the lock:** a Go test of a heavy package (`internal/store`, `internal/metrics`,
+  the root package, `./...`, the full suite), any `-race` run, `golangci-lint` (`make lint`,
+  `make vet`), and memory-heavy renders or probes.
+- **Does not take the lock:** a single small Go package test, the frontend node tests
+  (`npm test`, `node --test`), the DOM harnesses (`test/*.dom.mjs`, `npm run test:dom`), a
+  frontend build, git, grep.
+- **Rule for a new case:** if it loads many Go packages, compiles with the race detector, or
+  holds gigabytes of memory, wrap it; otherwise do not.
+
+Wrapping is re-entrant: `scripts/heavy-test` exports `SPECTRA_HEAVY_HELD=1`, and a nested
+`heavy-test` inside it passes straight through, so a caller may wrap a whole make target
+without deadlocking on its own inner steps. The auto targets take the lock themselves (see
+Automatic test selection), so `make test-auto-fast` needs no wrapper.
+
+- Heavy Go run from `src/`:
+  `../scripts/heavy-test go test ./internal/store/ -run '^TestName$' -count=1`.
 - Select tests. Quote the `-run` regex, which keeps the shell from reading `|` as a pipe,
-  and anchor it (`'^TestName$'`). Never run a whole Go package, or a whole DOM sweep, from a
-  worker branch.
-- Run only the harnesses that cover your change, one at a time, from `src/frontend`.
+  and anchor it (`'^TestName$'`). Never run a whole Go package from a worker branch
+  unless the change needs it.
+- Run the DOM harnesses that cover your change from `src/frontend`:
+  `node scripts/test-dom.mjs test/<name>.dom.mjs`. They run in parallel up to a fixed
+  count (`SPECTRA_DOM_JOBS`, default in `scripts/test-dom.mjs`); `SPECTRA_DOM_SERIAL=1`
+  forces one at a time.
 - Never run `make test-full`, `npm run test:dom`, or `npm test` from a worker branch. The lead
   checks a normal integration with `make test-auto-fast`, and runs the full suite only before a
-  push to main; both under `scripts/heavy-test`.
+  push to main.
 
 `make test` / `make vet` / `make lint` create a stub `frontend/dist/` when
 missing so `//go:embed` compiles on a fresh clone; the first real build

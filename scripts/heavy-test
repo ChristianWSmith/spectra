@@ -1,13 +1,25 @@
 #!/usr/bin/env bash
-# Run one heavy test command at a time across every worktree on this machine.
+# Run one heavy command at a time across every worktree on this machine.
 #
 # Usage: scripts/heavy-test <command> [args...]
 #   scripts/heavy-test go test ./internal/store/ -run '^TestName$' -count=1
-#   scripts/heavy-test node test/profiles.dom.mjs
+#   scripts/heavy-test make vet lint
 #
-# All worktrees share one lock file (under XDG_RUNTIME_DIR, or /tmp), so parallel
-# agents queue instead of loading the machine at once. Override the path with
-# SPECTRA_TEST_LOCK if you need an isolated lock.
+# WHAT TAKES THE LOCK (wrap these): Go test runs of a heavy package (internal/store,
+# internal/metrics, the root package, ./... or the full suite), any -race run,
+# golangci-lint, and memory-heavy renders or probes. Everything else runs unwrapped:
+# a single small Go package test, frontend node tests, DOM harnesses, frontend
+# builds, git and grep. Rule for a new case: if it loads many Go packages, compiles
+# with the race detector, or holds gigabytes of memory, wrap it; otherwise do not.
+#
+# The lock is one file shared by all worktrees (under XDG_RUNTIME_DIR, or /tmp).
+# Override the path with SPECTRA_TEST_LOCK if you need an isolated lock. A wait
+# longer than 3600 s fails loudly rather than hanging.
+#
+# Re-entry: a command run under this script exports SPECTRA_HEAVY_HELD=1. Any nested
+# scripts/heavy-test call inside it passes straight through, so a whole target
+# (make test-auto-fast) can be wrapped by a caller and its inner heavy steps still
+# run without deadlocking on the same flock.
 set -euo pipefail
 
 if [ "$#" -eq 0 ]; then
@@ -15,8 +27,13 @@ if [ "$#" -eq 0 ]; then
 	exit 2
 fi
 
+# Already holding the lock (an outer heavy-test): run in place.
+if [ -n "${SPECTRA_HEAVY_HELD:-}" ]; then
+	exec "$@"
+fi
+
 lock="${SPECTRA_TEST_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/spectra-heavy-test.lock}"
 
-# --timeout bounds the wait for the lock, not the command. A queued run that waits
-# an hour fails loudly rather than hanging forever.
+# --timeout bounds the wait for the lock, not the command.
+export SPECTRA_HEAVY_HELD=1
 exec flock --timeout 3600 "$lock" "$@"
