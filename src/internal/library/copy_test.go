@@ -47,8 +47,8 @@ func newImporterWithCopyDir(t *testing.T, copyDir string) (*Importer, *store.Sto
 }
 
 // newCopyTestImporter is newImporterWithCopyDir plus Options: the test
-// supplies Parse / Emit / CopyEnabled (copy toggle, failure injection,
-// event observation) and the helper fills in the copy-test defaults.
+// supplies Parse / Emit (failure injection, event observation) and the
+// helper fills in the copy-test defaults.
 func newCopyTestImporter(t *testing.T, copyDir string, o Options) (*Importer, *store.Store) {
 	t.Helper()
 	st, err := store.Open(":memory:")
@@ -391,87 +391,6 @@ func (l *progressLog) emit(name string, data any) {
 		l.mu.Lock()
 		l.events = append(l.events, ev)
 		l.mu.Unlock()
-	}
-}
-
-func (l *progressLog) snapshot() []JobProgressEvent {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return append([]JobProgressEvent(nil), l.events...)
-}
-
-// TestImportSkipsCopyWhenDisabled pins the copy_on_import=off contract:
-// no copy is written (the managed dir stays empty — demo AND .info
-// companion), matches.path still holds the SOURCE, the row's sha/size are
-// byte-identical to a copied import, StageCopy is never announced (the
-// hash→decompress hand-off stays monotone without it), and Reprocess
-// reads the source file itself.
-func TestImportSkipsCopyWhenDisabled(t *testing.T) {
-	copyDir := t.TempDir()
-	log := &progressLog{}
-	im, st := newCopyTestImporter(t, copyDir, Options{
-		CopyEnabled: func() bool { return false },
-		Emit:        log.emit,
-	})
-	content := "skip the copy"
-	src := writeDemo(t, "nocopy.dem", content)
-	if err := os.WriteFile(strings.TrimSuffix(src, ".dem")+".info", []byte("chat-key"), 0o644); err != nil {
-		t.Fatalf("write .info: %v", err)
-	}
-
-	ids := im.Enqueue([]string{src})
-	if len(ids) != 1 {
-		t.Fatalf("Enqueue returned %d ids, want 1", len(ids))
-	}
-	job := waitStatus(t, st, ids[0], models.JobDone)
-	m, err := st.GetMatch(job.MatchID)
-	if err != nil {
-		t.Fatalf("GetMatch: %v", err)
-	}
-
-	// No file landed anywhere in the managed dir — neither the demo nor
-	// its companion (the key stays beside the source).
-	if names := dirNames(t, copyDir); len(names) != 0 {
-		t.Errorf("managed dir holds %v, want nothing (copy_on_import off)", names)
-	}
-	// Row content identical to a copied import: path = source, sha, size.
-	if m.Path != src {
-		t.Errorf("matches.path = %q, want the source %q", m.Path, src)
-	}
-	if m.SHA256 != shaOf(content) {
-		t.Errorf("matches.sha256 = %q, want %q", m.SHA256, shaOf(content))
-	}
-	if m.Size != int64(len(content)) {
-		t.Errorf("matches.size = %d, want %d", m.Size, len(content))
-	}
-	if m.Status != models.StatusReady {
-		t.Errorf("match status = %q, want ready", m.Status)
-	}
-
-	// StageCopy never emitted; every point of the job is monotone on the
-	// job-wide bar (no copy stage in the layout).
-	evs := log.snapshot()
-	sawCopy := false
-	for _, ev := range evs {
-		if ev.Stage == models.StageCopy {
-			sawCopy = true
-		}
-	}
-	if sawCopy {
-		t.Error("StageCopy announced despite copy_on_import off")
-	}
-	checkJobWide(t, evs, []string{models.StageHash, models.StageParse, models.StageStore, models.StageAnalyze})
-
-	// Reprocess reads the SOURCE (there is nothing else to read).
-	reID, err := im.Reprocess(job.MatchID)
-	if err != nil {
-		t.Fatalf("Reprocess: %v", err)
-	}
-	if reJob := waitStatus(t, st, reID, models.JobDone); reJob.Path != src {
-		t.Errorf("reprocess path = %q, want the source %q", reJob.Path, src)
-	}
-	if names := dirNames(t, copyDir); len(names) != 0 {
-		t.Errorf("reprocess created a copy despite copy_on_import off: %v", names)
 	}
 }
 
@@ -830,17 +749,14 @@ func TestReprocessMissingSourceFailsFast(t *testing.T) {
 }
 
 // TestReprocessRecopyAndCreatedFlagGuard covers the re-copy rule and the
-// created-flag invariant: with the pref ON a reprocess without a copy
-// MAKES one (copy-on-import off imports and evicted copies alike), while
-// a failed reprocess never deletes a copy it did not create.
+// created-flag invariant: a reprocess without a copy (a freed one) MAKES
+// one, while a failed reprocess never deletes a copy it did not create.
 func TestReprocessRecopyAndCreatedFlagGuard(t *testing.T) {
 	copyDir := t.TempDir()
-	var copyOn atomic.Bool
 	var failParse atomic.Bool
 	var stages sync.Map // stage name → count
 	log := &progressLog{}
 	im, st := newCopyTestImporter(t, copyDir, Options{
-		CopyEnabled: func() bool { return copyOn.Load() },
 		Parse: func(ctx context.Context, r io.Reader, opts extract.ParseOptions) (*models.ExtractedMatch, error) {
 			if failParse.Load() {
 				return nil, errors.New("injected parse failure")
@@ -857,16 +773,24 @@ func TestReprocessRecopyAndCreatedFlagGuard(t *testing.T) {
 		},
 	})
 
-	// Import with the pref OFF: no copy, source-stored row.
+	// Import copies the demo; then the copy is freed (RemoveManagedDemo is
+	// what "Free copy" calls), leaving the source-stored row.
 	src := writeDemo(t, "recopy.dem", "re-copy me later")
 	imported := waitStatus(t, st, im.Enqueue([]string{src})[0], models.JobDone)
-	if names := dirNames(t, copyDir); len(names) != 0 {
-		t.Fatalf("import with pref off created %v", names)
+	if names := dirNames(t, copyDir); len(names) != 1 {
+		t.Fatalf("import created %v, want one copy", names)
 	}
+	m0, err := st.GetMatch(imported.MatchID)
+	if err != nil {
+		t.Fatalf("GetMatch: %v", err)
+	}
+	if _, err := im.RemoveManagedDemo(m0.SHA256); err != nil {
+		t.Fatalf("RemoveManagedDemo: %v", err)
+	}
+	stages.Delete("copy")
 
-	// Pref flips back ON: the reprocess re-creates the copy (StageCopy
-	// runs, the copy lands) and reads the source it was queued with.
-	copyOn.Store(true)
+	// The reprocess re-creates the copy (StageCopy runs, the copy lands)
+	// and reads the source it was queued with.
 	reID, err := im.Reprocess(imported.MatchID)
 	if err != nil {
 		t.Fatalf("Reprocess: %v", err)

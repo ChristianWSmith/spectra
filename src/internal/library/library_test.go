@@ -46,7 +46,7 @@ func newTestImporterN(t *testing.T, parse func(ctx context.Context, r io.Reader,
 }
 
 // newTestImporterWith builds an Importer over an in-memory store from the
-// test's Options (Parse / Emit / CopyEnabled / Concurrency / ComputeLock
+// test's Options (Parse / Emit / Concurrency / ComputeLock
 // pass through as given) plus the import-pipeline test defaults.
 func newTestImporterWith(t *testing.T, o Options) (*Importer, *store.Store) {
 	t.Helper()

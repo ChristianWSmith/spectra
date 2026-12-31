@@ -34,7 +34,7 @@ const DRAINER_FETCHES = ['runAndRecord'];
 // here fails the guard.
 const ACTIONS = [
   'importDialog', 'importPaths', 'cancelJob', 'cancelUserKindRuns', 'reprocess', 'deleteMatch', 'evictDemoCopy',
-  'setDemoDirs', 'resetDemoDirs', 'chooseDemoDir', 'setDemoCopyOnImport', 'setParallelWork',
+  'setDemoDirs', 'resetDemoDirs', 'chooseDemoDir', 'setParallelWork',
   'setMemoryHeadroom', 'setFirstReserve',
   // The CS2 data archive: an export and an import are runs (a file written, the data folder changed), and
   // the file dialogs and the default file name are live answers, not database reads.

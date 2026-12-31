@@ -150,10 +150,9 @@ func TestPrefStrings(t *testing.T) {
 	}
 }
 
-// TestPrefBool covers the kvstore value shapes the copy-on-import pref
-// can arrive in. ok is what tells the caller "unset/corrupt → use MY
-// default" — for a default-true pref, reading a corrupt value as plain
-// false would silently stop making backups.
+// TestPrefBool covers the kvstore value shapes a bool pref can arrive in.
+// ok is what tells the caller "unset/corrupt → use MY default" — reading a
+// corrupt value as plain false would silently flip a default-true pref.
 func TestPrefBool(t *testing.T) {
 	tests := []struct {
 		name string
@@ -175,49 +174,6 @@ func TestPrefBool(t *testing.T) {
 				t.Errorf("prefBool(%#v) = (%v, %v), want (%v, %v)", tt.in, got, ok, tt.want, tt.ok)
 			}
 		})
-	}
-}
-
-// TestDemoCopyOnImportRoundTrip pins the Settings toggle's contract:
-// unset (or corrupt) reads as COPY (the default), Set false/true sticks,
-// and the pipeline-side closure (library.Options.CopyEnabled) reads the
-// SAME key — the display half and the decision half never disagree.
-func TestDemoCopyOnImportRoundTrip(t *testing.T) {
-	svc := newDemoDirsService(t)
-	enabled := copyOnImportPref(svc.kvs)
-
-	if !svc.GetDemoCopyOnImport() {
-		t.Error("unset pref reported copy-off, want the default (copy on)")
-	}
-	if !enabled() {
-		t.Error("pipeline closure reported copy-off for an unset pref")
-	}
-	if err := svc.SetDemoCopyOnImport(false); err != nil {
-		t.Fatalf("SetDemoCopyOnImport(false): %v", err)
-	}
-	if svc.GetDemoCopyOnImport() {
-		t.Error("Get after Set(false) still reports copy-on")
-	}
-	if enabled() {
-		t.Error("pipeline closure still reports copy-on after Set(false)")
-	}
-	if err := svc.SetDemoCopyOnImport(true); err != nil {
-		t.Fatalf("SetDemoCopyOnImport(true): %v", err)
-	}
-	if !svc.GetDemoCopyOnImport() || !enabled() {
-		t.Error("Set(true) did not stick (either reader)")
-	}
-
-	// A corrupt value falls back to the DEFAULT — copying — never to
-	// silently skipping copies.
-	if err := svc.kvs.Set(prefsCopyOnImportKey, "not a bool"); err != nil {
-		t.Fatalf("seed corrupt pref: %v", err)
-	}
-	if !svc.GetDemoCopyOnImport() {
-		t.Error("corrupt pref reported copy-off, want the default (copy on)")
-	}
-	if !enabled() {
-		t.Error("pipeline closure reported copy-off for a corrupt pref")
 	}
 }
 

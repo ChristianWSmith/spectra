@@ -99,24 +99,6 @@ func (s *LibraryService) ResetDemoDirs() error {
 	return s.kvs.Delete(prefsDemoDirsKey)
 }
 
-// GetDemoCopyOnImport reports whether imports copy the demo into
-// data.DemosDir (the copy Reprocess survives on). Unset or corrupt pref
-// ⇒ true — copying is the default and a broken pref never silently turns
-// backups off. The pipeline reads the same pref per job
-// (library.Options.CopyEnabled), so this is the display half of it.
-func (s *LibraryService) GetDemoCopyOnImport() bool {
-	enabled, ok := prefBool(s.kvs.Get(prefsCopyOnImportKey))
-	return !ok || enabled
-}
-
-// SetDemoCopyOnImport stores the copy-on-import toggle (Settings →
-// Import dirs). It applies to jobs from the NEXT process() on — queued
-// jobs pick the new value up too, because the importer reads the pref
-// per job, never at enqueue time.
-func (s *LibraryService) SetDemoCopyOnImport(copy bool) error {
-	return s.kvs.Set(prefsCopyOnImportKey, copy)
-}
-
 // ParallelWork is Settings' "Parallel work" read: Value is the
 // effective budget size (stored pref, clamped — or the default when
 // unset), Max is this machine's ceiling (budget.MachineTokens — the
@@ -413,7 +395,7 @@ func (s *LibraryService) MatchNotesOnDelete(id int64) (models.MatchNotesOnDelete
 // sidecars (<matchDir>) and the stored SOURCE path are all left alone
 // (RemoveManagedDemo only ever deletes inside data.DemosDir). freedBytes
 // is the match's recorded size; no copy at all (already evicted, or
-// imported with copy-on-import off) resolves to (0, nil) — evicting twice
+// freed already) resolves to (0, nil) — evicting twice
 // is not an error. Afterwards the match reprocesses from the stored path
 // (CopyState "external"), or fails fast in Reprocess's missing-file
 // pre-check when the source is gone too ("missing").

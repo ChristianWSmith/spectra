@@ -432,18 +432,6 @@ export function chooseDemoDir() {
   return LibraryService.ChooseDemoDir();
 }
 
-// getDemoCopyOnImport is the "copy demos into Spectra's data folder on
-// import" toggle (Settings → Import dirs). Unset/corrupt reads as ON —
-// copying is the default. Go decides per job (library.Options.CopyEnabled),
-// so the setting applies to queued jobs too.
-export function getDemoCopyOnImport() {
-  return metricValues.readRecordIn('library', 'GetDemoCopyOnImport', {}, () => LibraryService.GetDemoCopyOnImport());
-}
-
-export function setDemoCopyOnImport(copy) {
-  return LibraryService.SetDemoCopyOnImport(copy);
-}
-
 // getParallelWork is Settings' "Parallel work" control read: {value,
 // max} — value is the size of the ONE shared work-token budget (how
 // many heavy background tasks — imports, rules re-runs, asset

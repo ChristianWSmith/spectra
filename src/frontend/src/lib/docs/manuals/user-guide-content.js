@@ -116,9 +116,7 @@ it has a different name or was downloaded again.
 
 Spectra never changes or deletes your original demo files. Its own copy is what it can remove.
 
-- By default Spectra keeps a copy of every imported demo, so **Re-parse** still works if your original moves or
-  is deleted. You can turn this off in **Settings → Import dirs** with **Copy demos into Spectra's data folder**.
-  With it off, Re-parse needs your original file to still be there.
+- Spectra keeps a copy of every imported demo, so **Re-parse** still works if your original moves or is deleted.
 - **Free copy** on a Library row asks first, then deletes that match's copy. The match keeps its data and its replay.
 - **Settings → Data → Free all demo copies** deletes every copy. It asks first and reports the space freed. It is
   unavailable while an import is running. Matches keep their data, and Re-parse then needs your originals.
@@ -766,7 +764,7 @@ export const settingsSections = [
   {
     id: 'settings-data',
     title: 'Data and imports',
-    blocks: `- **Import dirs** — **Add folder…**, **Remove** for each folder, and **Reset to defaults**. The **Copy demos into Spectra's data folder** switch is on by default. See **Importing demos**.
+    blocks: `- **Import dirs** — **Add folder…**, **Remove** for each folder, and **Reset to defaults**. See **Importing demos**.
 - **Data** — where Spectra keeps your database, matches and demo copies, with the number and size of the copies, the parser version, and **Free all demo copies**. See **Importing demos**.
 - **Background work** — **Parallel work** sets how many heavy tasks run at once. **Memory headroom** holds new tasks back while the memory left free, after what the running tasks still need, is below the amount you set, and the background-work indicator says so. **First-job reserve** is the extra free memory a map drawing needs on top of the headroom before it starts beside another one, and the amount the low-memory warning checks before a run. Until a drawing has been measured since Spectra started, this figure is used; after that, its real growth is. 0 means no extra reserve. With Memory headroom at 0 the whole memory check is off, this reserve included. Rule re-runs run one at a time in the background; only a re-run that rebuilds visibility shows in the indicator and uses these slots.
 - **CS2 data** — shows the status of the CS2 data: **Ready**, **Missing**, or **Reading…**, and your CS2 install. **Open CS2 data** opens the CS2 data window, which has the tabs **CS2 data** (the maps Spectra reads, **Maps: N selected**, **Choose folder…** for your install, **Read CS2 data** and the list of each map and step with its progress) and **High-res radars** (the renders). You can close the window when no read runs. Re-run the read after a CS2 update.`,

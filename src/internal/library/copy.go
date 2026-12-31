@@ -11,8 +11,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/atomicfile"
 )
 
-// Copy-on-import (the default — the copy_on_import pref in Settings can
-// skip it): an accepted demo is copied into the app's managed demo
+// Copy-on-import: every accepted demo is copied into the app's managed demo
 // directory (data.DemosDir by default, Options.CopyDir in tests) before
 // the parse starts, named by its content hash, so Reprocess keeps working
 // after the user's original file is moved or deleted. The copy is
@@ -20,9 +19,10 @@ import (
 // and the sha256 dedupe in process() rejects a second import before any
 // copy is made — concurrent jobs that hash to the SAME sha serialize on
 // the per-sha gate first (shagate.go), so the loser takes the dedupe
-// path instead of racing the rename or the matches insert. The user's original file is only ever read; stored copies
-// are evictable (EvictDemoCopy / CopyState), and a match imported with
-// copying off simply has no copy — Reprocess then reads the stored path.
+// path instead of racing the rename or the matches insert. The user's
+// original file is only ever read; stored copies are evictable
+// (EvictDemoCopy / CopyState), and a freed match has no copy — Reprocess
+// then reads the stored path.
 
 // managedDemoName is the copy's file name for a demo with content hash
 // sha: the source extension is preserved (.dem stays .dem, .dem.zst stays
@@ -52,8 +52,6 @@ func managedDemoCompanion(name string) string {
 // is copied best-effort alongside it so voice/chat decryption survives
 // the source file going away; a missing or unreadable companion never
 // fails the import. A src that already is the managed copy is a no-op.
-// When copy-on-import is off this is never called (process skips the
-// whole block — no copy, no StageCopy, no companion copy).
 func (im *Importer) copyDemo(src, sha string, onProgress func(consumed int64)) (string, error) {
 	name := managedDemoName(sha, src)
 	dst := filepath.Join(im.copyDir, name)
@@ -77,9 +75,8 @@ func (im *Importer) copyDemo(src, sha string, onProgress func(consumed int64)) (
 }
 
 // ManagedDemoPath returns the path of spectra's own copy of the demo with
-// content hash sha, or "" when there is none — rows imported with
-// copy-on-import off (or whose copy was evicted) only ever have the
-// user's original file.
+// content hash sha, or "" when there is none (a freed copy: the match
+// then only has the user's original file).
 func (im *Importer) ManagedDemoPath(sha string) string {
 	if sha == "" {
 		return ""
@@ -104,8 +101,7 @@ const (
 	// CopyStateExternal, or CopyStateMissing when the source is gone too).
 	CopyStateCopied = "copied"
 	// CopyStateExternal: no copy, but the STORED path still exists — the
-	// user's original file is what Reprocess reads (skip-copied imports,
-	// and imports from before copy-on-import).
+	// user's original file is what Reprocess reads (after "Free copy").
 	CopyStateExternal = "external"
 	// CopyStateMissing: neither the copy nor the stored path exists — the
 	// match data is intact and still viewable, but Reprocess fails fast
@@ -158,10 +154,9 @@ func (im *Importer) RemoveManagedDemo(sha string) (bool, error) {
 
 // resolveDemoFile picks the file a match's demo is read from: spectra's
 // own copy when one exists (stable — never moved or deleted by the user),
-// else the stored path. Rows imported without a copy (copy-on-import off)
-// point at the user's original file
-// and must keep working; that is the fallback, and the source of the
-// Reprocess "Demo file not found" pre-check when neither file is there.
+// else the stored path: a freed match still points at the user's original
+// file, and that path is the source of the Reprocess "Demo file not found"
+// pre-check when neither file is there.
 func (im *Importer) resolveDemoFile(sha, storedPath string) string {
 	if p := im.ManagedDemoPath(sha); p != "" {
 		return p

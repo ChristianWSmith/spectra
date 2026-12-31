@@ -169,11 +169,9 @@ export const LibraryService = {
   MatchNotesOnDelete: rec('MatchNotesOnDelete'),
   Reprocess: rec('Reprocess'),
   CancelJob: rec('CancelJob'),
-  // Demo-copy surface (evictable copies + the copy-on-import toggle).
+  // Demo-copy surface (evictable copies).
   EvictDemoCopy: rec('EvictDemoCopy'),
   FreeAllDemoCopies: rec('FreeAllDemoCopies'),
-  GetDemoCopyOnImport: rec('GetDemoCopyOnImport'),
-  SetDemoCopyOnImport: rec('SetDemoCopyOnImport'),
   GetDataInfo: rec('GetDataInfo'),
   // The buytime_ended boundary read loadWorld pulls for the kit evidence.
   GetGenericEvents: rec('GetGenericEvents'),

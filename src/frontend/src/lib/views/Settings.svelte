@@ -24,8 +24,6 @@
     setDemoDirs,
     resetDemoDirs,
     chooseDemoDir,
-    getDemoCopyOnImport,
-    setDemoCopyOnImport,
     getParallelWork,
     setParallelWork,
     getMemoryHeadroom,
@@ -370,35 +368,9 @@
     }
   }
 
-  // Copy-on-import (the copy_on_import pref — Go reads it PER JOB
-  // through library.Options.CopyEnabled, so a flip here applies to
-  // queued jobs too). On is the default, and a read failure keeps it on:
-  // the toggle must never fail "closed" into silently skipping copies.
-  let copyOnImport = $state(true);
-
-  async function refreshCopyOnImport() {
-    try {
-      copyOnImport = await getDemoCopyOnImport();
-    } catch (e) {
-      demoDirError = errText(e);
-    }
-  }
-
-  async function setCopyOnImport(v) {
-    const prev = copyOnImport;
-    copyOnImport = v; // optimistic: the checkbox paints immediately
-    try {
-      await setDemoCopyOnImport(v);
-      demoDirError = '';
-    } catch (e) {
-      copyOnImport = prev; // roll back — the pref didn't take
-      demoDirError = errText(e);
-    }
-  }
-
   // Parallel work (the parallel_work pref — Go resizes the ONE shared
   // work-token budget on set, so a change applies to work already
-  // queued or waiting, exactly like copy-on-import above). 1 = one
+  // queued or waiting). 1 = one
   // heavy background task at a time; the default AND the ceiling come
   // from the backend (budget.MachineTokens — this machine's
   // parallelism) — never guessed in the frontend. A read failure keeps
@@ -966,7 +938,6 @@
         /* keep the defaults */
       });
     refreshDemoDirs();
-    refreshCopyOnImport();
     refreshParallelWork();
     refreshMemoryHeadroom();
     refreshFirstReserve();
@@ -1406,19 +1377,6 @@
           {S.settings.resetDefaults}</button
         >
       </div>
-    </div>
-    <div class="row-between">
-      <label class="filt-check" for="sett-copy-on-import">
-        <input
-          id="sett-copy-on-import"
-          type="checkbox"
-          checked={copyOnImport}
-          onchange={(e) => setCopyOnImport(e.target.checked)}
-        />
-        <span>{S.settings.copyOnImportLabel}</span>
-      </label>
-      <span class="muted"
-        >{S.settings.copyOnImportHint}</span>
     </div>
   </section>
 

@@ -59,9 +59,6 @@ export const settings = {
     'Defaults in effect: your Downloads folder and the CS2 replay folder, where the client saves downloaded matches.',
   addFolder: 'Add folder…',
   resetDefaults: 'Reset to defaults',
-  copyOnImportLabel: 'Copy demos into Spectra’s data folder',
-  copyOnImportHint:
-    'On (the default): every import keeps its own copy, so Re-parse works\n        after your original moves or is deleted. Off: nothing is duplicated —\n        Re-parse then needs that file to still exist.',
 
   // Background work panel
   backgroundWorkNote:

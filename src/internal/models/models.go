@@ -53,9 +53,8 @@ const (
 	// match row exists — the synthetic Library rows key off it).
 	StageHash = "hash"
 	// StageCopy is copy-on-import: the raw demo landing in the managed
-	// demo dir (skipped when the copy already exists, and never emitted
-	// when the copy_on_import setting is off: hash hands over to decompress
-	// with no copy stage in between).
+	// demo dir (skipped when the copy already exists, e.g. a reprocess of a
+	// match whose copy was never freed).
 	StageCopy   = "copy"
 	StageQueued = "queued"
 	// StageMemory is a queued job parked by the memory allowance: it has a
@@ -103,7 +102,6 @@ const JobCeiling = 0.98
 // parser, a RAM-backed copy dir):
 //
 //	copy on  (total 122.8 s): hash 1.7 · copy 0.2 · parse 112.4 · build 2.6 · store 3.7 · analyze 2.3
-//	copy off (total 133.7 s): hash 1.6 ·  —   · parse 121.5 · build 2.2 · store 3.8 · analyze 4.5
 //
 // The weights are the rounded midpoints of the two runs; analyze_wait is zero
 // (it only waits when another analysis holds the lock). A copy on a real disk

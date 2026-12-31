@@ -159,7 +159,6 @@ bindings.LibraryService.GetDataInfo = () =>
     dbPath: '/x/spectra.db', matchesDir: '/x/matches', demosDir: '/x/demos',
     parserVersion: 'v6', demoCount: 0, demoBytes: 0,
   });
-bindings.LibraryService.GetDemoCopyOnImport = () => Promise.resolve(true);
 // Parallel-work control: scripted {value, max} so the 1..max bounds
 // are observable; Set records the exact value the view hands back.
 bindings.LibraryService.GetParallelWork = () => Promise.resolve({ value: 1, max: 4 });

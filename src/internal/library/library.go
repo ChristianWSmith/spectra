@@ -1,8 +1,7 @@
 // Package library is the presentation-free import pipeline: a bounded
 // pool of worker goroutines that hash, dedupe (sha256), optionally copy
-// the raw demo into the app's managed demo dir (copy-on-import, the
-// default — the source file may later move or vanish; the copy_on_import
-// pref skips it, see Options.CopyEnabled), decompress (.dem.zst,
+// the raw demo into the app's managed demo dir (every import; the source
+// file may later move or vanish), decompress (.dem.zst,
 // streamed — never to a temp file) and parse demos via internal/extract,
 // persisting through internal/store. Jobs are claimed strictly FIFO and
 // run concurrently up to the shared work-token budget's size
@@ -381,12 +380,9 @@ type AnalysisDoneEvent struct {
 // nil; ParserVersion is stamped onto extracted matches; SidecarDir is the
 // root that holds one position-sidecar directory per match (<root>/<id>),
 // defaulting to data.MatchesDir() when empty; CopyDir is where raw demos
-// are copied when copy-on-import runs (<copyDir>/<sha256>.dem[.zst]),
-// defaulting to data.DemosDir() when empty (tests point both at temp dirs
-// so they never touch the user's real data). CopyEnabled is the
-// copy-on-import setting read ONCE PER JOB at process time (so a Settings
-// toggle applies to jobs already queued); nil ⇒ copy — the default every
-// construction site without a pref gets. Concurrency is the admission
+// are copied (<copyDir>/<sha256>.dem[.zst]), defaulting to data.DemosDir()
+// when empty (tests point both at temp dirs so they never touch the user's
+// real data). Concurrency is the admission
 // bound read ONCE PER CLAIM (never at Enqueue/Reprocess — a Settings
 // change applies to jobs already queued), clamped to [1, workerCount];
 // production wires budget.Size — the LIVE size of the shared work-token
@@ -410,7 +406,6 @@ type Options struct {
 	ParserVersion string
 	SidecarDir    string
 	CopyDir       string
-	CopyEnabled   func() bool
 	Concurrency   func() int
 	ComputeLock   *sync.Mutex
 	Budget        *budget.Budget
@@ -474,7 +469,6 @@ type Importer struct {
 	parserVersion     string
 	sidecarDir        string
 	copyDir           string
-	copyEnabled       func() bool                // nil ⇒ copy (the default)
 	concurrency       func() int                 // nil ⇒ 1 (sequential; see Options.Concurrency)
 	computeLock       *sync.Mutex                // nil ⇒ a private lock (see im.analyze)
 	budget            *budget.Budget             // nil ⇒ unbudgeted (see Options.Budget)
@@ -522,7 +516,6 @@ func New(o Options) *Importer {
 		parserVersion:     o.ParserVersion,
 		sidecarDir:        sidecarDir,
 		copyDir:           copyDir,
-		copyEnabled:       o.CopyEnabled,
 		concurrency:       o.Concurrency,
 		computeLock:       o.ComputeLock,
 		budget:            o.Budget,
@@ -550,7 +543,7 @@ func New(o Options) *Importer {
 
 // concurrencyLimit is the admission bound for the NEXT claim: the
 // bound read once per claim (never at Enqueue/Reprocess — a Settings
-// change applies to jobs already queued, exactly like copy-on-import),
+// change applies to jobs already queued),
 // clamped to [1, workerCount]. Production wires budget.Size — the
 // shared work-token budget's LIVE size — so the admission bound and the
 // token pool read the same number. Called with im.mu held.
@@ -566,18 +559,6 @@ func (im *Importer) concurrencyLimit() int {
 		n = workerCount // never more than the pool has goroutines
 	}
 	return n
-}
-
-// copyOn is the copy-on-import decision for ONE job, read when the job
-// runs (never at Enqueue/Reprocess time), so flipping the setting in
-// Settings applies to jobs already queued. A nil CopyEnabled (no pref
-// wired — tests, and every construction site that does not set it)
-// means "copy", the default.
-func (im *Importer) copyOn() bool {
-	if im.copyEnabled == nil {
-		return true
-	}
-	return im.copyEnabled()
 }
 
 // Enqueue creates one import job per path and returns the job IDs in
@@ -640,8 +621,8 @@ func (im *Importer) failNewJob(jobID, matchID int64, msg string) {
 }
 
 // Reprocess queues a re-parse of a match's demo file: spectra's own copy
-// when one exists (copy-on-import), else the stored path — rows imported
-// without a copy point at the user's original file. The match must exist
+// when one exists, else the stored path — a freed match points at the
+// user's original file. The match must exist
 // (store.ErrNotFound passes through); a reprocess job is linked to its
 // match immediately and skips sha256 dedupe.
 //
@@ -986,12 +967,8 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// Every progress point below funnels through one reporter: stage
 	// transitions straight through, byte ticks throttled (first tick of a
 	// stage forced), all clamped monotone — see progressReporter.
-	// The copy-on-import decision for THIS job: read when the job runs,
-	// never at Enqueue/Reprocess time, so a Settings toggle applies to
-	// jobs already queued (see Options.CopyEnabled).
-	copyOn := im.copyOn()
 	rep := &progressReporter{im: im, jobID: jobID, matchID: matchID}
-	rep.setPlan(copyOn)
+	rep.setPlan(true)
 	defer rep.close()
 
 	// Hash the file as it sits on disk: one read gives its raw sha and its
@@ -1039,7 +1016,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	}
 	// A reprocess whose managed copy already exists skips the copy stage: its
 	// bar re-normalizes over the stages that run (the job-wide point stays put).
-	if kind != jobKindImport && copyOn && im.ManagedDemoPath(sha) != "" {
+	if kind != jobKindImport && im.ManagedDemoPath(sha) != "" {
 		rep.setPlan(false)
 	}
 
@@ -1140,37 +1117,26 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 			im.refuseDuplicate(jobID, claimID)
 			return
 		}
-		// Copy-on-import (the default; skipped when the copy_on_import
-		// pref is off): the raw demo lands in the managed dir before any
+		// Copy-on-import: the raw demo lands in the managed dir before any
 		// row exists, so a failed copy never leaves a match that cannot
-		// be reprocessed later. matches.path keeps the SOURCE path (the
-		// file the user handed us — searchable, and what DeleteMatch
-		// refuses to touch); the managed copy is found by content hash
-		// instead. Bytes written ÷ file size drives the copy stage (a
-		// reused copy returns without reading, so the stage just passes
-		// through). With the pref off no copy is made and StageCopy is
-		// never emitted — hash hands over to decompress with no copy
-		// stage in between, and the plan for this job has no copy range.
-		if copyOn {
-			hadCopy := im.ManagedDemoPath(sha) != ""
-			rep.emit(models.StageCopy, 0)
-			if _, cerr := im.copyDemo(item.path, sha, func(consumed int64) {
-				if frac, ok := byteFrac(consumed, total); ok {
-					rep.tick(models.StageCopy, frac)
-				}
-			}); cerr != nil {
-				im.failJob(jobID, 0, models.StageQueued, cerr.Error(), false)
-				return
+		// be reprocessed later (the import fails instead). matches.path
+		// keeps the SOURCE path (the file the user handed us — searchable,
+		// and what DeleteMatch refuses to touch); the managed copy is found
+		// by content hash instead. Bytes written ÷ file size drives the copy
+		// stage (a reused copy returns without reading, so the stage just
+		// passes through).
+		hadCopy := im.ManagedDemoPath(sha) != ""
+		rep.emit(models.StageCopy, 0)
+		if _, cerr := im.copyDemo(item.path, sha, func(consumed int64) {
+			if frac, ok := byteFrac(consumed, total); ok {
+				rep.tick(models.StageCopy, frac)
 			}
-			createdCopy = !hadCopy
-			rep.emit(models.StageCopy, 1)
+		}); cerr != nil {
+			im.failJob(jobID, 0, models.StageQueued, cerr.Error(), false)
+			return
 		}
-		// With copy_on_import off: no copyDemo call ran above, no .info
-		// companion is copied either — chat was already decrypted at
-		// import (the key read off the SOURCE's
-		// companion in netKeyFromInfoFile), and any later reprocess reads
-		// the companion beside the stored path (infoCompanionCandidates).
-		// Row content is identical either way: path = source, sha, size.
+		createdCopy = !hadCopy
+		rep.emit(models.StageCopy, 1)
 		matchID, err = im.st.CreateMatchRow(item.path, sha, size)
 		if err != nil {
 			im.failJob(jobID, 0, models.StageStore, err.Error(), false) // frame: see the StageStore note above
@@ -1190,11 +1156,10 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		// the list hands the import from its pending row to its match row in
 		// one refresh instead of showing it twice or not at all until parse.
 		im.emitEvent(EventLibraryChanged, LibraryChangedEvent{})
-	} else if copyOn && im.ManagedDemoPath(sha) == "" {
-		// Reprocess RE-COPY: the match has no managed copy (a skip-copied
-		// import whose source now points elsewhere, or an evicted one the
-		// user restored) and the pref is back on — make the backup this
-		// parse needs. The branch condition (no copy exists) is what makes
+	} else if im.ManagedDemoPath(sha) == "" {
+		// Reprocess RE-COPY: the match has no managed copy (an evicted one
+		// the user freed, or one whose copy went missing) — make the backup
+		// this parse needs. The branch condition (no copy exists) is what makes
 		// createdCopy honest: a reprocess reading a pre-existing backup
 		// never enters here, so its failure can't delete the copy that
 		// kept the match alive.
