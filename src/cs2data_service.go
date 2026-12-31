@@ -76,11 +76,11 @@ func (s *MapPackService) ExportCS2Data(dest string) CS2DataExportOutcome {
 	var err error
 	func() {
 		defer s.endRun(run)
+		run.transferRows(runKindHash, runKindWrite)
 		s.holdImports(run)
 		run.endWait()
-		run.family(assetFamilyMapPacks, assetStageExtract, 0, 1)
-		sum, err = exportCS2Data(s.st, dest)
-		run.family(assetFamilyMapPacks, assetStageExtract, 1, 1)
+		sum, err = exportCS2Data(s.st, dest, run.exportProgress())
+		run.closePhases(runErrText(err))
 	}()
 	out.Run = run.finalSnapshot()
 	if err != nil {
@@ -108,11 +108,11 @@ func (s *MapPackService) ImportCS2Data(src string) CS2DataImportOutcome {
 	var err error
 	func() {
 		defer s.endRun(run)
+		run.transferRows(runKindVerify, runKindUnpack, runKindPromote)
 		s.holdImports(run)
 		run.endWait()
-		run.family(assetFamilyMapPacks, assetStageExtract, 0, 1)
-		sum, err = importCS2Data(s.st, src, s.swap)
-		run.family(assetFamilyMapPacks, assetStageExtract, 1, 1)
+		sum, err = importCS2Data(s.st, src, s.swap, run.importProgress())
+		run.closePhases(runErrText(err))
 	}()
 	out.Run = run.finalSnapshot()
 	// An import that got past its start may have changed files and rows even when it failed (a failed
@@ -130,6 +130,34 @@ func (s *MapPackService) ImportCS2Data(src string) CS2DataImportOutcome {
 		out.Error = cs2DataError("imported", err)
 	}
 	return out
+}
+
+// exportProgress feeds the export's byte phases into the run's rows (see transferRows).
+func (r *assetRun) exportProgress() transferProgress {
+	return transferProgress{
+		Start: r.transferStart,
+		Hash:  func(done, total int64) { r.phase(runKindHash, done, total) },
+		Write: func(done, total int64) { r.phase(runKindWrite, done, total) },
+	}
+}
+
+// importProgress feeds the import's byte phases into the run's rows: verify, unpack, and the install (promote
+// and the database), which is the promote row.
+func (r *assetRun) importProgress() transferProgress {
+	return transferProgress{
+		Start:  r.transferStart,
+		Verify: func(done, total int64) { r.phase(runKindVerify, done, total) },
+		Unpack: func(done, total int64) { r.phase(runKindUnpack, done, total) },
+		Apply:  func(done, total int64) { r.phase(runKindPromote, done, total) },
+	}
+}
+
+// runErrText is the error a run's running row carries: "" for a run that worked.
+func runErrText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }
 
 // cs2DataError is the sentence a dialog shows for a failed export or import: op is "exported" or

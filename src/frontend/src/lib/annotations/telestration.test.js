@@ -2,7 +2,7 @@
 // the keys draw mode takes. Run: node --test src/lib/annotations/telestration.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMark, createHistory, nextLabel, TOOLS, DRAW_BLOCKED_KEYS, isUndoKey, isRedoKey, CURVE_BEND } from './telestration.js';
+import { buildMark, createHistory, nextLabel, TOOLS, DRAW_BLOCKED_KEYS, isUndoKey, isRedoKey } from './telestration.js';
 import { validateMarks } from './marks.js';
 
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -11,24 +11,10 @@ const base = { colour: 'c2', layer: 'default', id: ID };
 test('a drag makes a straight line and an arrow with two points', () => {
   const line = buildMark({ ...base, tool: 'line', a: [0, 0], b: [30, 40] });
   assert.equal(line.kind, 'line');
-  assert.equal(line.curved, false);
   assert.equal(line.arrow, false);
   assert.deepEqual(line.points, [[0, 0], [30, 40]]);
   assert.equal(line.color, 'c2');
   assert.equal(buildMark({ ...base, tool: 'arrow', a: [0, 0], b: [1, 0] }).arrow, true);
-});
-
-test('a curve has three points, the control point off the chord, and a curved arrow keeps its head', () => {
-  const c = buildMark({ ...base, tool: 'curve', a: [0, 0], b: [10, 0] });
-  assert.equal(c.curved, true);
-  assert.equal(c.points.length, 3);
-  assert.deepEqual(c.points[0], [0, 0]);
-  assert.deepEqual(c.points[2], [10, 0]);
-  assert.equal(c.points[1][0], 5);
-  assert.equal(c.points[1][1], Number((10 * CURVE_BEND).toFixed(2)));
-  const ca = buildMark({ ...base, tool: 'curvedArrow', a: [0, 0], b: [10, 0] });
-  assert.equal(ca.curved, true);
-  assert.equal(ca.arrow, true);
 });
 
 test('shapes take their centre at the press and their size from the drag', () => {

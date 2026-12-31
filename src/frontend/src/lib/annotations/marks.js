@@ -5,7 +5,7 @@
 //
 // A mark is a plain object. Only the fields of its kind are allowed:
 //   common  id (UUID), kind, layer (pack layer id), color (palette key c1..c6)
-//   line    curved, arrow, points (2 points straight, 3 curved: the middle is the control point)
+//   line    arrow, points (two points)
 //   circle  center [x, y], radius
 //   cross, square, triangle  center [x, y], size
 //   label   at [x, y], text (0-99 or one letter)
@@ -55,7 +55,7 @@ export class MarkError extends Error {
 
 // The kinds and the fields each one carries beside the common four. Same table as Go's kindFields.
 const KIND_FIELDS = Object.freeze({
-  line: ['curved', 'arrow', 'points'],
+  line: ['arrow', 'points'],
   circle: ['center', 'radius'],
   cross: ['center', 'size'],
   square: ['center', 'size'],
@@ -99,11 +99,9 @@ function typePass(obj, index) {
     return value;
   };
   if (kind === 'line') {
-    if (typeof obj.curved !== 'boolean') throw new MarkError(CODES.BAD_TYPE, index, 'curved');
     if (typeof obj.arrow !== 'boolean') throw new MarkError(CODES.BAD_TYPE, index, 'arrow');
     if (!Array.isArray(obj.points)) throw new MarkError(CODES.BAD_TYPE, index, 'points');
     for (const p of obj.points) pairType(p, 'points');
-    out.curved = obj.curved;
     out.arrow = obj.arrow;
     out.points = obj.points;
   } else if (kind === 'label') {
@@ -165,8 +163,7 @@ function checkValues(m, index) {
   if (!LAYER_RE.test(m.layer)) throw new MarkError(CODES.BAD_LAYER, index, 'layer');
   if (!COLOR_SET.has(m.color)) throw new MarkError(CODES.BAD_COLOR, index, 'color');
   if (m.kind === 'line') {
-    const want = m.curved ? 3 : 2;
-    if (m.points.length !== want) throw new MarkError(CODES.POINT_COUNT, index, 'points');
+    if (m.points.length !== 2) throw new MarkError(CODES.POINT_COUNT, index, 'points');
     for (const [x, y] of m.points) {
       if (!coordOK(x) || !coordOK(y)) throw new MarkError(CODES.BAD_POINT, index, 'points');
     }

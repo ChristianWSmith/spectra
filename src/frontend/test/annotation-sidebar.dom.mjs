@@ -150,6 +150,8 @@ const setText = (el, text) => {
 };
 const rows = () => $('.note-item');
 const buttonByText = (text) => $('button').find((b) => b.textContent.trim() === text);
+// A toolbar button is named by its aria-label (the tool grid and the icon-only actions).
+const toolByName = (name) => $('.draw-bar button').find((b) => b.getAttribute('aria-label') === name);
 const callsOf = (method) => bindings.calls.filter((c) => c.method === method);
 const flush = async () => {
   await sleep();
@@ -616,10 +618,10 @@ console.log('O. images: add, paste, refuse, limit, remove, save lock, draft, edi
   paste(file('5'));
   await flush();
   check('a fifth image is accepted: a note has no image limit', thumbs().length === 5 && alertText() === '', String(thumbs().length));
-  $('.note-thumb-edit button')[4].click();
+  $('.note-thumb-x')[4].click();
   await flush();
   check('remove drops the image just added', thumbs().length === 4);
-  $('.note-thumb-edit button')[0].click();
+  $('.note-thumb-x')[0].click();
   await flush();
   check('remove drops that image', thumbs().length === 3);
 
@@ -654,24 +656,24 @@ console.log('O. images: add, paste, refuse, limit, remove, save lock, draft, edi
 
   row.querySelector('button[aria-label="Edit note"]').click();
   await flush();
-  $('.note-thumb-edit button')[3].click();
+  $('.note-thumb-x')[3].click();
   await flush();
   buttonByText('Save').click();
   await flush();
   const trimmed = callsOf('SaveAnnotationRecord').at(-1)?.args ?? [];
   check('an edit that removes an image sends the rest', JSON.stringify(trimmed[5]) === JSON.stringify([digest('2'), digest('3'), digest('4')]), JSON.stringify(trimmed[5]));
 
-  $('.note-thumb')[1].click();
+  $('.note-pictures .note-thumb')[1].click();
   await flush();
-  check('a click opens the image large', $('.preview-overlay .note-large').length === 1);
-  check('the large view names the image', $('.preview-overlay .note-large')[0]?.alt === 'Image 2 of 3', $('.preview-overlay .note-large')[0]?.alt);
+  check('a click opens the image large, on its own', $('.lb-panel .lb-img').length === 1 && $('.lb-panel .lb-close').length === 1);
+  check('the large view names the image', $('.lb-panel .lb-img')[0]?.alt === 'Image 2 of 3', $('.lb-panel .lb-img')[0]?.alt);
   $('.note-item button[aria-label="Edit note"]')[0].click();
   await flush();
-  $('.note-thumb')[0].click();
+  $('.note-pictures .note-thumb')[0].click();
   await flush();
-  keydown(document.querySelector('.preview-overlay'), { key: 'Escape' });
+  keydown(document.querySelector('.lb-panel'), { key: 'Escape' });
   await flush();
-  check('Escape closes the large view only', $('.preview-overlay').length === 0 && document.querySelector('.notes-editor') !== null);
+  check('Escape closes the large view only', $('.lb-panel').length === 0 && document.querySelector('.notes-editor') !== null);
   check('the list stays after Escape', rows().length === 1);
   buttonByText('Cancel').click();
   await flush();
@@ -721,7 +723,7 @@ console.log('P. a note of 30 images: add in one go, save, reload in order, remov
   rows()[0].querySelector('button[aria-label="Edit note"]').click();
   await flush();
   check('edit opens with all thirty', thumbsNow().length === 30);
-  $('.note-thumb-edit button')[14].click();
+  $('.note-thumb-x')[14].click();
   await flush();
   check('removing the one in the middle leaves twenty-nine', thumbsNow().length === 29);
   buttonByText('Save').click();
@@ -749,27 +751,29 @@ console.log('Q. draw mode: the Draw button, the toolbar, marks in the draft, und
   drawBtn().click();
   await flush();
   check('Draw turns the mode on', draw.on === true && !!document.querySelector('.draw-bar'));
-  check('the toolbar names its tools', !!buttonByText('Curved arrow') && !!buttonByText('Number') && !!buttonByText('Delete mark'));
+  check('the toolbar names its tools', !!toolByName('Number') && !!toolByName('Letter') && !!toolByName('Circle') && !!buttonByText('Delete mark'));
+  check('the tool grid has eight square tools, and no curves', $('.draw-grid button').length === 8 && !toolByName('Curved line') && !toolByName('Curved arrow'));
+  check('the icon-only actions are named', !!toolByName('Undo') && !!toolByName('Redo') && !!toolByName('Clear marks'));
   check('the selected swatch is marked by a check, not only its colour', !!document.querySelector('.swatch.selected .codicon-check') && document.querySelectorAll('.swatch').length === 6);
-  buttonByText('Line').click();
+  toolByName('Line').click();
   await flush();
-  check('a tool is pressed', buttonByText('Line').getAttribute('aria-pressed') === 'true');
+  check('a tool is pressed', toolByName('Line').getAttribute('aria-pressed') === 'true');
   draw.down(10, 10);
   draw.move(50, 20);
   draw.up(50, 20);
   await flush();
   check('a drag makes one mark in the draft', draw.marks.length === 1 && draw.marks[0].kind === 'line', String(draw.marks.length));
   check('the mark takes the colour in use (c1)', draw.marks[0]?.color === 'c1');
-  check('undo is offered after a mark', !buttonByText('Undo').disabled);
-  buttonByText('Undo').click();
+  check('undo is offered after a mark', !toolByName('Undo').disabled);
+  toolByName('Undo').click();
   await flush();
   check('undo takes the mark out of the draft', draw.marks.length === 0);
-  buttonByText('Redo').click();
+  toolByName('Redo').click();
   await flush();
   check('redo puts it back', draw.marks.length === 1);
   document.querySelector('button[aria-label="Red"]').click();
   await flush();
-  buttonByText('Circle').click();
+  toolByName('Circle').click();
   draw.down(100, 100);
   draw.move(110, 100);
   draw.up(110, 100);
@@ -777,7 +781,7 @@ console.log('Q. draw mode: the Draw button, the toolbar, marks in the draft, und
   check('a second mark takes the swatch picked (c5)', draw.marks.length === 2 && draw.marks[1].color === 'c5' && draw.marks[1].kind === 'circle');
   draw.down(20, 20);
   check('a tap that does not drag makes no mark', draw.marks.length === 2 && draw.preview === null);
-  buttonByText('Number').click();
+  toolByName('Number').click();
   draw.down(200, 200);
   await flush();
   check('a number label takes the next unused number', draw.marks[2]?.kind === 'label' && draw.marks[2]?.text === '1');
@@ -845,7 +849,7 @@ console.log('Q3. draw mode: Draw while playing pauses, seeks to the moment and e
   await flush();
   check('Draw while playing pauses', globalThis.__ctl.playing === false);
   check('Draw while playing seeks back to the note moment and enters draw mode', globalThis.__ctl.frame === globalThis.__frameOf(1400) && draw.on === true, String(globalThis.__ctl.frame));
-  buttonByText('Number').click();
+  toolByName('Number').click();
   for (let i = 0; i < 55; i++) draw.down(300 + i, 300);
   await flush();
   check('a note takes any number of marks', draw.marks.length === 55, String(draw.marks.length));

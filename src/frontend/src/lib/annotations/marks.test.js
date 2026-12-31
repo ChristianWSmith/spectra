@@ -54,7 +54,7 @@ test('encode refuses a radius that rounds to zero', () => {
 });
 
 test('encode refuses a line whose points round to the same place', () => {
-  const line = { id: ID, kind: 'line', layer: 'default', color: 'c1', curved: false, arrow: true, points: [[0, 0], [0.001, 0.001]] };
+  const line = { id: ID, kind: 'line', layer: 'default', color: 'c1', arrow: true, points: [[0, 0], [0.001, 0.001]] };
   assert.throws(
     () => encodeMarks([line]),
     (err) => err.code === CODES.ZERO_LENGTH,

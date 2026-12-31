@@ -61,11 +61,30 @@ var (
 // errExportNoData is the refusal when there is nothing complete to export.
 var errExportNoData = errors.New("no complete extracted data to export")
 
+// transferProgress is the byte progress of one CS2 data import or export. Start gets the archive's data bytes
+// once they are known, before the first phase: every phase walks all of them, so each phase's total is that
+// number. The phases report done of total (cumulative, ending at total). Apply is the install (promote and the
+// database), reported in the bytes of the same files. A nil field is silent (the CLI, the tests).
+type transferProgress struct {
+	Start  func(total int64)
+	Verify cs2data.Progress // import: every file's hash checked
+	Unpack cs2data.Progress // import: every file written to the staging root
+	Apply  cs2data.Progress // import: promote, then the database rows
+	Hash   cs2data.Progress // export: the digests the manifest needs
+	Write  cs2data.Progress // export: the zip entries
+}
+
+func (p transferProgress) start(total int64) {
+	if p.Start != nil {
+		p.Start(total)
+	}
+}
+
 // exportCS2Data writes the extracted data to dest: every complete map (its pack, its render geometry and its
 // complete high-res renders), the icons and sounds, and database.json with the rows a read writes (map packs
 // with the game's extracted zones, weapons, prices and sides). The user's own edits, own zone sets and anything
 // that is not extracted data are never written. dest is replaced only when the whole archive is written.
-func exportCS2Data(st *store.Store, dest string) (exportSummary, error) {
+func exportCS2Data(st *store.Store, dest string, prog transferProgress) (exportSummary, error) {
 	if st == nil {
 		return exportSummary{}, errExportNoData
 	}
@@ -122,6 +141,7 @@ func exportCS2Data(st *store.Store, dest string) (exportSummary, error) {
 	if !diskspace.Enough(filepath.Dir(dest), need) {
 		return exportSummary{}, errors.New("there is not enough free disk space for the export")
 	}
+	prog.start(int64(need))
 	db, err := databaseRows(st, maps)
 	if err != nil {
 		return exportSummary{}, err
@@ -130,7 +150,11 @@ func exportCS2Data(st *store.Store, dest string) (exportSummary, error) {
 	if err != nil {
 		return exportSummary{}, err
 	}
-	if err := cs2data.Write(dest, cs2data.Contents{Maps: maps, Items: items, Database: raw, AppVersion: version, Now: time.Now().UTC()}); err != nil {
+	contents := cs2data.Contents{
+		Maps: maps, Items: items, Database: raw, AppVersion: version, Now: time.Now().UTC(),
+		Hashed: prog.Hash, Written: prog.Write,
+	}
+	if err := cs2data.Write(dest, contents); err != nil {
 		return exportSummary{}, err
 	}
 	sum := exportSummary{Maps: maps, Files: len(items)}
@@ -223,7 +247,7 @@ func leftover(name string) bool {
 // of the archive replace the live ones, the maps it does not list stay as they were), the archive's high-res
 // renders swap in map by map, and the database rows apply. A failure before the commit changes nothing. swap is
 // the compute lock (nil in the CLI and tests).
-func importCS2Data(st *store.Store, src string, swap sync.Locker) (importSummary, error) {
+func importCS2Data(st *store.Store, src string, swap sync.Locker, prog transferProgress) (importSummary, error) {
 	if st == nil {
 		// Refused before anything is staged: the rows could not be applied after promote.
 		return importSummary{}, errors.New("no database to import the data into")
@@ -233,7 +257,8 @@ func importCS2Data(st *store.Store, src string, swap sync.Locker) (importSummary
 		return importSummary{}, err
 	}
 	defer func() { _ = a.Close() }()
-	if err := a.Check(); err != nil {
+	prog.start(a.Size())
+	if err := a.Check(prog.Verify); err != nil {
 		return importSummary{}, err
 	}
 	raw, err := a.Database()
@@ -249,14 +274,11 @@ func importCS2Data(st *store.Store, src string, swap sync.Locker) (importSummary
 		return importSummary{}, err
 	}
 	defer run.end()
-	var need uint64
-	for _, f := range a.Manifest.Files {
-		need += uint64(f.Size)
-	}
+	need := uint64(a.Size())
 	if !diskspace.Enough(run.root, need) {
 		return importSummary{}, errors.New("there is not enough free disk space for the archive's data")
 	}
-	if err := a.Unpack(run.root); err != nil {
+	if err := a.Unpack(run.root, prog.Unpack); err != nil {
 		return importSummary{}, err
 	}
 	if err := importFamiliesComplete(run.staged); err != nil {
@@ -275,7 +297,13 @@ func importCS2Data(st *store.Store, src string, swap sync.Locker) (importSummary
 	}
 	batch.weapons = &wd
 
-	out := commitStagedRun(run, batch, a.Manifest.Maps, nil, st, swap, nil, func() error {
+	// The install's stages (promoteStages) map to the archive's bytes: the promote walks every file.
+	announce := func(done, total int) {
+		if prog.Apply != nil && total > 0 {
+			prog.Apply(int64(need)*int64(done)/int64(total), int64(need))
+		}
+	}
+	out := commitStagedRun(run, batch, a.Manifest.Maps, nil, st, swap, announce, func() error {
 		return swapArchiveRenders(run.root, a.Manifest.Maps)
 	})
 	// The commit ran: the promote may have moved files even when the database step then failed.

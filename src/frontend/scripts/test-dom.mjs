@@ -11,8 +11,15 @@
 // per-harness floor still applies to every harness it runs, and an unknown name is an
 // error rather than a silently empty sweep. The sweep-level stale-floor check belongs to
 // the full run — a subset says nothing about harnesses it was not asked to run.
+//
+// Harnesses run in parallel, SPECTRA_DOM_JOBS at a time (default DEFAULT_JOBS = 4: the full
+// sweep took 193 s against 570 s serial, peak harness RSS 1.8 GB; 8 jobs gave 126 s at 3.0 GB). Each harness keeps its own state: its scratch
+// folder under .dom-cache is named after the driver (copy-closure.mjs freshCache),
+// and it reads the source tree but never writes to it. SPECTRA_DOM_SERIAL=1 forces
+// one at a time (also SPECTRA_DOM_JOBS=1). Output stays in sorted harness order
+// whatever finishes first.
 import { readdirSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { join, basename } from 'node:path';
 import { EXPECTED } from '../test/driverchecks.mjs';
 import { verdict } from './test-dom-verdict.mjs';
@@ -28,20 +35,54 @@ if (unknown.length) {
 }
 const full = requested.length === 0;
 const files = full ? all : requested.slice().sort();
+const DEFAULT_JOBS = 4;
+const jobs = process.env.SPECTRA_DOM_SERIAL ? 1 : Math.max(1, Number(process.env.SPECTRA_DOM_JOBS) || DEFAULT_JOBS);
+
+// One harness in its own process. Resolves with exit status, signal and combined output;
+// a harness that outlives the 300 s budget is killed (signal set, status null).
+function runOne(f) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [join('test', f)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => { stdout += d; });
+    child.stderr.on('data', (d) => { stderr += d; });
+    const timer = setTimeout(() => child.kill(), 300_000);
+    child.on('close', (status, signal) => {
+      clearTimeout(timer);
+      resolve({ status, signal, out: `${stdout}${stderr}` });
+    });
+  });
+}
+
 const bad = [];
 const stale = full ? Object.keys(EXPECTED).filter((f) => !all.includes(f)) : [];
-for (const f of files) {
-  const p = join('test', f);
-  const r = spawnSync(process.execPath, [p], { encoding: 'utf8', timeout: 300_000, maxBuffer: 64 * 1024 * 1024 });
-  const out = `${r.stdout || ''}${r.stderr || ''}`;
-  const floor = EXPECTED[f];
-  const { ok, checks, reasons } = verdict({ status: r.status, signal: r.signal, out, floor });
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${f} (${checks} checks${floor === undefined ? '' : `, floor ${floor}`})`);
-  if (!ok) {
-    bad.push(f);
-    for (const l of reasons) console.log(`     ${l}`);
+const results = new Array(files.length);
+let next = 0;
+let printed = 0;
+// Print every finished harness whose predecessors have printed, so the log reads in order.
+function flush() {
+  while (printed < files.length && results[printed]) {
+    const f = files[printed];
+    const { status, signal, out } = results[printed];
+    const floor = EXPECTED[f];
+    const { ok, checks, reasons } = verdict({ status, signal, out, floor });
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${f} (${checks} checks${floor === undefined ? '' : `, floor ${floor}`})`);
+    if (!ok) {
+      bad.push(f);
+      for (const l of reasons) console.log(`     ${l}`);
+    }
+    printed++;
   }
 }
+async function worker() {
+  while (next < files.length) {
+    const i = next++;
+    results[i] = await runOne(files[i]);
+    flush();
+  }
+}
+await Promise.all(Array.from({ length: Math.min(jobs, files.length) }, worker));
 if (stale.length) {
   console.log(`FAIL stale EXPECTED entr(ies) — no such driver file: ${stale.join(', ')}`);
   bad.push(...stale);

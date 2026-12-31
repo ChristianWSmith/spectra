@@ -140,7 +140,7 @@ func TestAnnotationRecordRefusals(t *testing.T) {
 		{"control refused", saveRec(id, 1, "a\x01b", ""), "commentary_invalid"},
 		{"bad utf-8 refused", saveRec(id, 1, "a\xffb", ""), "commentary_invalid"},
 		{"empty record", saveRec(id, 1, " \n ", "[]"), "empty_record"},
-		{"bad mark", saveRec(id, 1, "x", `[{"id":"6f1c2b3a-1111-4222-8333-444455556666","kind":"line","layer":"default","color":"c1","curved":false,"arrow":false,"points":[[1,1]]}]`), "invalid_mark"},
+		{"bad mark", saveRec(id, 1, "x", `[{"id":"6f1c2b3a-1111-4222-8333-444455556666","kind":"line","layer":"default","color":"c1","arrow":false,"points":[[1,1]]}]`), "invalid_mark"},
 		{"unknown match", saveRec(9999, 1, "x", ""), "match_unidentified"},
 	}
 	for _, c := range cases {
@@ -152,7 +152,7 @@ func TestAnnotationRecordRefusals(t *testing.T) {
 		})
 	}
 
-	_, err := s.SaveAnnotationRecord(saveRec(id, 1, "x", `[{"id":"6f1c2b3a-1111-4222-8333-444455556666","kind":"line","layer":"default","color":"c1","curved":false,"arrow":false,"points":[[1,1]]}]`))
+	_, err := s.SaveAnnotationRecord(saveRec(id, 1, "x", `[{"id":"6f1c2b3a-1111-4222-8333-444455556666","kind":"line","layer":"default","color":"c1","arrow":false,"points":[[1,1]]}]`))
 	if err == nil || err.Error() != "invalid_mark marks.point_count 0" {
 		t.Errorf("invalid mark text = %v, want the rule and index", err)
 	}
