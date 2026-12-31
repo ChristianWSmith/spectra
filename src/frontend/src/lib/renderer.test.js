@@ -1474,13 +1474,21 @@ test('world layers follow the tick: smoke/fire, death X, C4 icon, bullet tracer,
     'the flashbang pop is gone after ~0.5 s (was 0.7 s)',
   );
 
+  // The ring's alpha at a tick: it fades over the animation (falloff), so it is lower later on.
+  const heRingAlpha = (from) => {
+    const e = since(from).find((x) => x.op === 'stroke' && String(x.strokeStyle).startsWith('rgba(224, 91, 91'));
+    return e ? Number(/, ([\d.]+)\)$/.exec(e.strokeStyle)[1]) : null;
+  };
+  mark = canvas.log.length;
+  engine.seekTick(737); // age = 0.578 s
+  r.draw();
+  const alphaEarly = heRingAlpha(mark);
   mark = canvas.log.length;
   engine.seekTick(777); // age = 1.203 s — still inside the HE ring
   r.draw();
-  assert.ok(
-    since(mark).some((e) => e.op === 'stroke' && String(e.strokeStyle).startsWith('rgba(224, 91, 91')),
-    'the HE ring expands for ~1.2 s',
-  );
+  const alphaLate = heRingAlpha(mark);
+  assert.ok(alphaLate !== null, 'the HE ring expands for ~1.2 s');
+  assert.ok(alphaEarly > alphaLate && alphaLate > 0 && alphaLate < 0.1, `the HE ring fades over its animation (${alphaEarly} then ${alphaLate})`);
   mark = canvas.log.length;
   engine.seekTick(790); // age = 1.406 s — past the shortened 1.3 s ring
   r.draw();

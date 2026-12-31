@@ -4308,9 +4308,13 @@ export function createRenderer(
         // No extracted reach: an HE blast draws no circle (never a guessed size).
         if (heBlast && heBlastReachU === null) continue;
         const spu = heBlast ? (cam.fit * cam.zoom) / scaleForZ(l.z) : 0;
+        // The ring fades to nothing over its animation: the reach is the damage range, and the
+        // fade shows the damage falling off with distance, not a blast that stops at the edge.
+        const fade = 1 - age / dur;
+        const alpha = (0.9 - age * 0.4) * fade;
         const r = heRingRadius(age / dur, spu, heBlastReachU);
-        hvRing(c.x, c.y, r, 2, 0.9 - age * 0.4);
-        ctx.strokeStyle = rgbaOf(stageTones().danger, 0.9 - age * 0.4);
+        hvRing(c.x, c.y, r, 2, alpha);
+        ctx.strokeStyle = rgbaOf(stageTones().danger, alpha);
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
