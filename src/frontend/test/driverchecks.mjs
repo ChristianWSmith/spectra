@@ -1117,7 +1117,11 @@ export const EXPECTED = {
   // annotation-sidebar 175 → 192 (2026-12-31, the notes file import from the panel: section I, the
   // preview, confirm, an older file and a file of another match; section L, the editor's stacked order).
   // Measured by a plain run: 195, ALL PASS (section S: a failed save shows its sentence and raw text).
-  'annotation-sidebar.dom.mjs': 195,
+  // annotation-sidebar 195 → 219 (2026-12-31, the notes UI: the export outlined, the editor's two-column
+  // add row and footer (L2), the row's layout by class (L3), the counts, pictures, clips with length,
+  // attribution, progress and the fixed actions (P), the first-line preview and the editor's clip length).
+  // Measured by a plain run: 219, ALL PASS.
+  'annotation-sidebar.dom.mjs': 219,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

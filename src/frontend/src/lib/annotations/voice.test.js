@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatElapsed, meterPercent, createVoiceRecorder, createNotePlayer, recordingErrorText } from './voice.js';
+import { formatElapsed, clockText, meterPercent, createVoiceRecorder, createNotePlayer, recordingErrorText } from './voice.js';
 
 test('formatElapsed reads m:ss, and h:mm:ss past an hour', () => {
   assert.equal(formatElapsed(0), '0:00');
@@ -8,6 +8,16 @@ test('formatElapsed reads m:ss, and h:mm:ss past an hour', () => {
   assert.equal(formatElapsed(65_000), '1:05');
   assert.equal(formatElapsed(3_661_000), '1:01:01');
   assert.equal(formatElapsed(-5), '0:00');
+});
+
+test('clockText reads mm:ss with two digits each', () => {
+  assert.equal(clockText(0), '00:00');
+  assert.equal(clockText(1), '00:01');
+  assert.equal(clockText(1.9), '00:01');
+  assert.equal(clockText(7), '00:07');
+  assert.equal(clockText(65), '01:05');
+  assert.equal(clockText(-2), '00:00');
+  assert.equal(clockText(undefined), '00:00');
 });
 
 test('meterPercent clamps and stretches a quiet level so speech reads mid-meter', () => {
@@ -96,4 +106,29 @@ test('the player plays one note at a time and pauses where it was', async () => 
   await player.toggle('one');
   assert.deepEqual(started, [0, 2.5], 'a resumed note starts where it was paused');
   assert.deepEqual(playing, ['one', '', 'one']);
+});
+
+test('the player reports each note\'s progress: live while it plays, where it was left when not', async () => {
+  const contexts = [];
+  const makeContext = () => {
+    const ctx = {
+      currentTime: 0,
+      state: 'running',
+      destination: {},
+      decodeAudioData: async () => ({ duration: 7 }),
+      createBufferSource: () => ({ buffer: null, onended: null, connect() {}, start() {}, stop() {} }),
+    };
+    contexts.push(ctx);
+    return ctx;
+  };
+  const player = createNotePlayer({ fetchBytes: async () => new ArrayBuffer(8), makeContext });
+  assert.equal(player.positionOf('one'), 0, 'a note not yet played is at 0');
+  await player.toggle('one');
+  contexts[0].currentTime = 1;
+  assert.equal(player.positionOf('one'), 1, 'the playing note reports its live position');
+  assert.equal(player.positionOf('two'), 0, 'another note is at 0');
+  contexts[0].currentTime = 3;
+  await player.toggle('one');
+  contexts[0].currentTime = 9;
+  assert.equal(player.positionOf('one'), 3, 'a paused note keeps where it was left');
 });

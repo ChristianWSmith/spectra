@@ -165,6 +165,13 @@ const setText = (el, text) => {
   el.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
 };
 const rows = () => $('.note-item');
+// cssRule(selector): the body of the first style.css rule whose selector list is exactly this one ('' when none).
+const cssRule = (sel) => {
+  const css = readFileSync(join(process.cwd(), 'public', 'style.css'), 'utf8');
+  const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = new RegExp('(^|\\}|\\*/)\\s*' + esc + '\\s*\\{([^}]*)\\}', 'm').exec(css);
+  return m ? m[2] : '';
+};
 const buttonByText = (text) => $('button').find((b) => b.textContent.trim() === text);
 // A toolbar button is named by its aria-label (the tool grid and the icon-only actions).
 const toolByName = (name) => $('.draw-bar button').find((b) => b.getAttribute('aria-label') === name);
@@ -222,7 +229,7 @@ const mounted = await mountPanel();
   check('a row shows the moment in the replay copy', rows()[0].querySelector('.note-moment').textContent === 'Round 1 · 00:08', rows()[0].querySelector('.note-moment').textContent);
   check('a marks-only moment says so', rows()[1].querySelector('.note-preview').textContent === 'Marks only');
   check('a row shows its marks count', rows()[0].querySelector('.note-marks')?.textContent.trim() === '1');
-  check('a multi-line note shows its first lines', rows()[2].querySelector('.note-preview').textContent === 'third line second');
+  check('an unselected note shows its first line only', rows()[2].querySelector('.note-preview').textContent === 'third line');
   check('no row is active while the replay plays', $('.note-item.active').length === 0);
 }
 
@@ -969,6 +976,7 @@ console.log('X. export the notes to one bundle');
   const none = await mountPanel();
   const off = buttonByText('Export notes');
   check('export is disabled with no notes', off?.disabled === true);
+  check('export is outlined like Import and Add note (btn small, not ghost)', !!off && off.classList.contains('btn') && off.classList.contains('small') && !off.classList.contains('ghost'), off?.className);
   await unmountPanel(none);
 
   records = [{ id: ID1, tick: 1500, commentary: 'first', marks: CIRCLE, images: [], createdAt: '2026-12-30T10:00:00Z', updatedAt: '2026-12-30T10:00:00Z' }];
@@ -1042,7 +1050,7 @@ console.log('V. voice notes: record, stop, discard, play, read-only playback, de
   const VOICE2 = 'b'.repeat(64);
   let started = 0;
   let statusReply = { recording: false, elapsedMs: 0, level: 0, error: '' };
-  let stopReply = { sha256: VOICE, mime: 'audio/wav', lost: false };
+  let stopReply = { sha256: VOICE, mime: 'audio/wav', lost: false, seconds: 7 };
   let startError = null;
   let startReply = { device: 'Mic', fellBack: false };
   bindings.handlers.StartVoiceNote = () => {
@@ -1079,11 +1087,12 @@ console.log('V. voice notes: record, stop, discard, play, read-only playback, de
   statusReply = { recording: true, elapsedMs: 70000, level: 0.2, error: '' };
   click(stopBtn());
   await flush();
-  check('Stop stores the note in the editor', $('.note-voice-edit').length === 1);
+  check('Stop stores the note in the editor', $('.voice-clip').length === 1);
   check('Stop calls the service once', callsOf('StopVoiceNote').length === 1);
   check('the recording row goes away after Stop', !$('.voice-rec')[0]);
   check('an ordinary stop says nothing lost', !$('[role="status"]').some((n) => n.textContent.includes('The part recorded before that is kept.')));
-  check('the note has its play button', !!$('.note-voice-edit [aria-label="Play voice note"]')[0]);
+  check('the note has its play button', !!$('.voice-clip [aria-label="Play voice note"]')[0]);
+  check('the editor clip shows its length before it plays', $('.voice-clip-time')[0]?.textContent === '00:00 / 00:07', $('.voice-clip-time')[0]?.textContent);
   click(voiceBtn());
   await flush();
   check('a second voice note records again', started === 2);
@@ -1092,7 +1101,7 @@ console.log('V. voice notes: record, stop, discard, play, read-only playback, de
   await sleep(250);
   click(stopBtn());
   await flush();
-  check('a lost take is kept and the editor says so', $('.note-voice-edit').length === 2 && $('[role="status"]').some((n) => n.textContent.includes('The part recorded before that is kept.')));
+  check('a lost take is kept and the editor says so', $('.voice-clip').length === 2 && $('[role="status"]').some((n) => n.textContent.includes('The part recorded before that is kept.')));
   stopReply = { sha256: VOICE, mime: 'audio/wav', lost: false };
   click(voiceBtn());
   await flush();
@@ -1101,7 +1110,7 @@ console.log('V. voice notes: record, stop, discard, play, read-only playback, de
   click(discardBtn());
   await flush();
   check('Discard drops the take and releases the device', callsOf('DiscardRecording').length >= 1 && !$('.voice-rec')[0]);
-  check('a discard keeps the stored notes', $('.note-voice-edit').length === 2);
+  check('a discard keeps the stored notes', $('.voice-clip').length === 2);
   statusReply = { recording: false, elapsedMs: 0, level: 0, error: '' };
   startError = 'recording is not available';
   click(voiceBtn());
@@ -1135,6 +1144,104 @@ console.log('V. voice notes: record, stop, discard, play, read-only playback, de
   await unmountPanel(q);
   others = [];
   bindings.handlers.StartVoiceNote = () => { started += 1; return startReply; };
+}
+
+console.log('P. a selected note: pictures, then voice clips (length, attribution, progress); the actions stay put');
+{
+  const PIC = 'd'.repeat(64);
+  const CLIP = 'e'.repeat(64);
+  const before = (a, b) => !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  // A fake WebAudio context and byte fetch: the clock is the test's own, set by hand.
+  const realCtx = globalThis.AudioContext;
+  const realFetch = globalThis.fetch;
+  const fake = { ctx: null, starts: [] };
+  globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
+  globalThis.AudioContext = class {
+    constructor() {
+      this.currentTime = 0;
+      this.state = 'running';
+      this.destination = {};
+      fake.ctx = this;
+    }
+    async decodeAudioData() {
+      return { duration: 7 };
+    }
+    createBufferSource() {
+      return { buffer: null, onended: null, connect() {}, start(when, offset) { fake.starts.push(offset); }, stop() {} };
+    }
+  };
+  records = [{ id: ID1, tick: 1500, commentary: 'first line\nsecond line', marks: CIRCLE, images: [{ sha256: PIC, mime: 'image/png', width: 10, height: 10 }],
+    audio: [{ sha256: CLIP, mime: 'audio/wav', width: 0, height: 0, seconds: 7 }], createdAt: '2026-12-30T10:00:00Z', updatedAt: '2026-12-30T10:00:00Z' }];
+  nickname = 'Ann';
+  const p = await mountPanel();
+  globalThis.__ctl.frame = globalThis.__frameOf(1500);
+  globalThis.__ctl.playing = false;
+  await flush();
+  const row = rows()[0];
+  check('the note is selected', row.classList.contains('active'));
+  const select = row.querySelector('.note-select');
+  check('the counts sit inside the text, on a line under it', !!select?.querySelector('.note-counts .note-marks') && !!select?.querySelector('.note-counts .note-images') && !!select?.querySelector('.note-counts .note-voices'));
+  check('the pictures come before the voice clips', before(row.querySelector('.note-pictures'), row.querySelector('.voice-clips')));
+  check('the voice clips are below the text', before(select, row.querySelector('.voice-clips')));
+  const clip = row.querySelector('.voice-clip');
+  check('a clip shows 00:00 / 00:07 before it plays', clip?.querySelector('.voice-clip-time').textContent === '00:00 / 00:07', clip?.textContent);
+  check('a clip is attributed to the nickname', clip?.querySelector('.voice-clip-by').textContent === 'Ann');
+  const actions = row.querySelector('.note-actions');
+  check('the actions are beside the text, not inside it', !!actions && actions.parentElement === row);
+  const buttons = [...actions.querySelectorAll('button')];
+  check('edit and trash sit side by side, trash last', buttons.length === 2 && buttons[0].getAttribute('aria-label') === 'Edit note' && buttons[1].getAttribute('aria-label') === 'Delete note');
+  check('trash is the danger colour', buttons[1].classList.contains('danger'));
+  click(clip.querySelector('.voice-clip-play'));
+  await flush();
+  await sleep(60);
+  check('a played clip shows pause', row.querySelector('.voice-clip-play').getAttribute('aria-label') === 'Pause voice note');
+  fake.ctx.currentTime = 1;
+  await sleep(320);
+  check('progress reads 00:01 / 00:07 one second in', row.querySelector('.voice-clip-time').textContent === '00:01 / 00:07', row.querySelector('.voice-clip-time').textContent);
+  fake.ctx.currentTime = 3;
+  await sleep(320);
+  check('progress advances while the clip plays', row.querySelector('.voice-clip-time').textContent === '00:03 / 00:07');
+  click(row.querySelector('.voice-clip-play'));
+  await flush();
+  check('pause stops the clock where it is', row.querySelector('.voice-clip-time').textContent === '00:03 / 00:07');
+  check('a paused clip shows play', row.querySelector('.voice-clip-play').getAttribute('aria-label') === 'Play voice note');
+  fake.ctx.currentTime = 6;
+  await sleep(320);
+  check('a paused clip does not advance', row.querySelector('.voice-clip-time').textContent === '00:03 / 00:07');
+  await unmountPanel(p);
+
+  // The same clips in the editor: the remove control is in the clip row, and a new clip shows its length.
+  globalThis.AudioContext = realCtx;
+  globalThis.fetch = realFetch;
+  records = [];
+}
+
+console.log('L2. the note editor: Add image / Voice note and Cancel / Save share two equal columns');
+{
+  records = [];
+  nickname = 'Ann';
+  const laid = await mountPanel();
+  click(buttonByText('Add note'));
+  await flush();
+  const addRow = document.querySelector('.notes-editor .notes-editor-add');
+  const foot = document.querySelector('.notes-editor .notes-editor-foot');
+  check('the add row and the footer are the same two-column grid', !!addRow && !!foot && addRow.classList.contains('notes-pair') && foot.classList.contains('notes-pair'));
+  check('the add row holds two buttons, Add image and Voice note', addRow.querySelectorAll('.btn').length === 2 && addRow.textContent.includes('Add image') && addRow.textContent.includes('Voice note'));
+  check('the footer holds two buttons, Cancel and Save, and no spacer', foot.querySelectorAll('button').length === 2 && foot.querySelector('.spacer') === null);
+  check('the grid gives both rows two equal columns', cssRule('.notes-pair').includes('grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)'));
+  click(foot.querySelector('button'));
+  await flush();
+  await unmountPanel(laid);
+  records = [];
+}
+
+console.log('L3. layout rules of a note row (by class: no CSS engine here)');
+{
+  const note = cssRule('.note-item');
+  check('a note row is two columns: the text, then the actions (which stay put when selected)', /grid-template-columns:\s*minmax\(0,\s*1fr\)\s*auto/.test(note));
+  const preview = cssRule('.note-preview');
+  check('an unselected note shows one line, cut with an ellipsis', /white-space:\s*nowrap/.test(preview) && /overflow:\s*hidden/.test(preview) && /text-overflow:\s*ellipsis/.test(preview));
+  check('the trash button uses the danger colour token', /color:\s*var\(--danger\)/.test(cssRule('.btn.danger')));
 }
 
 if (live) await unmountPanel(live);

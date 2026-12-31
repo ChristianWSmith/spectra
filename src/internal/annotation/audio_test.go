@@ -107,3 +107,19 @@ func TestStageBundleKeepsVoiceNotes(t *testing.T) {
 		t.Errorf("staged bytes differ from the voice note (err %v)", err)
 	}
 }
+
+// A voice note's length comes from its size alone: the data after the header at 16 kHz, 16-bit mono.
+func TestAudioSecondsReadsTheLengthFromTheSize(t *testing.T) {
+	if got := AudioSeconds(WAVHeaderSize); got != 0 {
+		t.Fatalf("a header with no data is 0 seconds, got %v", got)
+	}
+	if got := AudioSeconds(WAVHeaderSize + 32000); got != 1 {
+		t.Fatalf("one second of audio, got %v", got)
+	}
+	if got := AudioSeconds(WAVHeaderSize + 7*32000); got != 7 {
+		t.Fatalf("seven seconds of audio, got %v", got)
+	}
+	if got := AudioSeconds(10); got != 0 {
+		t.Fatalf("a file shorter than its header is 0 seconds, got %v", got)
+	}
+}

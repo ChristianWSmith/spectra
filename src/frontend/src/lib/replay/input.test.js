@@ -260,7 +260,7 @@ test('a wheel tick zooms synchronously and schedules the frame paint, not a draw
 });
 
 // Draw mode (the draw adapter of attachReplayInput): a left press is a mark's gesture, never a pan
-// and never a follow release; a middle press or Shift+press pans; the held-back keys are refused;
+// and never a follow release, Shift or not; a middle press pans; the held-back keys are refused;
 // Escape and the undo and redo shortcuts go to the draw mode only while it is on.
 function drawAdapter(on = true) {
   const log = [];
@@ -295,17 +295,19 @@ test('draw mode: a left press starts a mark, its moves and release go to the dra
   s.restore();
 });
 
-test('draw mode: a middle press and a Shift press pan, as before', () => {
+test('draw mode: a middle press pans; a Shift+left press is a mark, not a pan', () => {
   const { adapter, log } = drawAdapter(true);
   const s = setup({ draw: adapter });
   s.canvas.fire('pointerdown', { button: 1, pointerId: 2, clientX: 0, clientY: 0, shiftKey: false, preventDefault() {} });
   s.canvas.fire('pointermove', { button: 1, pointerId: 2, clientX: 5, clientY: 6, preventDefault() {} });
   s.canvas.fire('pointerup', { button: 1, pointerId: 2, clientX: 5, clientY: 6, preventDefault() {} });
-  s.canvas.fire('pointerdown', { button: 0, pointerId: 3, clientX: 0, clientY: 0, shiftKey: true });
-  s.canvas.fire('pointermove', { button: 0, pointerId: 3, clientX: 2, clientY: 0 });
-  s.canvas.fire('pointerup', { button: 0, pointerId: 3, clientX: 2, clientY: 0 });
   assert.deepEqual(log, []);
-  assert.deepEqual(s.calls.panned, [[5, 6], [2, 0]]);
+  assert.deepEqual(s.calls.panned, [[5, 6]]);
+  s.canvas.fire('pointerdown', { button: 0, pointerId: 3, clientX: 0, clientY: 0, shiftKey: true });
+  s.canvas.fire('pointermove', { button: 0, pointerId: 3, clientX: 2, clientY: 0, shiftKey: true });
+  s.canvas.fire('pointerup', { button: 0, pointerId: 3, clientX: 2, clientY: 0, shiftKey: true });
+  assert.deepEqual(log, [['down', 0, 0], ['move', 2, 0], ['up', 2, 0]]);
+  assert.deepEqual(s.calls.panned, [[5, 6]], 'Shift+drag does not pan while drawing');
   s.restore();
 });
 

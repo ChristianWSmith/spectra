@@ -61,7 +61,6 @@ export const annotations = {
   voicePlay: 'Play voice note',
   voicePause: 'Pause voice note',
   voiceRemove: 'Remove voice note',
-  voiceAdded: 'Voice note',
   voicePlayFailed: "Couldn't play that voice note.",
   voiceNoteCount: 'Voice notes',
   voiceOnly: 'Voice note only',

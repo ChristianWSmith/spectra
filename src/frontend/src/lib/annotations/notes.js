@@ -13,8 +13,6 @@ import { fmtMatchClock, tickSeconds } from '../fmt.js';
 import { annotations as A, annotationTemplates as T } from '../strings/annotations.js';
 import { fill } from '../strings/index.js';
 
-// The preview keeps this many characters of the first two lines.
-export const PREVIEW_CHARS = 140;
 
 // imagesOf(record) is a note's images in order ([] when it has none).
 export function imagesOf(record) {
@@ -90,17 +88,14 @@ export function normaliseCommentary(text) {
     .replace(/\t/g, ' ');
 }
 
-// previewText is the first line or two of a note's text, cut to PREVIEW_CHARS with an ellipsis.
-// Empty for a note with no text (a moment that holds only marks).
+// previewText is the first non-empty line of a note's text, trimmed. The row shows that line only:
+// the panel truncates it with an ellipsis in CSS (.note-preview). Empty for a note with no text.
 export function previewText(text) {
-  const lines = String(text ?? '')
+  const line = String(text ?? '')
     .split('\n')
     .map((l) => l.trim())
-    .filter((l) => l !== '');
-  if (!lines.length) return '';
-  const joined = lines.slice(0, 2).join(' ');
-  const chars = [...joined];
-  return chars.length > PREVIEW_CHARS ? chars.slice(0, PREVIEW_CHARS).join('').trimEnd() + '…' : joined;
+    .find((l) => l !== '');
+  return line ?? '';
 }
 
 // momentOf(rounds, tick, tickRate) — where a tick sits in the match, for the row and the editor:
