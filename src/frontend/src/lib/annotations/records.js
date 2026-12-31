@@ -27,6 +27,7 @@ export const CODES = Object.freeze([
   'audio_not_found',
   'no_notes',
   'import_not_newer',
+  'bundle_other_match',
 ]);
 
 // refusalCode returns the code a refusal's text carries, or '' when the error is not one of ours.
@@ -86,6 +87,8 @@ export function refusalText(err, fallback = annotations.saveFailed) {
       return annotations.audioNotFound;
     case 'import_not_newer':
       return annotations.importNotNewer;
+    case 'bundle_other_match':
+      return annotations.bundleOtherMatch;
     default:
       return fallback;
   }

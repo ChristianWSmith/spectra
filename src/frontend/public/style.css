@@ -3602,12 +3602,37 @@ button.rcut.rcut-side-hidden {
   gap: 4px;
 }
 
+/* The editor stacks: the text, the drawing section, the add buttons, the attachments, then the
+   footer with Cancel and Save. The body scrolls inside the editor's share of the panel and the
+   footer stays in view, so Save is always reachable however tall the note grows. */
 .notes-editor {
   display: flex;
   flex-direction: column;
   gap: 6px;
   border-top: 1px solid var(--border);
   padding-top: 8px;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 75%;
+}
+
+.notes-editor-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.notes-editor-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.notes-editor-add .btn {
+  flex: 1 1 0;
 }
 
 .notes-editor textarea {
@@ -3620,10 +3645,21 @@ button.rcut.rcut-side-hidden {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex: none;
+}
+
+.notes-editor-foot .btn {
+  flex: 1 1 0;
+  justify-content: center;
 }
 
 /* Telestration: the draw mode's toolbar in the note editor. Rows wrap at narrow widths; the
    selected tool and swatch carry a mark (a check and a ring), not only a colour. */
+.btn.draw-toggle {
+  width: 100%;
+  justify-content: center;
+}
+
 .draw-open {
   display: flex;
   flex-wrap: wrap;

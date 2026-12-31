@@ -15,10 +15,12 @@ import (
 )
 
 // This file is the bundle import (internal/annotation/bundle_read.go validates; this file stages,
-// previews and commits). One import is pending at a time: PreviewBundleImport stages and validates
-// a file into a temporary directory and says what a commit would do; CommitBundleImport writes the
-// pictures and replaces the document in one op; CancelBundleImport drops the staging. Nothing is
-// written to the database before a commit.
+// previews and commits). The import belongs to one match, the one loaded in the replay: a bundle
+// whose match hash is not that match's content identity is refused as bundle_other_match, and
+// nothing is kept. One import is pending at a time: PreviewBundleImport stages and validates a file
+// into a temporary directory and says what a commit would do; CommitBundleImport writes the pictures
+// and replaces the document in one op; CancelBundleImport drops the staging. Nothing is written to
+// the database before a commit.
 
 // BundleImportPreview is what the owner sees before an import is committed.
 type BundleImportPreview struct {
@@ -29,7 +31,6 @@ type BundleImportPreview struct {
 	RecordCount  int                        `json:"recordCount"`
 	PictureCount int                        `json:"pictureCount"`
 	VoiceCount   int                        `json:"voiceCount"`
-	MatchCount   int                        `json:"matchCount"`
 	LocalUpdated *time.Time                 `json:"localUpdatedAt"`
 	// Decision is what a commit does: "new" (no local document), "replace" (the bundle is newer),
 	// or "older" and "equal" (refused: the local document is as new or newer).
@@ -42,10 +43,23 @@ type stagedImport struct {
 	bundle *annotation.StagedBundle
 }
 
-// PreviewBundleImport stages and validates the bundle at path and reports what committing it would
-// do. It replaces any import still pending. A file that fails validation is refused with nothing
-// kept.
-func (a *AnnotationService) PreviewBundleImport(path string) (BundleImportPreview, error) {
+// checkBundleMatch refuses a bundle that is not the match's: the bundle's match hash must be the
+// content identity of the match the import was asked for. The caller drops its staging on error.
+func (a *AnnotationService) checkBundleMatch(matchID int64, hash string) error {
+	mine, err := a.st.MatchContentHash(matchID)
+	if err != nil {
+		return err
+	}
+	if mine != hash {
+		return &annotation.Refusal{Code: annotation.CodeBundleOtherMatch}
+	}
+	return nil
+}
+
+// PreviewBundleImport stages and validates the bundle at path for the match matchID and reports what
+// committing it would do. It replaces any import still pending. A file that fails validation, or
+// belongs to another match, is refused with nothing kept.
+func (a *AnnotationService) PreviewBundleImport(matchID int64, path string) (BundleImportPreview, error) {
 	uuid, err := annotatorUUID(a.kvs)
 	if err != nil {
 		return BundleImportPreview{}, err
@@ -63,12 +77,11 @@ func (a *AnnotationService) PreviewBundleImport(path string) (BundleImportPrevie
 		return BundleImportPreview{}, err
 	}
 	hash := bundle.Manifest.MatchHash
-	local, err := a.st.LocalAnnotationDocument(hash, bundle.Manifest.Annotator.UUID)
-	if err != nil {
+	if err := a.checkBundleMatch(matchID, hash); err != nil {
 		_ = os.RemoveAll(dir)
 		return BundleImportPreview{}, err
 	}
-	ids, err := a.st.MatchIDsOfHash(hash)
+	local, err := a.st.LocalAnnotationDocument(hash, bundle.Manifest.Annotator.UUID)
 	if err != nil {
 		_ = os.RemoveAll(dir)
 		return BundleImportPreview{}, err
@@ -81,7 +94,6 @@ func (a *AnnotationService) PreviewBundleImport(path string) (BundleImportPrevie
 		RecordCount:  len(bundle.Records),
 		PictureCount: countStaged(bundle.Pictures, "image"),
 		VoiceCount:   countStaged(bundle.Pictures, "audio"),
-		MatchCount:   len(ids),
 		Decision:     "new",
 	}
 	if local != nil {
@@ -103,10 +115,11 @@ func (a *AnnotationService) PreviewBundleImport(path string) (BundleImportPrevie
 	return preview, nil
 }
 
-// CommitBundleImport commits the pending import: the pictures the store does not hold yet are
-// written, then the document is replaced in one op. A bundle that is not newer than the local
-// document is refused (import_not_newer) and nothing changes. On success the staging is removed.
-func (a *AnnotationService) CommitBundleImport() error {
+// CommitBundleImport commits the pending import to the match matchID: the pictures the store does
+// not hold yet are written, then the document is replaced in one op. A bundle that belongs to another
+// match is refused (bundle_other_match) and dropped; one that is not newer than the local document is
+// refused (import_not_newer) and nothing changes. On success the staging is removed.
+func (a *AnnotationService) CommitBundleImport(matchID int64) error {
 	a.importMu.Lock()
 	defer a.importMu.Unlock()
 	p := a.pending
@@ -114,6 +127,10 @@ func (a *AnnotationService) CommitBundleImport() error {
 		return errors.New("couldn't import the notes: nothing is waiting to be imported")
 	}
 	b := p.bundle
+	if err := a.checkBundleMatch(matchID, b.Manifest.MatchHash); err != nil {
+		a.dropPendingLocked()
+		return err
+	}
 	if b.Manifest.ExportedAt.IsZero() {
 		return errors.New("couldn't import the notes: the preview is out of date")
 	}
