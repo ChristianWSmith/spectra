@@ -2741,6 +2741,17 @@ export function createRenderer(
   // (same size and duration, in the hidden team's red) with a dark outline so it
   // reads on sand and dark maps as well as the white talking bloom does, and a
   // slightly slower fade. Nothing while no team is hidden.
+  // heardByShownAt(slot, tick) — a hidden player is visible to the shown team at this tick. The same
+  // source as the last-seen question mark (drawQuestionMarks): the player's enemy-visibility ranges
+  // (enemyRangesOf), and a force-revealed player (opponentDeadOf) who is on the radar. With no
+  // visibility data for the match (enemyRangesOf unset) nothing is visible, so the cue draws as before.
+  function heardByShownAt(slot, tick) {
+    if (opponentDeadOf && opponentDeadOf(slot, tick) === true) return true;
+    const ranges = enemyRangesOf ? enemyRangesOf(slot, tick) : null;
+    if (!ranges) return false;
+    for (const r of ranges) if (tick >= r.start_tick && tick <= r.end_tick) return true;
+    return false;
+  }
   function drawSoundPulses(tick) {
     if (!teamTintOf || !soundPulseGate || !store) return;
     const idx = pulseIndexes();
@@ -2750,6 +2761,10 @@ export function createRenderer(
       .concat(pulsesFromIndex(idx.sounds, tick, tr, VOICE_BLOOM_PERIOD_S).map(({ row }) => ({ row, shot: false })));
     for (const h of hits) {
       const row = h.row;
+      // A hidden player's sound is a visual cue only while no shown-team player sees them.
+      // A team maker (a plant, a defuse) has no player to test: it always draws.
+      const slot = h.shot ? row.slot : slotOfSteam.get(String(row.steamId || ''));
+      if (slot != null && heardByShownAt(slot, tick)) continue;
       const p = h.shot ? playerPosAt(row.slot, row.frame) : soundCueAt(row);
       if (!p) continue;
       const bloom = shotBloom(tick, row.tick, tr, dotRadiusAt(p.z));

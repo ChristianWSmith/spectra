@@ -3409,6 +3409,44 @@ test('pinMarkInside: a spot inside stays put; one past an edge is held a full in
   assert.equal(pinMarkInside(5, 10), 5, 'a canvas too small to hold the mark centres it');
 });
 
+test('sound pulse: a hidden player’s sound is not drawn while a shown-team player sees them', () => {
+  // alice (slot 0, hidden) is seen by the shown team through [100, 200]. A sound she makes at tick 190
+  // draws no red bloom at 195 (she is seen); at 205 she is out of sight and the same sound draws one.
+  // The red arcs are counted with and without the cue: the player's own red dot is in both counts.
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, {
+    engine,
+    data,
+    players: [
+      { steamId: '1', name: 'alice', side: 'ct' },
+      { steamId: '2', name: 'bob', side: 't' },
+    ],
+  });
+  r.setVoices({ colors: ['#84C8ED', '#009A7D'] });
+  r.setSoundPulseGate(() => true);
+  r.resize();
+  r.setCameraMode('free');
+  r.setTeamTint((slot) => (slot === 0 ? 'hidden' : 'shown'));
+  r.setEnemyRanges((slot) => (slot === 0 ? [{ start_tick: 100, end_tick: 200 }] : []));
+  const cue = [{ tick: 190, steamId: '1', bucket: 'utility', name: 'HE Grenade', pos: { x: 0, y: 0, z: 0 } }];
+  const redArcs = (tick) => {
+    const mark = canvas.log.length;
+    engine.seekTick(tick);
+    r.draw();
+    return canvas.log.slice(mark).filter((e) => e.op === 'arc' && /223,\s*28,\s*27|#DF1C1B/i.test(String(e.strokeStyle))).length;
+  };
+  r.setPlayerSoundCues(() => []);
+  const base195 = redArcs(195);
+  const base205 = redArcs(205);
+  r.setPlayerSoundCues(() => cue);
+  assert.equal(redArcs(195), base195, 'seen by the shown team: the sound cue draws nothing');
+  assert.ok(redArcs(205) > base205, 'out of sight: the hidden player’s sound cue draws');
+  r.destroy();
+});
+
 // bulletTops — the bullet tracer's TOP pass in the mask/direction test:
 // the side-colored 2 px nonzero lineTo (alice is CT there — '#5aa9e6';
 // the dark underlay and the zero-length team-colored trail lineTos are
