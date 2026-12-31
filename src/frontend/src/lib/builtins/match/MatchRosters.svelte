@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { Slot } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric, sortRows, cellValue } from 'spectra/helpers';
@@ -73,16 +74,16 @@
   {#each TEAMS as team (team.side)}
     <section>
       <h2 class={teamClass(team.side)}><Slot read={team.name} format={(n) => `${n} ${S.match.rosterSuffix}`} /></h2>
-      <table class="data-table">
-        <thead>
+      <DataTable>
+        {#snippet thead()}
           <tr>
             <th scope="col">{S.match.colPlayer}</th>
             {#each STAT_COLS as c (c.key)}
               <th scope="col" class="num">{headerOf(c)}</th>
             {/each}
           </tr>
-        </thead>
-        <tbody>
+        {/snippet}
+        {#snippet tbody()}
           {#each team.players ?? [] as p (p.steam)}
             <tr class="clickable" tabindex="0" {...openRow(() => follow(p.steam), { ignore: CONTROL_SELECTOR, enterOnly: true })}>
               <td class={teamClass(p.side)}>
@@ -93,23 +94,23 @@
               {/each}
             </tr>
           {/each}
-        </tbody>
-      </table>
+        {/snippet}
+      </DataTable>
     </section>
   {/each}
   {#if other.length > 0}
     <section>
       <h2>{S.match.rosterOther}</h2>
-      <table class="data-table">
-        <thead>
+      <DataTable>
+        {#snippet thead()}
           <tr>
             <th scope="col">{S.match.colPlayer}</th>
             {#each STAT_COLS as c (c.key)}
               <th scope="col" class="num">{headerOf(c)}</th>
             {/each}
           </tr>
-        </thead>
-        <tbody>
+        {/snippet}
+        {#snippet tbody()}
           {#each other as p (p.steam)}
             <tr class="clickable" tabindex="0" {...openRow(() => follow(p.steam), { ignore: CONTROL_SELECTOR, enterOnly: true })}>
               <td>{p.name}</td>
@@ -118,8 +119,8 @@
               {/each}
             </tr>
           {/each}
-        </tbody>
-      </table>
+        {/snippet}
+      </DataTable>
     </section>
   {/if}
 </div>

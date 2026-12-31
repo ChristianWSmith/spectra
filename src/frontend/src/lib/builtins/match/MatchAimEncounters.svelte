@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { Slot, ProfileLink, TeamBlock, MetricTd } from 'spectra/helpers';
   import { markBestFn, directionNames, metricTitle, teamBlocks, sortedRoster, fmtMetric, isSteam, S, matchPres, teamClass, aimSource } from 'spectra/helpers';
   // The Aim tab's Encounters subtab (M11, CR-090): one row per player, grouped by team, with the match-scope aim
@@ -38,16 +39,16 @@
 </script>
 
 <div class="aim-view">
-  <div class="table-scroll">
-      <table class="data-table aim-table">
-        <thead>
+      <DataTable class="aim-table">
+        {#snippet thead()}
           <tr>
             <th scope="col">{S.match.colName}</th>
             {#each COLUMNS as c (c.metric)}
               <th scope="col" class="num" aria-label={c.label} title={metricTitle(data.byMetric.get(c.metric), c.metric, c.label)}>{c.short}</th>
             {/each}
           </tr>
-        </thead>
+        {/snippet}
+        {#snippet sections()}
         {#each teamBlocks(data.players) as b (b.side)}
           <TeamBlock side={b.side} colspan={COLUMNS.length + 1}>
             {#snippet head()}<Slot read={headRead(b.side)} />{/snippet}
@@ -75,6 +76,6 @@
             {/each}
           </TeamBlock>
         {/each}
-      </table>
-  </div>
+        {/snippet}
+      </DataTable>
 </div>

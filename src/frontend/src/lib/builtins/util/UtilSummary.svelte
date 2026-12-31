@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { markBestFn, metricTitle, sortedRoster, reportSlot, directionNames, metricCatalog } from 'spectra/helpers';
@@ -92,9 +93,8 @@
   const flatPlayers = $derived(blocks.flatMap((b) => b.rows));
 </script>
 
-<div class="table-scroll">
-    <table class="data-table freeze-first utility-summary">
-      <thead>
+    <DataTable class="freeze-first utility-summary">
+      {#snippet thead()}
         <tr>
           <th rowspan="2">{S.match.colName}</th>
           {#each blocks as b (b.side)}
@@ -113,7 +113,8 @@
             </th>
           {/each}
         </tr>
-      </thead>
+      {/snippet}
+      {#snippet sections()}
       {#each GROUPS as g (g.label)}
         <tbody>
           <tr class="group-head">
@@ -135,16 +136,16 @@
           {/each}
         </tbody>
       {/each}
-    </table>
-</div>
+      {/snippet}
+    </DataTable>
 
 <style>
-  .utility-summary .group-head th {
+  :global(.utility-summary) .group-head th {
     text-align: left;
     font-weight: 600;
     padding-top: 0.6rem;
   }
-  .utility-summary th.metric-label {
+  :global(.utility-summary) th.metric-label {
     text-align: left;
     font-weight: 400;
   }

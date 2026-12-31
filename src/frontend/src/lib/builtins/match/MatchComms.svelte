@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { PendingDot, Slot, TeamBlock, MetricTd, ProfileLink, matchReads, unitAsReady, PENDING_UNIT, matchPres } from 'spectra/helpers';
   import { metricCatalog, columnHeader, metricTitle, sortedRoster, teamBlocks, teamClass, isSteam, whileCurrent, progressive, S, fmtMetric } from 'spectra/helpers';
   // Communication (builtin match panel, the Match view's Communication tab): the voice talk of each
@@ -78,16 +79,16 @@
   {:else if !teamReads.roster}
     <p class="muted"><PendingDot box /></p>
   {:else}
-    <div class="table-scroll">
-      <table class="data-table freeze-first comms-table">
-        <thead>
+      <DataTable class="freeze-first comms-table">
+        {#snippet thead()}
           <tr>
             <th scope="col">{S.match.colName}</th>
             {#each COLUMNS as name (name)}
               <th scope="col" class="num" title={metricTitle(byMetric.get(name), name, '')}>{columnHeader(catalog, { metric: name })}</th>
             {/each}
           </tr>
-        </thead>
+        {/snippet}
+        {#snippet sections()}
         {#each teamBlocks(players) as b (b.side)}
           <TeamBlock side={b.side} colspan={1 + COLUMNS.length}>
             {#snippet head()}<Slot read={headRead(b.side)} />{/snippet}
@@ -112,7 +113,7 @@
             {/each}
           </TeamBlock>
         {/each}
-      </table>
-    </div>
+        {/snippet}
+      </DataTable>
   {/if}
 </div>
