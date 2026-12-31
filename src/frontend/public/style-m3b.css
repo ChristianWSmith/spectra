@@ -380,8 +380,12 @@ label.filt-lab {
   overflow-wrap: anywhere;
 }
 
+/* The info button is the row's right-hand item whatever the label's length:
+   auto margin takes the free space, so it ends at the head's (= the input's)
+   right edge instead of trailing the label's text. */
 .ap-info {
   flex: 0 0 auto;
+  margin-left: auto;
   padding: 0 6px;
 }
 
