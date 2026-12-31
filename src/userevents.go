@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/ChristianWSmith/spectra/internal/metrics"
+	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -30,16 +31,21 @@ type UserEventRow struct {
 	Y        *float64 `json:"y,omitempty"`
 	Weight   float64  `json:"weight"`
 	Source   string   `json:"source,omitempty"`
+	// Event is the rich row of the event this row names (a match and a seq the events table holds
+	// as a kill, damage or grenade row): the same row a built-in list shows, built by richHeatRow and
+	// enriched by finishHeatRows. Nil when the row names no such event; the plain fields then stand alone.
+	Event *HeatmapEventRow `json:"event,omitempty"`
 }
 
 // UserEventList is one page of a sideloaded list. Total counts every row; Truncated reports rows
-// after this page.
+// after this page. Rosters is the built-in list's roster input for the rich rows of the page.
 type UserEventList struct {
-	Rows      []UserEventRow `json:"rows"`
-	Total     int            `json:"total"`
-	Truncated bool           `json:"truncated"`
-	Limit     int            `json:"limit"`
-	Offset    int            `json:"offset"`
+	Rows      []UserEventRow               `json:"rows"`
+	Rosters   map[int64][]models.PlayerRef `json:"rosters,omitempty"`
+	Total     int                          `json:"total"`
+	Truncated bool                         `json:"truncated"`
+	Limit     int                          `json:"limit"`
+	Offset    int                          `json:"offset"`
 }
 
 // The end names a polar heatmap's rows carry. A single-source kind's rows carry none.
@@ -294,7 +300,153 @@ func pageUserEvents(st *store.Store, matchIDs []int64, rows []UserEventRow, limi
 	if page == nil {
 		page = []UserEventRow{}
 	}
-	return UserEventList{Rows: page, Total: total, Truncated: hi < total, Limit: limit, Offset: offset}, nil
+	rosters, err := attachUserEvents(st, page, info)
+	if err != nil {
+		return UserEventList{}, err
+	}
+	return UserEventList{Rows: page, Rosters: rosters, Total: total, Truncated: hi < total, Limit: limit, Offset: offset}, nil
+}
+
+// attachUserEvents gives each page row that names its event the rich row of that event. A row names
+// its event by its match and seq, and the events table must hold that seq as a kill, damage or grenade
+// row (heatKindOfEventRow). The rich row is built by richHeatRow and enriched by finishHeatRows, as a
+// built-in row is. A grenade event counts only in a match whose grenade derivations are current, as
+// the built-in grenade lists admit it. A row that names no such event keeps its plain fields. It
+// returns the rosters the page's rich rows need.
+func attachUserEvents(st *store.Store, page []UserEventRow, info map[int64]store.MatchListOrder) (map[int64][]models.PlayerRef, error) {
+	want := map[int64]map[int]bool{}
+	var ids []int64
+	for _, r := range page {
+		if r.Seq == nil {
+			continue
+		}
+		if want[r.MatchID] == nil {
+			want[r.MatchID] = map[int]bool{}
+			ids = append(ids, r.MatchID)
+		}
+		want[r.MatchID][int(*r.Seq)] = true
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	events := map[int64]map[int]models.EventRow{}
+	err := st.ForEachEventsForMatches(models.EventFilter{Kinds: models.PlottedEventKinds}, ids, func(batch []store.MatchEventRow) error {
+		for _, mr := range batch {
+			if !want[mr.MatchID][mr.Row.Seq] {
+				continue
+			}
+			if events[mr.MatchID] == nil {
+				events[mr.MatchID] = map[int]models.EventRow{}
+			}
+			events[mr.MatchID][mr.Row.Seq] = mr.Row
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	type named struct {
+		i    int
+		row  models.EventRow
+		kind string
+	}
+	var found []named
+	var grenadeIDs []int64
+	seenGrenade := map[int64]bool{}
+	for i, r := range page {
+		if r.Seq == nil {
+			continue
+		}
+		row, ok := events[r.MatchID][int(*r.Seq)]
+		if !ok {
+			continue
+		}
+		kind, ok := heatKindOfEventRow(row)
+		if !ok {
+			continue
+		}
+		if _, util := eventHeatmapKind(kind); util != "" && !seenGrenade[r.MatchID] {
+			seenGrenade[r.MatchID] = true
+			grenadeIDs = append(grenadeIDs, r.MatchID)
+		}
+		found = append(found, named{i: i, row: row, kind: kind})
+	}
+	current, err := heatGrenadeCurrent(st, grenadeIDs)
+	if err != nil {
+		return nil, err
+	}
+	currentSet := make(map[int64]bool, len(current))
+	for _, id := range current {
+		currentSet[id] = true
+	}
+
+	var sideErr error
+	sides := map[int64]map[int]map[string]string{}
+	sideAt := func(matchID int64, steamID string, round int) string {
+		m, ok := sides[matchID]
+		if !ok {
+			var err error
+			m, err = st.GetRoundPlayerSides(matchID)
+			if err != nil && sideErr == nil {
+				sideErr = err
+			}
+			sides[matchID] = m
+		}
+		return m[round][steamID]
+	}
+
+	var rich []HeatmapEventRow
+	var at []int
+	for _, f := range found {
+		r := page[f.i]
+		if _, util := eventHeatmapKind(f.kind); util != "" && !currentSet[r.MatchID] {
+			continue
+		}
+		var pt HeatmapPoint
+		if r.X != nil && r.Y != nil {
+			pt = HeatmapPoint{X: *r.X, Y: *r.Y}
+		}
+		hr, err := richHeatRow(st, info[r.MatchID], r.MatchID, f.row, f.kind, pt, sideAt)
+		if err != nil {
+			return nil, err
+		}
+		rich = append(rich, hr)
+		at = append(at, f.i)
+	}
+	if sideErr != nil {
+		return nil, sideErr
+	}
+	rosters, err := finishHeatRows(st, rich)
+	if err != nil {
+		return nil, err
+	}
+	for j, i := range at {
+		page[i].Event = &rich[j]
+	}
+	return rosters, nil
+}
+
+// heatKindOfEventRow is the built-in heatmap kind an events row is listed under: a kill is kills, a
+// damage row is damage, and a grenade throw or detonation is its utility's <util>_thrown or <util>_det
+// (models.UtilityWeaponKind names the utility). Any other row has no built-in list, so it is ("", false).
+func heatKindOfEventRow(row models.EventRow) (string, bool) {
+	switch row.Kind {
+	case models.EventKill:
+		return "kills", true
+	case models.EventDamage:
+		return "damage", true
+	case models.EventGrenade, models.EventGrenadeThrow:
+		util := models.UtilityWeaponKind(row.Weapon)
+		if util == "" {
+			return "", false
+		}
+		if row.Kind == models.EventGrenadeThrow {
+			return util + "_thrown", true
+		}
+		return util + "_det", true
+	}
+	return "", false
 }
 
 // rankOf is a match's place in the app-wide order (a match the order does not name sorts last).

@@ -1026,6 +1026,40 @@ Region drill. Click or drag a region of a heatmap kind, on a card with a list sc
 
 Zone lists. A zones kind with an \`events\` statement lists the events of a zone when the zone is clicked. The statement returns \`match_id\`, \`round\`, \`subject_key\` and \`dim\` (the zone's \`<map>|<zone_key>\`, as its zones statement spells it), with \`tick\`, \`seq\`, \`x\` and \`y\` optional as for a region. It reads the view's filter binds, and the list shows the rows of the clicked zone. The events of a zone are the rows the zone-event linkage names: \`event_zones\` with \`src = 'event'\`, joined to \`events\` on \`match_id\`, \`seq\` and the role, as the zones statement does. The zone's \`dim\` is \`map || '|' || zone_key\`, the same spelling the zones statement uses, so the radar and the list agree.
 
+Events-only zones kinds. A zones kind may declare only its \`events\` statement: \`zonesKindFromEvents({ id, label, events })\` (from \`spectra/helpers\`) makes the config, with no \`sql\`. Its values are counted from that statement's rows, per player (the \`subject_key\`) and per zone (the \`dim\`), with the all-players fold (subject empty) counting every row of the zone. The same rows, the same filter binds and the same scope feed both, so a zone's value is exactly the length of its list. It counts kinds only: a zones kind is one statement, never polar. A row with no \`subject_key\` counts only in the fold. The worked example is a kill count per zone, as the built-in kills zone counts it (the \`kill_credit\` gate, the attacker's zone link, a position, a bot never counts):
+
+\`\`\`sql
+SELECT p.match_id, p.round, p.subject_key, p.dim, p.tick, p.seq, p.x, p.y, p.z FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim, e.tick AS tick, e.seq AS seq,
+    CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_x ELSE e.pos_x END AS x,
+    CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_y ELSE e.pos_y END AS y,
+    CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_z ELSE e.pos_z END AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq AND kcr.counts_as_kill = 1
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event' AND ez.role = 'attacker' AND ez.zone_key IS NOT NULL
+    AND e.kind = 'kill' AND e.attacker <> '' AND NOT is_bot_key(e.attacker)
+) AS p
+WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+    AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+\`\`\`
+
+Its values equal the built-in kills zone figures under every filter the zone views send (the worked example is pinned to them by \`TestZoneEventsOnlyCounts\`, \`src/userevents_test.go\`).
+
+Rich rows. A row of a region drill or a zone list that names its event (its \`match_id\` and \`seq\` are a kill, damage or grenade event of the match) is listed with the same details a built-in list shows: the match and its score, the killer and the victim with their sides, the weapon and flags, the stored zones, and for a grenade its pairing. A list whose every row names its event is shown in the built-in list's table. A row that names no event is listed with its own columns only. A grenade event counts only in a match whose grenade derivations are current.
+
 \`\`\`svelte
 <script>
   import { HeatmapCard } from 'spectra/helpers';

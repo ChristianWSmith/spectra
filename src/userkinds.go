@@ -50,7 +50,7 @@ type UserKindDef struct {
 
 // validUserKind refuses a definition the runs cannot take, before any statement runs.
 func validUserKind(def UserKindDef) error {
-	if def.Positive == "" {
+	if def.Positive == "" && (def.Kind != UserKindZones || def.Events == "") {
 		return errors.New("a user kind needs a SQL statement")
 	}
 	if def.RequiresCurrent != "" && def.RequiresCurrent != requiresCurrentGrenade {
@@ -166,6 +166,9 @@ func (s *UserKindService) GetUserZoneValues(sc metrics.UserScope, def UserKindDe
 	if err != nil {
 		return nil, err
 	}
+	if def.Positive == "" {
+		return s.countZoneEvents(ctx, sc, ids, def, uf)
+	}
 	rows, err := metrics.RunUserZones(ctx, s.st, def.Positive, sc, ids, def.Params, uf)
 	if err != nil {
 		return nil, err
@@ -174,6 +177,45 @@ func (s *UserKindService) GetUserZoneValues(sc metrics.UserScope, def UserKindDe
 	for _, r := range rows {
 		out = append(out, ZoneValue{Subject: r.SubjectKey, Dim: r.Dim, Value: r.Value})
 	}
+	return out, nil
+}
+
+// countZoneEvents values a zones kind that declares only its events statement: the statement's rows
+// are counted per (subject, dim), and per dim over every row for the ” all-players fold. The rows are
+// the ones GetUserZoneEvents lists, so a zone's list shows exactly what its value counts. A row with no
+// subject counts only in the fold.
+func (s *UserKindService) countZoneEvents(ctx context.Context, sc metrics.UserScope, ids []int64, def UserKindDef, uf metrics.UserFilter) ([]ZoneValue, error) {
+	if perr, err := metrics.ZoneEventsGate(def.Events, sc, def.Params); err != nil {
+		return nil, err
+	} else if perr != nil {
+		return nil, fmt.Errorf("invalid events statement: %s (at %d)", perr.Message, perr.Pos)
+	}
+	evs, err := metrics.RunUserZoneEvents(ctx, s.st, def.Events, sc, ids, def.Params, uf)
+	if err != nil {
+		return nil, err
+	}
+	type key struct{ subject, dim string }
+	per := map[key]float64{}
+	fold := map[string]float64{}
+	for _, e := range evs {
+		fold[e.Dim]++
+		if e.Subject != "" {
+			per[key{e.Subject, e.Dim}]++
+		}
+	}
+	out := make([]ZoneValue, 0, len(per)+len(fold))
+	for k, v := range per {
+		out = append(out, ZoneValue{Subject: k.subject, Dim: k.dim, Value: &v})
+	}
+	for dim, v := range fold {
+		out = append(out, ZoneValue{Dim: dim, Value: &v})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Dim != out[j].Dim {
+			return out[i].Dim < out[j].Dim
+		}
+		return out[i].Subject < out[j].Subject
+	})
 	return out, nil
 }
 
@@ -258,6 +300,9 @@ func (s *UserKindService) CancelUserKindRuns() int {
 
 // userKindStatements lists a definition's statements, positive first.
 func userKindStatements(def UserKindDef) []string {
+	if def.Positive == "" {
+		return nil
+	}
 	if def.Polar {
 		return []string{def.Positive, def.Negative}
 	}

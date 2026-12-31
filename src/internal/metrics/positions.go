@@ -37,8 +37,24 @@ type PositionRow struct {
 	Tick    *int64
 	Seq     *int64
 	// Cols is every column of the row by name, set only by RunPositionCols (the
-	// built-in event lists read their event columns from it). Nil otherwise.
-	Cols map[string]any
+	// built-in event lists read their event columns from it). Zero otherwise.
+	Cols PositionCols
+}
+
+// PositionCols is one row's columns by name: the result's column index (shared by every row of the
+// result) and the row's own values, read in place. A column the statement does not return reads as nil.
+type PositionCols struct {
+	idx  map[string]int
+	vals []any
+}
+
+// Value is the named column's value (nil when the statement returns no such column, or the value is NULL).
+func (c PositionCols) Value(name string) any {
+	i, ok := c.idx[name]
+	if !ok {
+		return nil
+	}
+	return c.vals[i]
 }
 
 // UserScope is the scope a user statement runs in, named the way the built-in reads name
@@ -251,20 +267,22 @@ func paramNames(params map[string]any) []string {
 	return out
 }
 
-// positionsExpanded gates a positions statement and returns its run form: the user gate, and a
-// run with no rows that reads the column names back (a missing required column refuses on save).
-func positionsExpanded(ctx context.Context, st *store.Store, expr string, sc UserScope, matchIDs []int64, params map[string]any) (Gate, *GateError, error) {
+// positionsExpanded gates a positions statement and returns its run form: the user gate, and the
+// result of its run with the scope's binds (the run with no matches reads the column names back: a
+// missing required column refuses on save). The result is the statement's own run when the statement
+// does not bind :match_id, so a caller that runs it once per scope reuses it rather than running it twice.
+func positionsExpanded(ctx context.Context, st *store.Store, expr string, sc UserScope, matchIDs []int64, params map[string]any) (Gate, store.ROResult, *GateError, error) {
 	g, perr, err := GateUserSQL(expr, paramNames(params), sc, true)
 	if err != nil || perr != nil {
-		return Gate{}, perr, err
+		return Gate{}, store.ROResult{}, perr, err
 	}
 	args, err := userArgs(g, sc, 0, matchIDs, params, nil)
 	if err != nil {
-		return Gate{}, gateErr(0, "%s", err.Error()), nil
+		return Gate{}, store.ROResult{}, gateErr(0, "%s", err.Error()), nil
 	}
 	res, err := st.QueryMetric(ctx, g.Expanded, args)
 	if err != nil {
-		return Gate{}, nil, err
+		return Gate{}, store.ROResult{}, nil, err
 	}
 	have := map[string]bool{}
 	for _, c := range res.Columns {
@@ -277,15 +295,15 @@ func positionsExpanded(ctx context.Context, st *store.Store, expr string, sc Use
 		}
 	}
 	if len(missing) > 0 {
-		return Gate{}, gateErr(0, "a positions statement must return the columns %s (missing: %s)",
+		return Gate{}, store.ROResult{}, gateErr(0, "a positions statement must return the columns %s (missing: %s)",
 			strings.Join(positionsRequired, ", "), strings.Join(missing, ", ")), nil
 	}
-	return g, nil, nil
+	return g, res, nil, nil
 }
 
 // CheckPositionsSave gates a positions statement in its scope with the params it will run under.
 func CheckPositionsSave(ctx context.Context, st *store.Store, expr string, sc UserScope, matchIDs []int64, params map[string]any) (*GateError, error) {
-	_, perr, err := positionsExpanded(ctx, st, expr, sc, matchIDs, params)
+	_, _, perr, err := positionsExpanded(ctx, st, expr, sc, matchIDs, params)
 	return perr, err
 }
 
@@ -375,7 +393,7 @@ func RunPositionCols(ctx context.Context, st *store.Store, expr string, sc UserS
 }
 
 func runPositions(ctx context.Context, st *store.Store, expr string, sc UserScope, matchIDs []int64, params map[string]any, keepCols bool) ([]PositionRow, error) {
-	g, perr, err := positionsExpanded(ctx, st, expr, sc, matchIDs, params)
+	g, first, perr, err := positionsExpanded(ctx, st, expr, sc, matchIDs, params)
 	if err != nil {
 		return nil, err
 	}
@@ -396,13 +414,16 @@ func runPositions(ctx context.Context, st *store.Store, expr string, sc UserScop
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		args, err := userArgs(g, sc, id, matchIDs, params, nil)
-		if err != nil {
-			return nil, err
-		}
-		res, err := st.QueryMetric(ctx, g.Expanded, args)
-		if err != nil {
-			return nil, err
+		// A statement that runs once per scope has its rows already: the gate's run used the same binds.
+		res := first
+		if perMatch {
+			args, err := userArgs(g, sc, id, matchIDs, params, nil)
+			if err != nil {
+				return nil, err
+			}
+			if res, err = st.QueryMetric(ctx, g.Expanded, args); err != nil {
+				return nil, err
+			}
 		}
 		rows, err := positionRows(res, want, keepCols)
 		if err != nil {
@@ -528,10 +549,7 @@ func positionRows(res store.ROResult, want map[int64]bool, keepCols bool) ([]Pos
 			p.Seq = &q
 		}
 		if keepCols {
-			p.Cols = make(map[string]any, len(res.Columns))
-			for c, i := range idx {
-				p.Cols[c] = r[i]
-			}
+			p.Cols = PositionCols{idx: idx, vals: r}
 		}
 		out = append(out, p)
 	}
