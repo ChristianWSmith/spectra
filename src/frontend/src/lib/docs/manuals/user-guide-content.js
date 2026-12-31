@@ -374,7 +374,10 @@ The **Communication** tab shows the voice talk of each player, one row per playe
 the seconds a player spoke, and talk time per round divides it by the rounds the player was in, with the CT and T
 rounds apart. Share of team talk is the player's talk as a share of their own team's talk. Call-outs are the separate
 stretches of speech, and call-out length is their average length. Talking over teammates is the share of call-outs that
-started while a teammate was already talking in the same round. No measure here is better or worse when it is higher.
+started while a teammate was already talking in the same round. Freeze-time talk is the seconds a player spoke in
+segments that start before the round's freeze time ends; after-death talk is the seconds spoken once the player was
+dead in the round, to the end of the round. Neither is shown on the Positioning heatmaps or zones. No measure here is
+better or worse when it is higher.
 
 A demo with no voice, or with encrypted voice and no key, shows one sentence in place of the table. A demo with no
 voice does not prove that nobody spoke, so no talk is shown for it.`,
@@ -545,7 +548,7 @@ Click a row to open that player's profile. Each row shows the player's profile p
 
 A profile opens with a back button, the player's name and Steam ID, and a search box to jump to someone else. A row
 of tabs sits below the header: **Overview · Aim · Utility · Positioning · Combat · Economy · Others · Communication · Matches · Reports**.
-**Communication** is a card pile of the player's talk across the matches with readable voice, all time: talk per round (in all rounds, and on CT and on T), share of team talk, call-outs per round, call-out length and talking over teammates. A line above it reads how many of the player's matches had readable voice.
+**Communication** is a card pile of the player's talk across the matches with readable voice, all time: talk per round (in all rounds, and on CT and on T), freeze-time talk per round, after-death talk per round, share of team talk, call-outs per round, call-out length and talking over teammates. A line above it reads how many of the player's matches had readable voice.
 Each tab shows its own panels, and the address records the tab you are on. Tabs with more than one panel have
 sub-tabs in a row under the tab; each tab remembers its own sub-tab for the player while the app is open.
 
@@ -649,7 +652,7 @@ A map page opens with a back button to the list, then the map's logo and name, a
 card shows the rounds (or plants) it is drawn from beside its value. A percent ring draws its share on the 0 to 100
 scale, and the CT and T rings are coloured in the CT and T colours.
 
-**Communication** is a card pile of the map's talk across its ready matches with readable voice: talk per round (in all rounds, on CT and on T), call-outs per round, call-out length and talking over teammates. A map has no single player or team to take a share of, so it has no share-of-team-talk card. A line above it reads how many of the map's matches had readable voice.
+**Communication** is a card pile of the map's talk across its ready matches with readable voice: talk per round (in all rounds, on CT and on T), freeze-time talk per round, after-death talk per round, call-outs per round, call-out length and talking over teammates. A map has no single player or team to take a share of, so it has no share-of-team-talk card. A line above it reads how many of the map's matches had readable voice.
 
 The page remembers the tab you are on while the app is open.`,
   },
@@ -997,6 +1000,59 @@ These read the library directly and resolve to its rows: \`spectra.getMatch(matc
 Three variants draw a panel that fills in piece by piece, without a spinner holding the frame: \`spectra.metricAsReady\` and \`spectra.queryAsReady\` for one read, and \`spectra.readMetricsAsReady(names, onRead)\`, which calls \`onRead(name, read)\` as each read settles.
 
 **Binds.** The \`binds\` argument is an object with \`match_id\`, \`steam_id\` and \`round\`, or with \`matchId\`, \`steamId\` and \`round\`. Left out, it takes the context's set. Given, it replaces that set as a whole, so a read given a steam id does not also take the context's match. Giving one bind twice, as \`matchId\` and \`match_id\`, is refused.
+
+# Your heatmap and zone kinds
+
+A view can take kinds of your own beside the built-in ones. You declare each kind once, as one configuration object, and the same object drives the selector and the data: \`HeatmapCard\` and \`HeatControls\` take it as \`kinds\` (listed under the group named by \`kindsLabel\`), and the read takes it through \`sideloadDef(config, params)\` from \`spectra/helpers\`. A heatmap and a zones kind have the same shape, with \`kind\` set to \`'heatmap'\` or \`'zones'\`.
+
+- **A heatmap kind** is \`{ id, label, kind: 'heatmap', sql }\`. The \`sql\` is one read-only \`SELECT\` (or \`WITH\`) over the fact tables that returns the positions shape: \`match_id\`, \`round\`, \`x\`, \`y\` and \`subject_key\` (the subject may be NULL), with \`z\` and \`weight\` optional. A weight is finite and not negative, and defaults to 1. A row with no \`x\` or \`y\` is not plotted.
+- **A polar heatmap kind** adds \`negativeSql\`, \`positiveLabel\` and \`negativeLabel\`, as the config's own fields. The grid is the positive statement minus the negative one, the way K/D is drawn.
+- **A zones kind** is \`{ id, label, kind: 'zones', sql }\` with a \`sql\` that returns \`subject_key\`, \`dim\` (written \`<map>|<zone_key>\`) and \`value\`, the rows a metric returns.
+
+Your SQL is passed in each time it runs, and it is never stored. It runs when you generate the kind, so the values are read from the library at that moment. The statement may bind \`:match_id\` (the match being viewed) and the params its view supplies, by the same name. The same gates as a metric apply: it may read only the fact tables, it may not write, and it may not name a table that holds stored values (use \`metric()\` for those).
+
+Filters. A heatmap kind takes every heatmap filter the card has: the round range, the player, the side and the floor. A zones kind takes none, so hide those fields for it with \`showTeam={false}\`, \`showPlayer={false}\` and \`showRoundRange={false}\` on \`HeatControls\`. A kind of your own has no region drill.
+
+Your own selectors. A view can add its own controls with the \`extraControls\` snippet, and pass their values as \`kindParams\`. Each value reaches the kind's SQL as a named bind of the same name, so \`:kind\` reads \`kindParams.kind\`. Changing a value marks the raster stale, as every control does, and Regenerate reruns the kind with the new value. Give \`kindGroups={[]}\` to show only the view's own kinds.
+
+\`\`\`svelte
+<script>
+  import { HeatmapCard } from 'spectra/helpers';
+  let { spectra, context } = $props();
+  let chosen = $state('kill');
+</script>
+
+{#snippet mySelector()}
+  <div class="heat-field">
+    <select id="my-sel" class="input" bind:value={chosen}>
+      <option value="kill">Kills</option>
+      <option value="death">Deaths</option>
+    </select>
+  </div>
+{/snippet}
+
+<HeatmapCard {spectra} kindGroups={[]} kindsLabel="Mine" defaultKind="user:events"
+  kinds={[{ id: 'events', label: 'Events', kind: 'heatmap', sql: \`SELECT match_id, round, pos_x AS x, pos_y AS y, victim AS subject_key
+    FROM events WHERE match_id = :match_id AND kind = :kind\` }]}
+  kindParams={{ kind: chosen }} extraControls={mySelector} registryKey="my-events"
+  generate={(kind, filter, def) => def ? spectra.getUserHeatmap(context.matchId, def, filter) : spectra.getHeatmap(context.matchId, kind, filter)} />
+\`\`\`
+
+Composing by hand. A view that needs its own layout uses \`HeatControls\` (the kind, side, team, player and round fields) with \`HeatmapLayer\` or \`ZonesRadar\`. Both take the same \`kinds\` config, and \`sideloadDef\`, \`sideloadId\` and \`sideloadControls\` from \`spectra/helpers\` derive the read definition, the selector id and the selector groups from it. A zones kind is read with \`spectra.getUserZoneValues(matchId, sideloadDef(config, params))\`; its rows are the zones radar's unit.
+
+What a custom view cannot do yet. A user kind has no region drill, and its SQL may bind only \`:match_id\` and the params its view supplies (not \`:steam_id\` or \`:round\`). A zones kind takes none of the live filters, and a user kind cannot use \`metric()\`. Generate is on demand: a selector change makes the raster stale rather than rerunning it by itself. The zones view has no whole-card component of its own, so a zones view is composed from \`HeatControls\` and \`ZonesRadar\`.
+
+A heatmap of the deaths on a map. The card takes the config as \`kinds\`, and its generate sends a sideloaded kind through the read with the definition \`sideloadDef\` builds:
+
+\`\`\`svelte
+<HeatmapCard {spectra} map={mapName} registryKey="my-deaths" {players} {roster} {rounds} {roundScores} {teamLabels} loaded
+  kindsLabel="Mine"
+  kinds={[{ id: 'deaths', label: 'Deaths', kind: 'heatmap', sql: \`SELECT match_id, round, pos_x AS x, pos_y AS y, victim AS subject_key
+    FROM events WHERE match_id = :match_id AND kind = 'kill'\` }]}
+  generate={(kind, filter, def) => def ? spectra.getUserHeatmap(matchId, def, filter) : spectra.getHeatmap(matchId, kind, filter)} />
+\`\`\`
+
+The \`def\` is \`sideloadDef\` of the config and the view's params, so \`generate\` gets it only for your own kinds. A zones kind is read the same way: \`spectra.getUserZoneValues(matchId, sideloadDef(config, params))\`, which resolves to the rows a zones panel reads. A zones view of your own is a \`ZonesRadar\` with a \`HeatControls\`. Declare the zones configs once, then give the controls \`kinds\` (with \`kindGroups={ZONE_KIND_GROUPS}\`) and pass the same \`kinds\` to the radar for its labels, and feed it the rows from \`getUserZoneValues\` as its unit.
 
 # Players
 

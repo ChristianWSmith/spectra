@@ -20,6 +20,9 @@ import {
   heatKindTimed,
   heatRegionTakesBBox,
   utilKindLabel,
+  sideloadControls,
+  sideloadDef,
+  sideloadId,
 } from './heatkinds.js';
 
 const HEAT_GRENADE_TYPES = HEAT_GRENADE_THROW_KINDS.map((k) => k.replace(/_thrown$/, ''));
@@ -140,4 +143,38 @@ test('an unknown kind has no drill and no signed cells', () => {
   assert.equal(heatRegionTakesBBox('constructor'), false, 'prototype keys are not kinds');
   assert.equal(heatRegionTakesBBox('__proto__'), false);
   assert.equal(heatKindLabel(unknown), unknown, 'an unknown id renders verbatim');
+});
+
+// A sideloaded kind is declared once; the selector and the read take the same config.
+test('sideloadId namespaces a sideloaded kind away from the built-in ids', () => {
+  assert.equal(sideloadId('deaths'), 'user:deaths');
+  assert.equal(sideloadId('kills'), 'user:kills');
+});
+
+test('sideloadDef: a single-source heatmap carries its SQL and no labels', () => {
+  assert.deepEqual(sideloadDef({ id: 'd', label: 'D', kind: 'heatmap', sql: 'SELECT 1' }), {
+    kind: 'heatmap', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '', params: {},
+  });
+});
+
+test('sideloadDef: a polar heatmap carries both statements, both labels and the params', () => {
+  assert.deepEqual(
+    sideloadDef({ id: 'kd', label: 'K/D', kind: 'heatmap', sql: 'SELECT 1', negativeSql: 'SELECT 2', positiveLabel: 'Kills', negativeLabel: 'Deaths' }, { kind: 'kill' }),
+    { kind: 'heatmap', polar: true, positive: 'SELECT 1', negative: 'SELECT 2', positiveLabel: 'Kills', negativeLabel: 'Deaths', params: { kind: 'kill' } },
+  );
+});
+
+test('sideloadDef: a zones kind is the same config shape, one statement', () => {
+  assert.deepEqual(sideloadDef({ id: 'z', label: 'Z', kind: 'zones', sql: 'SELECT 1' }), {
+    kind: 'zones', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '', params: {},
+  });
+});
+
+test('sideloadControls: the configs become one selector group with their labels, none adds no group', () => {
+  const configs = [{ id: 'a', label: 'Alpha', kind: 'heatmap', sql: 'SELECT 1' }, { id: 'b', label: 'Beta', kind: 'zones', sql: 'SELECT 1' }];
+  assert.deepEqual(sideloadControls(configs, 'Mine'), {
+    groups: [{ label: 'Mine', kinds: ['user:a', 'user:b'] }],
+    labels: { 'user:a': 'Alpha', 'user:b': 'Beta' },
+  });
+  assert.deepEqual(sideloadControls([], 'Mine'), { groups: [], labels: {} });
 });

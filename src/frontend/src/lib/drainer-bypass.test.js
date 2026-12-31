@@ -33,7 +33,7 @@ const DRAINER_FETCHES = ['runAndRecord'];
 // purpose; a new binding call in an export that is neither a route nor listed
 // here fails the guard.
 const ACTIONS = [
-  'importDialog', 'importPaths', 'cancelJob', 'reprocess', 'deleteMatch', 'evictDemoCopy',
+  'importDialog', 'importPaths', 'cancelJob', 'cancelUserKindRuns', 'reprocess', 'deleteMatch', 'evictDemoCopy',
   'setDemoDirs', 'resetDemoDirs', 'chooseDemoDir', 'setDemoCopyOnImport', 'setParallelWork',
   'setMemoryHeadroom', 'setFirstReserve',
   // The CS2 data archive: an export and an import are runs (a file written, the data folder changed), and
