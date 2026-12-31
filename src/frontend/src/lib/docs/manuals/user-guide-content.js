@@ -62,7 +62,7 @@ ship with Spectra.
 - A read waits for the demo imports that are already running. The window says **Waiting for running imports to finish**, and the time left starts when that wait ends. No new import starts while the read runs. A second read cannot start while one runs, and a read cannot start while a video export is open; the window says so and nothing changes.
 
 - **Export data** in **Settings → CS2 data** saves all the extracted CS2 data as one zip file. It holds the maps you have read (their radars, high-res renders and map shapes, with the data that belongs to them), the icons, the sounds and the weapon data. It does not hold your matches, demos, player pictures or settings.
-- **Import data** reads such a zip and replaces the maps it holds; the other maps stay. To set up another machine, export on one and import on the other, in **Settings → CS2 data** or on the first-start screen, where **Import data** sits beside **Read CS2 data**, so a new machine need not read the game files. Use a zip only on your own machines.
+- **Import data** reads such a zip and replaces the maps it holds; the other maps stay. To set up another machine, export on one and import on the other, in **Settings → CS2 data** or on the first-start screen, where **Import data** sits beside **Read CS2 data**, so a new machine need not read the game files. Use a zip only on your own machines. While a zip is written or read, the CS2 data window and the Settings card list its steps and how far each has got: an export checks the files and writes the zip; an import checks the zip, unpacks it and then saves the new data.
 - After a CS2 update, read the CS2 data again on each machine. A zip holds the data as it was read, so export again after that read.
 
 **2. Import a demo.** See **Importing demos** below.
@@ -423,9 +423,9 @@ centred, and the smart camera keeps players clear of them. The exit button stays
 
 # Camera
 
-- **Smart** keeps every player and the bomb on screen. Dragging or scrolling switches to Free.
+- **Smart** keeps every player and the bomb on screen. Panning or scrolling switches to Free.
 - **Free** is fully manual.
-- **Follow** locks onto one player. Pick the player from the list. Dragging releases the camera.
+- **Follow** locks onto one player. Pick the player from the list. Panning releases the camera.
 - The camera button shows a video-camera icon. Its tooltip names the current mode.
 
 # On stage

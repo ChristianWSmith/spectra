@@ -97,11 +97,11 @@ func TestRoundTripUnpacksTheSameBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = a.Close() }()
-	if err := a.Check(); err != nil {
+	if err := a.Check(nil); err != nil {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	if err := a.Unpack(root); err != nil {
+	if err := a.Unpack(root, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, it := range c.Items {
@@ -220,7 +220,7 @@ func TestRefusesDamagedArchives(t *testing.T) {
 			a, err := Open(path)
 			if err == nil {
 				defer func() { _ = a.Close() }()
-				err = a.Check()
+				err = a.Check(nil)
 			}
 			if err == nil {
 				t.Fatalf("%s must be refused", name)
