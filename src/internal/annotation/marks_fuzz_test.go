@@ -29,12 +29,12 @@ func FuzzDecode(f *testing.F) {
 		`[{"kind":"__proto__"}]`, `[{"kind":"constructor"}]`,
 		`[{"id":"0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e01","kind":"circle","layer":"default","color":"c1","center":[1e999,0],"radius":1}]`,
 		`[{"id":"0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e01","kind":"circle","layer":"default","color":"c1","center":[0,0],"radius":0.004}]`,
-		`[{"id":"0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e01","kind":"line","layer":"default","color":"c1","curved":false,"arrow":true,"points":[[0,0],[0.001,0.001]]}]`,
+		`[{"id":"0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e01","kind":"line","layer":"default","color":"c1","arrow":true,"points":[[0,0],[0.001,0.001]]}]`,
 		`[{"id":"0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e01","kind":"circle","layer":"default","color":"c1","center":[0,0],"radius":1,"x":[[[[[[[1]]]]]]]}]`,
 		`[{"id":"0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e01","kind":"label","layer":"default","color":"c1","at":[0,0],"text":"]]]]"}]`,
 		`[{"id":"0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e01","kind":"label","layer":"default","color":"c1","at":[0,0],"text":"\"}"}]`,
 		`[{"id":"0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e01","kind":"circle","layer":"default","color":"c1","center":[0,0],"radius":4,"radius":6}]`,
-		`[{"id":"0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e01","kind":"line","layer":"default","color":"c1","curved":true,"arrow":true,"points":[[1],[null]]}]`,
+		`[{"id":"0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e01","kind":"line","layer":"default","color":"c1","arrow":true,"points":[[1],[null]]}]`,
 	} {
 		f.Add([]byte(seed))
 	}

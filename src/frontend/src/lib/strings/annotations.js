@@ -44,6 +44,7 @@ export const annotations = {
   imageRemove: 'Remove image',
   imageOpen: 'Open image',
   imageLarge: 'Image',
+  imageClose: 'Close picture',
 
   // moments
   momentWarmup: 'Warmup',
@@ -75,8 +76,6 @@ export const annotations = {
   marksCleared: 'All marks removed from this note.',
   toolLine: 'Line',
   toolArrow: 'Arrow',
-  toolCurve: 'Curved line',
-  toolCurvedArrow: 'Curved arrow',
   toolCircle: 'Circle',
   toolCross: 'Cross',
   toolSquare: 'Square',

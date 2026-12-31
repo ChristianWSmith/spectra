@@ -72,14 +72,13 @@ func (e *Error) Error() string {
 }
 
 // Mark is one telestration mark. Only the fields of its kind are meaningful:
-// Curved and Arrow and Points for a line, Center and Radius for a circle,
+// Arrow and Points for a line, Center and Radius for a circle,
 // Center and Size for a cross, square or triangle, At and Text for a label.
 type Mark struct {
 	ID     string
 	Kind   string
 	Layer  string
 	Color  string
-	Curved bool
 	Arrow  bool
 	Points [][2]float64
 	Center [2]float64
@@ -93,7 +92,7 @@ type Mark struct {
 // fields). A field outside this table is refused as unknown; a field inside
 // it is required.
 var kindFields = map[string][]string{
-	"line":     {"curved", "arrow", "points"},
+	"line":     {"arrow", "points"},
 	"circle":   {"center", "radius"},
 	"cross":    {"center", "size"},
 	"square":   {"center", "size"},
@@ -118,7 +117,6 @@ type wire struct {
 	Kind   *string       `json:"kind"`
 	Layer  *string       `json:"layer"`
 	Color  *string       `json:"color"`
-	Curved *bool         `json:"curved"`
 	Arrow  *bool         `json:"arrow"`
 	Points *[][]*float64 `json:"points"`
 	Center *[]*float64   `json:"center"`
@@ -274,7 +272,7 @@ func fromWire(w *wire, index int) (Mark, error) {
 	}
 	switch m.Kind {
 	case "line":
-		m.Curved, m.Arrow = *w.Curved, *w.Arrow
+		m.Arrow = *w.Arrow
 		for _, p := range *w.Points {
 			pt, err := pair(p, "points")
 			if err != nil {
@@ -355,11 +353,7 @@ func validateMark(m Mark, index int) error {
 	}
 	switch m.Kind {
 	case "line":
-		want := 2
-		if m.Curved {
-			want = 3
-		}
-		if len(m.Points) != want {
+		if len(m.Points) != 2 {
 			return fail(CodePointCount, "points")
 		}
 		for _, p := range m.Points {
@@ -509,7 +503,6 @@ func (m Mark) MarshalJSON() ([]byte, error) {
 	obj := map[string]any{"id": m.ID, "kind": m.Kind, "layer": m.Layer, "color": m.Color}
 	switch m.Kind {
 	case "line":
-		obj["curved"] = m.Curved
 		obj["arrow"] = m.Arrow
 		pts := make([][]float64, 0, len(m.Points))
 		for _, p := range m.Points {
