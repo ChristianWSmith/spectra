@@ -125,12 +125,26 @@ const { mount, unmount, flushSync } = await import('svelte');
 // The Economy and Utility composers are Svelte builtins: their source is the .svelte file.
 const ECON_DIR = 'src/lib/builtins/econ';
 const UTIL_DIR = 'src/lib/builtins/util';
+// The Economy tab as the Match tab draws it: the Overview and the Rounds content groups, each a child by its id.
+const ECONOMY_TABS = `<script>
+  let { spectra, back = '', expandRound = null } = $props();
+</script>
+<spectra.Child name="match-economy-overview" props={{ back }} />
+<spectra.Child name="match-economy-rounds-view" props={{ back, expandRound }} />`;
 const panels = {
-  ECONOMY_SOURCE: readFileSync(resolve(ECON_DIR, 'Economy.svelte'), 'utf8'),
+  ECONOMY_SOURCE: ECONOMY_TABS,
   // The curve alone: a component preview mounts a panel with its context only (no composer, no rows).
   CURVE_SOURCE: readFileSync(resolve(ECON_DIR, 'EconCurve.svelte'), 'utf8'),
 };
-const upanels = { UTILITY_SOURCE: readFileSync(resolve(UTIL_DIR, 'Utility.svelte'), 'utf8') };
+// The Utility tab as the Match tab draws it: the summary, the Charts and the Log content groups.
+const upanels = {
+  UTILITY_SOURCE: `<script>
+  let { spectra, back = '', filters = null, onfilters = null, expandRound = null, kinds = null } = $props();
+</script>
+<spectra.Child name="match-utility-summary" props={{ back }} />
+<spectra.Child name="match-utility-charts-view" props={{ back }} />
+<spectra.Child name="match-utility-log-view" props={{ back, filters, onfilters, expandRound, kinds }} />`,
+};
 const Harness = (await import(pathToFileURL(harnessBundle).href)).default;
 
 // --- the fixture: match 9 -------------------------------------------------------

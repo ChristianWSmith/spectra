@@ -117,7 +117,8 @@ function check(name, cond, detail = '') {
   }
 }
 const click = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-const tabs = (root) => [...root.querySelectorAll('.subtabs [role="tab"]')].map((b) => b.textContent.trim());
+// The first strip in the view is the map's own tab strip; a subtab strip sits inside its pane.
+const tabs = (root) => [...root.querySelector('.subtabs').querySelectorAll('[role="tab"]')].map((b) => b.textContent.trim());
 const tabButton = (root, label) =>
   [...root.querySelectorAll('.subtabs [role="tab"]')].find((b) => b.textContent.trim() === label);
 const saveBtn = (root) =>
@@ -248,8 +249,8 @@ console.log('F. the Positioning sub-tabs keep both panes mounted (the radar neve
 
   click(tabButton(root, 'Positioning'));
   await settle(200);
-  const heatPane = root.querySelector('.map-subpane[data-sub="heatmaps"]');
-  const zonesPane = root.querySelector('.map-subpane[data-sub="zones"]');
+  const heatPane = root.querySelector('.tab-subpane[data-sub="heatmaps"]');
+  const zonesPane = root.querySelector('.tab-subpane[data-sub="zones"]');
   const heatCanvas = heatPane?.querySelector('canvas.heat-canvas');
   check(
     'opening Positioning mounts BOTH sub-tab panes: Heatmaps shown, Zones warm-hidden',
@@ -261,9 +262,9 @@ console.log('F. the Positioning sub-tabs keep both panes mounted (the radar neve
   );
   check(
     'exactly one pane is laid out (display: contents on the shown one, never display: none)',
-    root.querySelectorAll('.map-subpane:not(.warm-hidden)').length === 1 &&
-      root.querySelectorAll('.map-subpane[style*="display: none"]').length === 0,
-    String(root.querySelectorAll('.map-subpane:not(.warm-hidden)').length),
+    root.querySelectorAll('.tab-subpane:not(.warm-hidden)').length === 1 &&
+      root.querySelectorAll('.tab-subpane[style*="display: none"]').length === 0,
+    String(root.querySelectorAll('.tab-subpane:not(.warm-hidden)').length),
   );
   check('the Heatmaps pane holds the radar canvas', !!heatCanvas, heatPane ? heatPane.innerHTML.slice(0, 600) : 'no heat pane');
   check(
@@ -279,10 +280,10 @@ console.log('F. the Positioning sub-tabs keep both panes mounted (the radar neve
   check(
     'switching to Zones keeps the Heatmaps pane its OWN node (no remount)',
     !!heatPane &&
-      root.querySelector('.map-subpane[data-sub="heatmaps"]') === heatPane &&
+      root.querySelector('.tab-subpane[data-sub="heatmaps"]') === heatPane &&
       heatPane.isConnected &&
       heatPane.classList.contains('warm-hidden'),
-    String(root.querySelector('.map-subpane[data-sub="heatmaps"]') === heatPane),
+    String(root.querySelector('.tab-subpane[data-sub="heatmaps"]') === heatPane),
   );
   check(
     'the radar canvas is the same element through the switch',
@@ -304,7 +305,7 @@ console.log('F. the Positioning sub-tabs keep both panes mounted (the radar neve
   await settle(120);
   check(
     'switching back keeps the same pane and canvas (the whole round trip)',
-    root.querySelector('.map-subpane[data-sub="heatmaps"]') === heatPane &&
+    root.querySelector('.tab-subpane[data-sub="heatmaps"]') === heatPane &&
       !!heatCanvas &&
       root.querySelector('canvas.heat-canvas') === heatCanvas &&
       !heatPane.classList.contains('warm-hidden'),
@@ -313,9 +314,9 @@ console.log('F. the Positioning sub-tabs keep both panes mounted (the radar neve
   check(
     'the Zones pane is still mounted, hidden',
     !!zonesPane &&
-      root.querySelector('.map-subpane[data-sub="zones"]') === zonesPane &&
+      root.querySelector('.tab-subpane[data-sub="zones"]') === zonesPane &&
       zonesPane.classList.contains('warm-hidden'),
-    String(root.querySelector('.map-subpane[data-sub="zones"]') === zonesPane),
+    String(root.querySelector('.tab-subpane[data-sub="zones"]') === zonesPane),
   );
   check(
     'exactly one radar in the DOM across the round trip (mounted once)',

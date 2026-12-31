@@ -90,3 +90,4 @@ export { default as HeatmapLayer } from './components/HeatmapLayer.svelte';
 export { default as EChart } from './components/EChart.svelte';
 export { default as RoundStrip } from './components/RoundStrip.svelte';
 export { default as SubTabs } from './components/SubTabs.svelte';
+export { default as TabGroup } from './components/TabGroup.svelte';

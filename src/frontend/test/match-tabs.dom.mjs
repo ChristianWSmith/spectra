@@ -208,7 +208,7 @@ const mountTabs = async ({ context, props = {} }) => {
 };
 
 const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
-const tabTexts = (root) => [...root.querySelectorAll('nav.tabs button.tab')].map((b) => text(b));
+const tabTexts = (root) => [...root.querySelectorAll('.tabs button.tab')].map((b) => text(b));
 // The table rows of the tab, not the team pair blocks' (table.team-pair-table on the Rounds tab).
 const rowsOf = (root) => [...root.querySelectorAll('.tab-pane:not(.warm-hidden) table:not(.team-pair-table) tbody tr')];
 const M7 = { matchId: 7, steamId: null, round: null };
@@ -224,7 +224,7 @@ check('the tab bar lists every Match tab, in route order', JSON.stringify(tabTex
 check('the tab bar has 10 tabs (Weapons merged into Aim, CR3-070; Communication beside Aim), and no Heatmaps or Details tab (Heatmaps is folded into Positioning; Details is removed)',
   tabTexts(root).length === 10 && !tabTexts(root).includes('Weapons') && !tabTexts(root).includes('Heatmaps') && !tabTexts(root).includes('Details'), JSON.stringify(tabTexts(root)));
 check('with no tab given, the Overview tab is the active one',
-  root.querySelector('nav.tabs button.tab.active') && text(root.querySelector('nav.tabs button.tab.active')) === 'Overview');
+  root.querySelector('.tabs button.tab.active') && text(root.querySelector('.tabs button.tab.active')) === 'Overview');
 // The Overview's top-player pile is the box, so its frame must draw none (the owner's
 // "card pile on panel", 2026-12-11): BUILTIN_CHROME declares 'match-overview' bare and
 // ChildFrame carries it through as the frame's class. The rosters panel beside it stays
@@ -242,7 +242,7 @@ check('the Overview rosters panel keeps its panel box (only the pile opts out)',
 console.log('B. the Rounds tab renders its panels from the context');
 root = await mountTabs({ context: M7, props: { tab: 'Rounds' } });
 check('the Rounds tab shows the rounds of its match (14 rows)', rowsOf(root).length === 14, String(rowsOf(root).length));
-check('the active tab is Rounds', text(root.querySelector('nav.tabs button.tab.active')) === 'Rounds');
+check('the active tab is Rounds', text(root.querySelector('.tabs button.tab.active')) === 'Rounds');
 // The round strip is off the Rounds tab (owner amendment to R12, 2026-11-30): the Rounds table
 // already shows the same information, so no tab draws the strip. The Rounds pane opens on its
 // sub-tabs, with no strip above them.

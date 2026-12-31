@@ -27,9 +27,9 @@ import { gateComponentSave } from './componentruntime/savegate.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-const ECONOMY = ['match-economy', 'match-economy-curve', 'match-economy-cards', 'match-economy-rounds'];
-const UTILITY = ['match-utility', 'match-utility-summary', 'match-utility-log', 'match-utility-damage', 'match-utility-blind', 'match-utility-smokes'];
-const COMPOSERS = ['match-economy', 'match-utility'];
+const ECONOMY = ['match-economy-overview', 'match-economy-rounds-view', 'match-economy-curve', 'match-economy-cards', 'match-economy-rounds'];
+const UTILITY = ['match-utility-charts-view', 'match-utility-log-view', 'match-utility-summary', 'match-utility-log', 'match-utility-damage', 'match-utility-blind', 'match-utility-smokes'];
+const COMPOSERS = ['match-economy-overview', 'match-economy-rounds-view', 'match-utility-charts-view', 'match-utility-log-view'];
 const PANELS = [...ECONOMY, ...UTILITY];
 
 // The retired keys and readers.
@@ -64,8 +64,8 @@ function stripComments(src) {
 const sourceOf = (id) => builtinShippedSource(id);
 
 test('the Economy and Utility views are builtins: a composer and its panels each', () => {
-  assert.equal(ECONOMY.length, 4, 'Economy: composer, curve, cards, rounds (the overview is curve and cards)');
-  assert.equal(UTILITY.length, 6, 'Utility: composer, summary, log, damage, blind, smokes');
+  assert.equal(ECONOMY.length, 5, 'Economy: two content groups (overview: curve and cards; rounds), and the rounds panel');
+  assert.equal(UTILITY.length, 7, 'Utility: charts and log content groups, summary, log panel, damage, blind, smokes');
   for (const id of PANELS) {
     assert.ok(isBuiltinId(id), `${id} is in the builtin namespace`);
     assert.ok(BUILTIN_COMPONENTS.some((b) => b.id === id), `${id} is in the builtin registry`);
@@ -76,7 +76,7 @@ test('the Economy and Utility views are builtins: a composer and its panels each
 
 test('the view files are Svelte components under builtins/econ and builtins/util', () => {
   const files = [...readdirSync(path.join(HERE, 'builtins', 'econ')), ...readdirSync(path.join(HERE, 'builtins', 'util'))];
-  for (const f of ['Economy.svelte', 'EconCurve.svelte', 'EconCards.svelte', 'EconRounds.svelte', 'Utility.svelte', 'UtilLog.svelte', 'UtilBars.svelte']) {
+  for (const f of ['EconOverview.svelte', 'EconRoundsView.svelte', 'EconCurve.svelte', 'EconCards.svelte', 'EconRounds.svelte', 'UtilCharts.svelte', 'UtilLogView.svelte', 'UtilLog.svelte', 'UtilBars.svelte']) {
     assert.ok(files.includes(f), `${f} exists`);
   }
 });
@@ -84,7 +84,7 @@ test('the view files are Svelte components under builtins/econ and builtins/util
 test('every child a composer mounts is a registered builtin', () => {
   for (const id of COMPOSERS) {
     const names = [...sourceOf(id).matchAll(/spectra\.Child\s+name="([^"]+)"/g)].map((m) => m[1]);
-    assert.ok(names.length >= 3, `${id} mounts its panels`);
+    assert.ok(names.length >= 1, `${id} mounts its panels`);
     for (const name of names) {
       assert.ok(builtinById(name), `${id} mounts ${name}, which is not registered`);
     }
@@ -166,7 +166,7 @@ test('the Economy overview cards read the stored team-keyed buy-class metrics by
 });
 
 test('the Economy composer owns no card set: the cards panel does', () => {
-  assert.ok(!sourceOf('match-economy').includes('pistol_hold'), 'the composer loads rows only');
+  assert.ok(!sourceOf('match-economy-overview').includes('pistol_hold'), 'the overview loads rows only');
 });
 
 // The pair alignment rules are scoped: a rule on `.econ-table` never matches, because the class

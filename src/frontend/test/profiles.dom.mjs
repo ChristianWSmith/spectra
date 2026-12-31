@@ -532,7 +532,8 @@ mount(profileMod.default, {
 });
 await sleep(100); // mount + getProfile + getCareerTrend + listPlayers
 {
-  const histTable = [...pTarget.querySelectorAll('table.data-table')].find((t) =>
+  // The matches tab's history table: the walk also mounts the other tabs hidden, and Overview's Sides table has a KAST % column too.
+  const histTable = [...pTarget.querySelector('.tab-pane[data-tab="matches"]').querySelectorAll('table.data-table')].find((t) =>
     t.textContent.includes('KAST %'),
   );
   const head = [...histTable.querySelectorAll('thead th')].map((th) => th.textContent.trim());
@@ -1359,7 +1360,7 @@ console.log('M. the Profiles list shows Matches played from the list read (no me
   });
   await sleep(180); // mount + getProfile + catalog + the ONE series read
   const histCells = () => {
-    const table = [...m2.querySelectorAll('table.data-table')].find((t) =>
+    const table = [...m2.querySelector('.tab-pane[data-tab="matches"]').querySelectorAll('table.data-table')].find((t) =>
       t.textContent.includes('KAST %'),
     );
     return table ? [...table.querySelectorAll('tbody tr')].map((tr) => tr.children[3]) : [];
@@ -1410,7 +1411,7 @@ console.log('M. the Profiles list shows Matches played from the list read (no me
   });
   await sleep(180);
   {
-    const cells = [...m3.querySelectorAll('table.data-table')]
+    const cells = [...m3.querySelector('.tab-pane[data-tab="matches"]').querySelectorAll('table.data-table')]
       .find((t) => t.textContent.includes('KAST %'))
       ?.querySelectorAll('tbody tr');
     const first = cells ? cells[0]?.children[3] : null;
@@ -1516,7 +1517,7 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
     const table = pane?.querySelector(tableSel);
     return !!cards && !!table && !!(cards.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING);
   };
-  const speedPane = aimTarget.querySelector('.prof-subpane[data-sub="speed"]');
+  const speedPane = aimTarget.querySelector('.tab-subpane[data-sub="speed"]');
   check(
     'aim Speed: the three speed cards sit above the by-weapon table',
     !!speedPane &&
@@ -1581,7 +1582,7 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
 
   // The Maps panel draws no heading of its own (the Matches tab's Maps sub-tab is
   // the name), so the sub-tab's pane — not a heading — is what identifies it.
-  const subsOf = (root) => [...root.querySelectorAll('.prof-subpane')].map((el) => el.getAttribute('data-sub'));
+  const subsOf = (root) => [...root.querySelectorAll('.tab-subpane')].map((el) => el.getAttribute('data-sub'));
   check(
     'matches: the default History sub-tab does not mount the Maps panel (Maps is its own sub-tab)',
     !subsOf(matchesTarget).includes('maps'),
@@ -1606,7 +1607,7 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
     JSON.stringify(subsOf(pickedTarget)),
   );
   document.body.removeChild(pickedTarget);
-  const maps = matchesTarget.querySelector('.prof-subpane[data-sub="maps"] table');
+  const maps = matchesTarget.querySelector('.tab-subpane[data-sub="maps"] table');
   const mapsCell = maps?.querySelector('tbody tr td');
   check(
     'maps: with nothing stored anywhere (behind) the empty branch shows the plain empty text, no chip',
@@ -1629,7 +1630,7 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
       (weaponsCell.querySelector('span[title]')?.getAttribute('title') || '') === 'engine exploded',
     weaponsCell ? `cell=${weaponsCell.textContent.trim()} title=${weaponsCell.querySelector('span[title]')?.getAttribute('title')} dot=${weaponsCell.querySelector('.pending-dot')?.className}` : 'no weapons cell',
   );
-  const accuracyPane = aimTarget.querySelector('.prof-subpane[data-sub="weapons"]');
+  const accuracyPane = aimTarget.querySelector('.tab-subpane[data-sub="weapons"]');
   // Six stands after the card changes (owner, 2026-12-12): spray accuracy left the
   // pile and the counter-strafe rate joined it — the same count, different cards.
   check(
@@ -1788,7 +1789,7 @@ console.log('L2. PlayerProfile: the other tabs pre-mount hidden, one per step af
   const inst = mount(profileMod.default, { target: host, props: { steamId: LID, nav: () => {} } });
   for (let i = 0; i < 220; i++) {
     await pause(15);
-    for (const p of host.querySelectorAll('.prof-premount[data-tab]')) {
+    for (const p of host.querySelectorAll('.tab-pane[data-tab]')) {
       if (!firstSeen.has(p.dataset.tab)) firstSeen.set(p.dataset.tab, Date.now() - t0);
     }
   }
@@ -1799,7 +1800,7 @@ console.log('L2. PlayerProfile: the other tabs pre-mount hidden, one per step af
   const gaps = order.slice(2).map((e, k) => e[1] - order[k + 1][1]);
   check('each profile tab appears after the previous one, one per adaptive step (lib/warm.js)',
     gaps.length === 8 && gaps.every((g) => g >= 0) && order[1][1] > order[0][1], JSON.stringify(gaps));
-  const panes = [...host.querySelectorAll('.prof-premount[data-tab]')];
+  const panes = [...host.querySelectorAll('.tab-pane[data-tab]')];
   const hidden = panes.filter((p) => p.dataset.tab !== 'overview');
   check('the non-overview profile panels are present, hidden with warm-hidden, not display: none',
     hidden.length === 9 && hidden.every((p) => p.classList.contains('warm-hidden') && p.style.display !== 'none'),
@@ -1817,7 +1818,7 @@ console.log('L2. PlayerProfile: the other tabs pre-mount hidden, one per step af
   document.body.appendChild(host2);
   const inst2 = mount(profileMod.default, { target: host2, props: { steamId: LID, nav: () => {} } });
   await pause(330);
-  const mountedAt = host2.querySelectorAll('.prof-premount[data-tab]').length;
+  const mountedAt = host2.querySelectorAll('.tab-pane[data-tab]').length;
   unmount(inst2);
   host2.remove();
   const callsAtUnmount = bindings.calls.length;
@@ -1849,10 +1850,10 @@ console.log('M2. PlayerProfile: the sub-tab panels pre-mount hidden after their 
   const inst = mount(profileMod.default, { target: host, props: { steamId: LID, nav: () => {} } });
   for (let i = 0; i < 400; i++) {
     await pause(10);
-    for (const p of host.querySelectorAll('.prof-premount[data-tab]')) {
+    for (const p of host.querySelectorAll('.tab-pane[data-tab]')) {
       if (!tabSeen.has(p.dataset.tab)) tabSeen.set(p.dataset.tab, Date.now() - t0);
     }
-    for (const p of host.querySelectorAll('.prof-subpane[data-sub]')) {
+    for (const p of host.querySelectorAll('.tab-subpane[data-sub]')) {
       const key = `${p.closest('[data-tab]').dataset.tab}/${p.dataset.sub}`;
       if (!firstSeen.has(key)) firstSeen.set(key, Date.now() - t0);
     }
@@ -1867,7 +1868,7 @@ console.log('M2. PlayerProfile: the sub-tab panels pre-mount hidden after their 
   check('each sub-tab panel mounts after its tab (the tab shows its first panel at once)',
     keys.every((k) => firstSeen.get(k) >= (tabSeen.get(k.split('/')[0]) ?? Infinity) - 10),
     keys.map((k) => `${k}:${firstSeen.get(k)}/${tabSeen.get(k.split('/')[0])}`).join(' '));
-  const subs = [...host.querySelectorAll('.prof-subpane[data-sub]')];
+  const subs = [...host.querySelectorAll('.tab-subpane[data-sub]')];
   check('the sub-tab panels sit in their hidden tab panes (warm-hidden), not in display: none',
     subs.length === 12 && subs.every((p) => p.closest('.warm-hidden') && !p.closest('[style*="display: none"]')),
     subs.map((p) => p.dataset.sub).join(','));
@@ -1880,7 +1881,7 @@ console.log('M2. PlayerProfile: the sub-tab panels pre-mount hidden after their 
   document.body.appendChild(host2);
   const inst2 = mount(profileMod.default, { target: host2, props: { steamId: LID, nav: () => {} } });
   await pause(700);
-  const subsAtUnmount = host2.querySelectorAll('.prof-subpane[data-sub]').length;
+  const subsAtUnmount = host2.querySelectorAll('.tab-subpane[data-sub]').length;
   unmount(inst2);
   host2.remove();
   const callsAtUnmount = bindings.calls.length;
@@ -1902,9 +1903,9 @@ console.log('N2. PlayerProfile: a sub-tab panel stays mounted once shown; switch
   const inst = mount(profileMod.default, { target: host, props: { steamId: LID, query: { tab: 'combat' }, nav: () => {} } });
   // Let the stagger finish (the tabs and sub-tab panels pre-mount) and the reads settle.
   await pause(4500);
-  const pane = host.querySelector('.prof-premount[data-tab="combat"]');
+  const pane = host.querySelector('.tab-pane[data-tab="combat"]');
   const subBtns = [...pane.querySelectorAll('.subtabs [role="tab"]')]; // Openings, Trades, Clutches
-  const sub = (id) => pane.querySelector(`.prof-subpane[data-sub="${id}"]`);
+  const sub = (id) => pane.querySelector(`.tab-subpane[data-sub="${id}"]`);
   const first = sub('openings');
   check('combat opens on Openings: its panel is mounted and visible',
     subBtns.length === 3 && !!first && !first.classList.contains('warm-hidden'), String(subBtns.length));
@@ -1919,8 +1920,8 @@ console.log('N2. PlayerProfile: a sub-tab panel stays mounted once shown; switch
   check('switching back: the Openings panel is the same element, still mounted',
     back === first && first.isConnected, '');
   check('switching back: Openings is the only visible sub-tab panel of the Combat pane',
-    !back.classList.contains('warm-hidden') && [...pane.querySelectorAll('.prof-subpane:not(.warm-hidden)')].length === 1,
-    [...pane.querySelectorAll('.prof-subpane:not(.warm-hidden)')].map((p) => p.dataset.sub).join(','));
+    !back.classList.contains('warm-hidden') && [...pane.querySelectorAll('.tab-subpane:not(.warm-hidden)')].length === 1,
+    [...pane.querySelectorAll('.tab-subpane:not(.warm-hidden)')].map((p) => p.dataset.sub).join(','));
   check('switching back shows no pending markers in the Openings panel (the yellow no-data dots are settled)',
     back.querySelectorAll('.pending-dot:not(.pending-dot-nodata)').length === 0, String(back.querySelectorAll('.pending-dot:not(.pending-dot-nodata)').length));
   check('switching back runs no new reads (the cached panel is not remounted)',

@@ -1770,7 +1770,7 @@ const TAB_TARGETS = {
 const docsBefore = (globalThis.__docs || []).length;
 const tabWalk = [];
 for (const [t, want] of Object.entries(TAB_TARGETS)) {
-  const tabBtn = [...root.querySelectorAll('nav.tabs .tab')].find((b) => b.textContent.trim() === t);
+  const tabBtn = [...root.querySelectorAll('.tabs .tab')].find((b) => b.textContent.trim() === t);
   if (!tabBtn) {
     tabWalk.push(`${t}→NO TAB BUTTON`);
     continue;
@@ -2094,7 +2094,7 @@ console.log('U. a tab click never records the OLD route’s sub as the new tab�
     const active = pane?.querySelector('.subtabs [role="tab"].active');
     return active ? active.textContent.trim() : null;
   };
-  const tabBtn = (r, name) => [...r.querySelectorAll('nav.tabs .tab')].find((b) => b.textContent.trim() === name);
+  const tabBtn = (r, name) => [...r.querySelectorAll('.tabs .tab')].find((b) => b.textContent.trim() === name);
 
   // 1. The user leaves Rounds on its "Events" sub-tab.
   root = await showMatch(dataFor(13), { routeTab: 'Rounds', routeSub: 'grid' });
@@ -2201,7 +2201,7 @@ console.log('W. a plain return (no tab in the route) keeps the tab the match was
   const liveInst = mount(liveMod.default, { target });
   await sleep();
   const active = () => {
-    const b = target.querySelector('nav.tabs .tab.active');
+    const b = target.querySelector('.tabs .tab.active');
     return b ? b.textContent.trim() : '';
   };
   check('a fresh open with no tab starts on Overview', active() === 'Overview', active());

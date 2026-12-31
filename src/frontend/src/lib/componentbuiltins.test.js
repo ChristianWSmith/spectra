@@ -65,7 +65,7 @@ test('every built-in source passes the save gate under its built-in rules', asyn
 test('every registry id is listed in BUILTIN_COMPONENTS exactly once', () => {
   const listed = BUILTIN_COMPONENTS.map((b) => b.id);
   assert.equal(new Set(listed).size, listed.length, 'no id is listed twice');
-  assert.equal(REGISTRY.length, 55, 'the registry declares 55 compiled builtins (40 + the Maps view map-view, the map-overview, map-economy, map-xvy, map-heatmaps, map-zones and map-reports tabs, the three profile panels split out of the aim, openings and clutches panels, the three zones panels beside the heatmaps panels, and the Communication panels match-comms, profile-comms and map-comms)');
+  assert.equal(REGISTRY.length, 59, 'the registry declares 58 compiled builtins (40 + the Maps view map-view, the map-overview, map-economy, map-xvy, map-heatmaps, map-zones and map-reports tabs, the three profile panels split out of the aim, openings and clutches panels, the three zones panels beside the heatmaps panels, and the Communication panels match-comms, profile-comms and map-comms; the Economy and Utility split into content groups: match-economy-overview, match-economy-rounds-view, match-utility-charts-view and match-utility-log-view, replacing match-economy and match-utility)');
   assert.equal(listed.length, REGISTRY.length, 'the list has one entry per registry id, no more and no fewer');
   for (const id of REGISTRY) {
     assert.equal(listed.filter((x) => x === id).length, 1, `${id} is listed exactly once`);

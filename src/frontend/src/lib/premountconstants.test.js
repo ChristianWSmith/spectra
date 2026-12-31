@@ -36,35 +36,26 @@ test('(b) the curated surface lists and exports the adaptive walk', () => {
   assert.doesNotMatch(compile, /PREMOUNT_/);
 });
 
-test('(c) MatchTabs and PlayerProfile walk on staggerWarm, no local step', () => {
+test('(c) MatchTabs and PlayerProfile draw their tabs on TabGroup, no local walk or step', () => {
   const match = stripComments(read('builtins/match/MatchTabs.svelte'));
   const profile = stripComments(read('views/PlayerProfile.svelte'));
   for (const [name, src] of [['MatchTabs', match], ['PlayerProfile', profile]]) {
     assert.doesNotMatch(src, /PREMOUNT_|delayOf/, `${name} still names a fixed step`);
-    assert.match(src, /staggerWarm\(queue, \{/, `${name} walks with the adaptive stagger`);
   }
+  assert.match(match, /<TabGroup\b/, 'MatchTabs draws its tabs on TabGroup (the one walk)');
+  assert.doesNotMatch(match, /staggerWarm|flushSync/, 'MatchTabs holds no walk of its own');
   // A built-in imports only spectra/helpers; the default flush lives in warm.js.
   assert.doesNotMatch(match, /import \{[^}]*flushSync[^}]*\} from 'svelte'/, 'MatchTabs no longer imports flushSync');
-  // PlayerProfile is a view, not a built-in, so it still passes its flush explicitly.
-  assert.match(profile, /staggerWarm\(queue, \{\s*flush: flushSync,/, 'PlayerProfile flushes with flushSync');
+  // PlayerProfile's walk is TabGroup's (the one primitive), so it names no stagger of its own.
+  assert.match(profile, /<TabGroup\b/, 'PlayerProfile draws its tabs on TabGroup');
+  assert.doesNotMatch(profile, /staggerWarm|flushSync/, 'PlayerProfile holds no walk of its own');
 });
 
-test('(d) PlayerProfile pre-mounts the sub-tab ids ProfileView shows, in its order', () => {
-  const view = stripComments(read('builtins/profile/ProfileView.svelte'));
-  const block = view.match(/const SUBS = \{([\s\S]*?)\n  \};/);
-  assert.ok(block, 'ProfileView has a SUBS map');
-  const viewIds = {};
-  for (const m of block[1].matchAll(/^\s{4}(\w+): \[([\s\S]*?)\],/gm)) {
-    viewIds[m[1]] = [...m[2].matchAll(/id: '(\w+)'/g)].map((x) => x[1]);
-  }
+test('(d) the profile sub-tab ids live once, in PlayerProfile PROFILE_TABS; ProfileView keeps no list', () => {
   const profile = stripComments(read('views/PlayerProfile.svelte'));
-  const pb = profile.match(/const PROFILE_SUB_IDS = \{([\s\S]*?)\n  \};/);
-  assert.ok(pb, 'PlayerProfile has PROFILE_SUB_IDS');
-  const profileIds = {};
-  for (const m of pb[1].matchAll(/(\w+): \[([^\]]*)\]/g)) {
-    profileIds[m[1]] = [...m[2].matchAll(/'(\w+)'/g)].map((x) => x[1]);
-  }
-  assert.deepEqual(profileIds, viewIds);
+  assert.doesNotMatch(profile, /PROFILE_SUB_IDS/, 'PlayerProfile still keeps a second sub-tab id list');
+  const view = stripComments(read('builtins/profile/ProfileView.svelte'));
+  assert.doesNotMatch(view, /const SUBS = \{/, 'ProfileView keeps no SUBS map');
 });
 
 // The expandable-row tables pace their detail rows on the same adaptive gap, never a

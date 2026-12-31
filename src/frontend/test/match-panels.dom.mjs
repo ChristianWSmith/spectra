@@ -134,7 +134,9 @@ const panels = {
   SCOREBOARD_SOURCE: readPanel('MatchScoreboard.svelte'),
   ROUNDS_SOURCE: readPanel('MatchRounds.svelte'),
 };
-const AIM_SOURCE = readPanel('MatchAim.svelte');
+const AIM_SOURCE = readPanel('MatchAimEncounters.svelte');
+// The Weapons subtab is its own content group (MatchAimWeapons.svelte).
+const WEAPON_SOURCE = readPanel('MatchAimWeapons.svelte');
 const Harness = (await import(pathToFileURL(harnessBundle).href)).default;
 
 // --- the fixture: match 7 ------------------------------------------------------
@@ -1144,11 +1146,10 @@ check('the columns with no favourable direction carry no best mark (opportunitie
 check('exactly two best marks in the table', root.querySelectorAll('tbody td.best').length === 2, String(root.querySelectorAll('tbody td.best').length));
 check('the team blocks stay: CT and T headers name the teams', root.querySelectorAll('tbody.team-block tr.team-head').length === 3, String(root.querySelectorAll('tbody.team-block tr.team-head').length));
 
-// --- L. the weapons table (CR3-070: the Weapons tab merged into the Aim tab's Weapons sub-tab, MatchAim.svelte with sub 'weapons'):
+// --- L. the weapons table (CR3-070: the Weapons tab merged into the Aim tab's Weapons sub-tab, MatchAimWeapons.svelte):
 // team, then player (a summary per player that expands to its weapons), the best marks within each weapon
 console.log('L. weapons table (match 7)');
-const WEAPON_SOURCE = AIM_SOURCE;
-root = await mountPanel({ source: WEAPON_SOURCE, context: MATCH, props: { ...BACK, sub: 'weapons' } });
+root = await mountPanel({ source: WEAPON_SOURCE, context: MATCH, props: { ...BACK } });
 const WEAPON_COLS = ['Damage', 'Damage per round', 'Kills', 'Headshots', 'HS %', 'Shots', 'Hits', 'Accuracy %', 'Head accuracy %', 'TTD (ms)', 'TTK (ms)'];
 check('the weapon columns are in the table, in order after Name',
   JSON.stringify(headers(root)) === JSON.stringify(['Name', ...WEAPON_COLS]), headers(root).join('|'));
@@ -1261,8 +1262,10 @@ check('the best marks: fifteen count and rate marks, two damage-per-round marks 
 // --- M. the M6 duels: the openings table, the kill and killed-by matrices -------------
 console.log('M. duels (match 7)');
 const DUELS_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatDuels.svelte'), 'utf8');
+// The Duels subtab is its own content group (CombatDuelMatrix): the kill matrix is mounted from its own source.
+const DUEL_MATRIX_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatDuelMatrix.svelte'), 'utf8');
 // The Combat tab's Openings sub-tab (sub 'openings') and its Duels sub-tab (sub 'duels') are two mounts of this file.
-root = await mountPanel({ source: DUELS_SOURCE, context: MATCH, props: { ...BACK, sub: 'openings' } });
+root = await mountPanel({ source: DUELS_SOURCE, context: MATCH, props: { ...BACK } });
 const openRoot = root;
 const openTable = root.querySelector('table');
 // The rate headers show a short label; the full name is the sr-only text (and the tooltip). The visible text excludes the sr-only span.
@@ -1312,7 +1315,7 @@ check('the openings sub-tab holds the openings table only (the by-side table is 
   openRoot.querySelectorAll('table.openings-table').length === 1 && !openRoot.querySelector('.openings-side-table'),
   String(openRoot.querySelectorAll('table').length));
 
-root = await mountPanel({ source: DUELS_SOURCE, context: MATCH, props: { ...BACK, sub: 'duels' } });
+root = await mountPanel({ source: DUEL_MATRIX_SOURCE, context: MATCH, props: { ...BACK } });
 // CR-051: the kill matrix alone. No view toggle, and no killed-by or share matrix.
 const duelMatrix = () => root.querySelector('table.duel-matrix');
 check('duels: one matrix on the page (the three views are one table), in a scroll wrapper',
@@ -1450,7 +1453,7 @@ check('the aim table carries ten best marks in all (two on the spray tie)', aimM
 check('the header tooltip is the full name, then the stored value formula', [...aimMain.querySelectorAll('thead th')][2].title === 'Time to damage (ms): Formula of match_aim_ttd_ms', [...aimMain.querySelectorAll('thead th')][2].title);
 check('the Encounters view shows no approximation notice (owner decision: removed from Match Aim)', aimMain.querySelectorAll('.muted').length === 0 && !text(root).includes("Engagements are approximated from the game's team-shared visibility flag."), String(aimMain.querySelectorAll('.muted').length));
 // The Weapons sub-tab (CR-090): the same panel mounted with sub 'weapons' shows the per-weapon table only.
-root = await mountPanel({ source: AIM_SOURCE, context: MATCH, props: { ...BACK, sub: 'weapons' } });
+root = await mountPanel({ source: WEAPON_SOURCE, context: MATCH, props: { ...BACK } });
 check('Weapons sub-tab: the per-weapon table, and no player table', root.querySelector('table.aim-table') === null && root.querySelector('table.aim-weapon-table') !== null);
 aimSub = root.querySelector('table.aim-weapon-table');
 // The per-weapon sub-table (R-WEAP): grouped by team, then player. Each player line is the canonical
@@ -1512,8 +1515,8 @@ check('CR3-082: the Weapons sub-tab shows no approximation notice (no muted note
 //    cell in them carries a scope; the shared stylesheet holds the freeze rules and the reduced-motion rule.
 const FREEZE_SOURCES = [
   ['trades', TRADES_SOURCE],
-  ['duels', DUELS_SOURCE],
-  ['weapons', AIM_SOURCE, { ...BACK, sub: 'weapons' }],
+  ['duels', DUEL_MATRIX_SOURCE],
+  ['weapons', WEAPON_SOURCE, { ...BACK }],
 ];
 for (const [name, source, props = BACK] of FREEZE_SOURCES) {
   root = await mountPanel({ source, context: MATCH, props });
@@ -1607,7 +1610,7 @@ console.log('MH. match header (the Match view): the identity draws the header, t
   document.body.appendChild(host);
   const view = mount(MatchView, { target: host, props: { id: 7, nav: () => {} } });
   await settle(4);
-  check('MH1 the identity is in flight: the tabs are drawn and the compile placeholder (load-busy) holds the view', !!host.querySelector('nav.tabs') && !!host.querySelector('.load-busy'), String(host.querySelector('.load-busy')?.className));
+  check('MH1 the identity is in flight: the tabs are drawn and the compile placeholder (load-busy) holds the view', !!host.querySelector('.tabs') && !!host.querySelector('.load-busy'), String(host.querySelector('.load-busy')?.className));
   check('MH1 no header yet: the identity has not settled', !host.querySelector('.match-header'));
   matchGate.go();
   await settle(4);
@@ -1615,7 +1618,7 @@ console.log('MH. match header (the Match view): the identity draws the header, t
   check('MH2 the header draws as soon as the identity settles, with its score', score() === '16–9', score());
   check('MH2 the team names are pending placeholders while the summary is in flight', host.querySelectorAll('.match-header .match-pending-name').length === 2);
   check('MH2 the voice slot is pending while the voice read is in flight', !!host.querySelector('.match-header .voice-slot.pending'));
-  check('MH2 the tabs are drawn; the compile placeholder (load-busy) holds the view while the summary and voice are in flight', !!host.querySelector('.load-busy') && !!host.querySelector('nav.tabs'));
+  check('MH2 the tabs are drawn; the compile placeholder (load-busy) holds the view while the summary and voice are in flight', !!host.querySelector('.load-busy') && !!host.querySelector('.tabs'));
   overridesGate.go();
   summaryGate.go();
   await settle(4);
@@ -1681,10 +1684,10 @@ const settledTrades = JSON.stringify(tableRows(root));
 }
 
 // The kill matrix (Duels) settled, the reference.
-root = await mountPanel({ source: DUELS_SOURCE, context: MATCH, props: { ...BACK, sub: 'duels' } });
+root = await mountPanel({ source: DUEL_MATRIX_SOURCE, context: MATCH, props: { ...BACK } });
 const settledDuels = JSON.stringify(tableRows(root));
 {
-  const { held, frame } = await heldMount(DUELS_SOURCE, { ...BACK, sub: 'duels' });
+  const { held, frame } = await heldMount(DUEL_MATRIX_SOURCE, { ...BACK });
   check('duels first paint: the kill matrix draws before any read has settled', frame.querySelectorAll('table.duel-matrix').length === 1);
   check('duels first paint: no load-busy class while its reads are in flight', document.querySelectorAll('.load-busy').length === 0);
   check('duels first paint: pending markers stand in the matrix cells', pendingCount(frame) > 0, String(pendingCount(frame)));
@@ -1958,7 +1961,7 @@ document.body.appendChild(mtHost);
 routeState.route.tab = 'Rounds';
 const mtView = mount(MatchRouteHarness, { target: mtHost, props: { id: 7, nav: () => {} } });
 await settle(8);
-const activeTab = () => text(mtHost.querySelector('nav.tabs button.tab.active'));
+const activeTab = () => text(mtHost.querySelector('.tabs button.tab.active'));
 const visiblePane = () => mtHost.querySelector('.tab-pane:not(.warm-hidden)');
 check('MT1 the route names Rounds: the Rounds tab is active', activeTab() === 'Rounds', activeTab());
 const roundsPane = visiblePane();

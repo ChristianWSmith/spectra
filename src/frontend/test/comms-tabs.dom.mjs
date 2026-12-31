@@ -275,7 +275,7 @@ for (let i = 0; i < 200 && !commsPane(root); i++) await settle(1);
 const pane = commsPane(root);
 check('the Communication pane is pre-mounted behind the Overview tab (warm-hidden, not shown)',
   !!pane && pane.classList.contains('warm-hidden'), pane ? pane.className : 'no pane');
-check('the Communication tab is the tab after Aim and before Reports', JSON.stringify([...root.querySelectorAll('nav.tabs button.tab')].map((b) => text(b)).slice(7, 10)) === JSON.stringify(['Aim', 'Communication', 'Reports']));
+check('the Communication tab is the tab after Aim and before Reports', JSON.stringify([...root.querySelectorAll('.tabs button.tab')].map((b) => text(b)).slice(7, 10)) === JSON.stringify(['Aim', 'Communication', 'Reports']));
 
 root = await mountSurface({ which: 'match', context: { matchId: 7, steamId: null, round: null }, props: { tab: 'Communication' } });
 const tables = commsTables(root);
@@ -343,7 +343,9 @@ check('a narrowed scope (window, map, side) does not change the all-time cards o
 console.log('C. Map: the Communication tab');
 vs.resetViewState();
 root = await mountSurface({ which: 'map', context: { mapName: MAP } });
-check('the Map tab is not pre-mounted: its Communication panel is absent until it is picked', !root.querySelector('.map-comms'));
+await settle(60);
+check('the map premount walk mounts the Communication tab hidden (warm-hidden, not display: none)',
+  !!root.querySelector('.map-comms') && !!root.querySelector('.map-comms').closest('.tab-pane.warm-hidden'));
 vs.remember(vs.mapKey('tabs', MAP), { tab: 'communication' });
 root = await mountSurface({ which: 'map', context: { mapName: MAP } });
 check('the Communication tab shows the map card pile (eight cards)', root.querySelectorAll('.map-comms-cards > *').length === 8,
