@@ -231,7 +231,7 @@ test('isActive gate: inert while collapsed to the mini dock, live again on expan
   // whatever is behind it).
   const pans = [];
   h.renderer.panBy = (...a) => pans.push(a);
-  h.canvas.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+  h.canvas.dispatch('pointerdown', { button: 1, pointerId: 1, clientX: 0, clientY: 0, preventDefault() {} });
   h.canvas.dispatch('pointermove', { pointerId: 1, clientX: 40, clientY: 0 });
   assert.deepEqual(pans, []);
   let prevented = false;
@@ -250,7 +250,7 @@ test('isActive gate: inert while collapsed to the mini dock, live again on expan
   assert.deepEqual(h.engine.calls, ['toggle']);
   assert.deepEqual(h.rounds, [-1]);
   h.engine.state.followSlot = 5; // following: a drag must release it again
-  h.canvas.dispatch('pointerdown', { button: 0, pointerId: 2, clientX: 0, clientY: 0 });
+  h.canvas.dispatch("pointerdown", { button: 1, pointerId: 2, clientX: 0, clientY: 0, preventDefault() {} });
   assert.ok(h.engine.calls.includes('setFollow:null'), 'pan release fires while active');
   h.canvas.dispatch('pointermove', { pointerId: 2, clientX: 40, clientY: 0 });
   assert.deepEqual(pans, [[40, 0]]);

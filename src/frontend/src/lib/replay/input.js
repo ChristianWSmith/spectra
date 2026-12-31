@@ -206,9 +206,11 @@ export function attachReplayInput({
     }
   }
 
-  // Pointer pan (drag) — grabbing the map clears follow so the camera is
-  // free again. (The WHEEL is different: zooming keeps follow and scales
-  // around the followed player — renderer zoomAt.)
+  // Pointer pan (middle-drag, the pan of every radar view) — panning the map
+  // clears follow so the camera is free again. (The WHEEL is different:
+  // zooming keeps follow and scales around the followed player — renderer
+  // zoomAt.) Shift+drag and a touch drag pan too, for a trackpad or a screen
+  // with no middle button; a plain left press never pans.
   let panning = false;
   let lastX = 0;
   let lastY = 0;
@@ -232,7 +234,11 @@ export function attachReplayInput({
       draw.down(...local(e));
       return;
     }
-    if (e.button !== 0 && !(drawNow && e.button === 1)) return;
+    const middle = e.button === 1;
+    const touch = e.button === 0 && e.pointerType === 'touch';
+    if (!middle && !touch && !(e.button === 0 && e.shiftKey)) return;
+    // A middle press: no browser autoscroll (the radars' pan rule).
+    if (middle) e.preventDefault();
     panning = true;
     lastX = e.clientX;
     lastY = e.clientY;

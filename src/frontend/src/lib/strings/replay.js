@@ -78,11 +78,11 @@ export const replay = {
 
   // camera / follow / UI overlays / drop markers
   cameraHelpTitle:
-    'Smart keeps every player and the bomb on screen — drag or wheel takes over → Free; Free is manual; Follow locks onto a player (1-9, F toggles) — dragging releases.',
+    'Smart keeps every player and the bomb on screen — pan or wheel takes over → Free; Free is manual; Follow locks onto a player (1-9, F toggles) — panning releases.',
   cameraModeAria: 'Camera mode',
   followPlayerAria: 'Follow player',
   followPlayerTitle:
-    'The player the camera follows — 1-9, 0 picks one, F toggles follow, dragging releases',
+    'The player the camera follows — 1-9, 0 picks one, F toggles follow, panning releases',
   uiOverlaysAria: 'Overlays and drops',
   uiOverlaysTitle:
     'Overlays and drops — show/hide the score, kill feed, chat, stage indicators and player trails; pick dropped guns, utility or kits (never hides the theater-exit button)',
