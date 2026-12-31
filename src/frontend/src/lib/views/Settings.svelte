@@ -73,6 +73,7 @@
   } from '../cssoverrides-apply.js';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
+  import AnnotationBundles from '../components/AnnotationBundles.svelte';
   import PluginBuildDialog from '../components/PluginBuildDialog.svelte';
   import HelpButton from '../components/HelpButton.svelte';
 
@@ -1362,6 +1363,8 @@
     {/if}
   </section>
   </div>
+
+  <AnnotationBundles />
 
   <!-- Two panels side by side: background work and the CS2 data (its map list starts collapsed). -->
   <div class="sett-pair">

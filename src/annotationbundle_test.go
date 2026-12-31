@@ -27,7 +27,7 @@ func bundleTestNotes(t *testing.T, content string) (*AnnotationService, *Annotat
 	if err != nil {
 		t.Fatalf("Ingest: %v", err)
 	}
-	svc := &AnnotationService{st: st, kvs: kvs, media: media.dir}
+	svc := &AnnotationService{st: st, kvs: kvs, pics: media}
 	if _, err := svc.SaveAnnotationRecord(id, "", 100, "first", annotationTestMarks, []string{pic.SHA256}); err != nil {
 		t.Fatalf("save first: %v", err)
 	}
@@ -78,7 +78,7 @@ func TestExportBundleWritesTheNotes(t *testing.T) {
 func TestExportBundleWithNoNotesIsRefused(t *testing.T) {
 	st := openMemStore(t)
 	id := annotationTestMatch(t, st, "bundle-empty", bundleTestHash)
-	svc := &AnnotationService{st: st, kvs: testPrefs(t), media: t.TempDir()}
+	svc := &AnnotationService{st: st, kvs: testPrefs(t), pics: &AnnotationMediaService{dir: t.TempDir()}}
 	dest := filepath.Join(t.TempDir(), "notes.spectra-annot")
 	err := svc.ExportBundle(id, dest)
 	var ref *annotation.Refusal
