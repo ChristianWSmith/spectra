@@ -170,7 +170,8 @@ export function sideloadDef(k, params = {}) {
 // HEAT_BUILTIN_SQL — the built-in kinds whose raster is a statement a reader can see. Each is the
 // same positions statement a sideloaded heatmap takes, run by the same read in every scope (match,
 // career, map); the built-in's own event list (the region drill) is unchanged. A kind listed here is
-// read through the sideloaded read, not its Go entry point (builtinDef).
+// read through the sideloaded read, not its Go entry point (builtinDef). kd is polar: its positive
+// statement is the kills one and its negative the deaths one, as the signed combine takes them.
 export const HEAT_BUILTIN_SQL = {
   kills: `-- Kills: where each kill happened. A kill is plotted where the killer stood when it
 -- happened (the attacker's own position, apos_x/apos_y/apos_z), and the event's
@@ -186,12 +187,49 @@ SELECT e.match_id,
 FROM events e
 WHERE e.match_id = :match_id AND e.kind = 'kill'
 ORDER BY e.seq`,
+  deaths: `-- Deaths: where each kill happened, plotted at the victim's own position (pos_x/pos_y/pos_z).
+-- A kill with no position is not plotted. The subject is the victim, so the player and team
+-- filters read the victim.
+SELECT e.match_id,
+  e.round,
+  e.pos_x AS x,
+  e.pos_y AS y,
+  e.pos_z AS z,
+  e.victim AS subject_key
+FROM events e
+WHERE e.match_id = :match_id AND e.kind = 'kill'
+ORDER BY e.seq`,
+  damage: `-- Damage: where each damage event happened, at the damaged player's position (pos_x/pos_y/pos_z).
+-- An event with no position is not plotted. The subject is the damaged player (the victim), so the
+-- player and team filters read the victim.
+SELECT e.match_id,
+  e.round,
+  e.pos_x AS x,
+  e.pos_y AS y,
+  e.pos_z AS z,
+  e.victim AS subject_key
+FROM events e
+WHERE e.match_id = :match_id AND e.kind = 'damage'
+ORDER BY e.seq`,
+};
+
+// The built-in kinds' definitions as the sideloaded read takes them.
+const HEAT_BUILTIN_CONFIG = {
+  kills: { sql: HEAT_BUILTIN_SQL.kills },
+  deaths: { sql: HEAT_BUILTIN_SQL.deaths },
+  damage: { sql: HEAT_BUILTIN_SQL.damage },
+  kd: {
+    sql: HEAT_BUILTIN_SQL.kills,
+    negativeSql: HEAT_BUILTIN_SQL.deaths,
+    positiveLabel: 'Kills',
+    negativeLabel: 'Deaths',
+  },
 };
 
 // builtinDef — the definition a built-in kind's raster is read with, or null when the kind still
 // reads through its own Go entry point.
 export function builtinDef(kind) {
-  return Object.hasOwn(HEAT_BUILTIN_SQL, kind) ? sideloadDef({ kind: 'heatmap', sql: HEAT_BUILTIN_SQL[kind] }) : null;
+  return Object.hasOwn(HEAT_BUILTIN_CONFIG, kind) ? sideloadDef({ kind: 'heatmap', ...HEAT_BUILTIN_CONFIG[kind] }) : null;
 }
 
 // sideloadControls — the selector view of a list of configs: one group of their ids under

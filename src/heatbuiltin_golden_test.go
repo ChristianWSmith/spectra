@@ -12,28 +12,50 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// builtinKillsSQLRe reads the kills statement out of HEAT_BUILTIN_SQL (heatkinds.js), the
-// one place the built-in kind's SQL is written.
-var builtinKillsSQLRe = regexp.MustCompile("HEAT_BUILTIN_SQL = \\{\\s*kills: `([^`]*)`")
+// builtinHeatBlockRe is the HEAT_BUILTIN_SQL object in frontend/src/lib/heatkinds.js, the one place the
+// built-in kinds' statements are written; builtinHeatStmtRe reads each `name: \`...\`` entry of it.
+var (
+	builtinHeatBlockRe = regexp.MustCompile("(?s)HEAT_BUILTIN_SQL = \\{(.*?)\\n\\};")
+	builtinHeatStmtRe  = regexp.MustCompile("(?s)(\\w+): `([^`]*)`")
+)
 
-// TestBuiltinKillsSQLGoldenGrids reads the kills statement the built-in kills kind
-// ships (HEAT_BUILTIN_SQL in frontend/src/lib/heatkinds.js) through the sideloaded read, and pins
-// its grid to the built-in kills hashes of TestHeatmapGoldenGrids, filter by filter,
-// on the same fixture. Kind is a label, so it is set to the built-in's before hashing.
-//
-// The career and map scopes have no golden hash of their own: their built-in reads
-// (GetCareerHeatmap, GetMapHeatmap) are compared to the sideloaded read in the same
-// scope, filter by filter, on the same fixture.
-func TestBuiltinKillsSQLGoldenGrids(t *testing.T) {
+// builtinHeatStatements returns the built-in statements by kind name, read from heatkinds.js.
+func builtinHeatStatements(t *testing.T) map[string]string {
+	t.Helper()
 	src, err := os.ReadFile(filepath.Join("frontend", "src", "lib", "heatkinds.js"))
 	if err != nil {
 		t.Fatalf("read heatkinds.js: %v", err)
 	}
-	m := builtinKillsSQLRe.FindSubmatch(src)
+	m := builtinHeatBlockRe.FindSubmatch(src)
 	if m == nil {
-		t.Fatal("heatkinds.js declares no HEAT_BUILTIN_SQL kills statement")
+		t.Fatal("heatkinds.js declares no HEAT_BUILTIN_SQL object")
 	}
-	sql := m[1]
+	out := map[string]string{}
+	for _, s := range builtinHeatStmtRe.FindAllSubmatch(m[1], -1) {
+		out[string(s[1])] = strings.TrimSpace(string(s[2]))
+	}
+	return out
+}
+
+// TestBuiltinHeatSQLGoldenGrids reads the built-in kinds' statements (HEAT_BUILTIN_SQL in
+// frontend/src/lib/heatkinds.js) through the sideloaded read and pins each grid to the built-in
+// golden hash of TestHeatmapGoldenGrids, filter by filter, on the same fixture. Kind is a label,
+// so the grid is relabelled to the built-in's before hashing. The map and career scopes have no
+// golden hash of their own: their built-in reads (GetMapHeatmap, matchSetHeatmap over the career's
+// match set) are compared to the sideloaded read in the same scope, filter by filter.
+func TestBuiltinHeatSQLGoldenGrids(t *testing.T) {
+	stmts := builtinHeatStatements(t)
+	kills, deaths, damage := stmts["kills"], stmts["deaths"], stmts["damage"]
+	if kills == "" || deaths == "" || damage == "" {
+		t.Fatalf("HEAT_BUILTIN_SQL lacks a statement (kills %t, deaths %t, damage %t)", kills != "", deaths != "", damage != "")
+	}
+	defs := map[string]UserKindDef{
+		"kills":  {Kind: UserKindHeatmap, Positive: kills},
+		"deaths": {Kind: UserKindHeatmap, Positive: deaths},
+		"damage": {Kind: UserKindHeatmap, Positive: damage},
+		"kd": {Kind: UserKindHeatmap, Polar: true, Positive: kills, Negative: deaths,
+			PositiveLabel: "Kills", NegativeLabel: "Deaths"},
+	}
 	useTempXDG(t)
 	st, err := store.Open(filepath.Join(t.TempDir(), "golden.db"))
 	if err != nil {
@@ -43,55 +65,62 @@ func TestBuiltinKillsSQLGoldenGrids(t *testing.T) {
 	first := seedGoldenMatch(t, st, "sha-golden-a", 0)
 	second := seedGoldenMatch(t, st, "sha-golden-b", 25)
 	us := &UserKindService{st: st}
-	def := UserKindDef{Kind: UserKindHeatmap, Positive: strings.TrimSpace(string(sql))}
-	sc := metrics.UserScope{Kind: metrics.UserScopeMatch, MatchID: first}
 	ms := &MapService{st: st}
-	for _, fc := range goldenFilters {
-		g, err := us.GetUserHeatmap(sc, def, fc.f)
-		if err != nil {
-			t.Fatalf("sideloaded kills %s: %v", fc.name, err)
-		}
-		g.Kind = "kills"
-		key := "single/kills/" + fc.name
-		if got, want := goldenHash(g), goldenWant[key]; got != want {
-			t.Errorf("%s: grid hash %s, want %s (samples %d, max %g)", key, got, want, g.Samples, g.Max)
-		}
+	sc := metrics.UserScope{Kind: metrics.UserScopeMatch, MatchID: first}
+	mapSc := metrics.UserScope{Kind: metrics.UserScopeMap, Map: "de_test"}
+	careerSc := metrics.UserScope{Kind: metrics.UserScopeCareer, SteamID: "100", Window: "all", Map: "de_test", Side: "all"}
+	for _, kind := range []string{"kills", "deaths", "damage", "kd"} {
+		def := defs[kind]
+		for _, fc := range goldenFilters {
+			g, err := us.GetUserHeatmap(sc, def, fc.f)
+			if err != nil {
+				t.Fatalf("sideloaded %s %s: %v", kind, fc.name, err)
+			}
+			key := "single/" + kind + "/" + fc.name
+			if got, want := goldenHash(relabel(g, kind)), goldenWant[key]; got != want {
+				t.Errorf("%s: grid hash %s, want %s (samples %d, max %g)", key, got, want, g.Samples, g.Max)
+			}
 
-		side := "all"
-		if fc.f.Team != "" {
-			side = fc.f.Team
-		}
-		mapUser, err := us.GetUserHeatmap(metrics.UserScope{Kind: metrics.UserScopeMap, Map: "de_test"}, def, fc.f)
-		if err != nil {
-			t.Fatalf("sideloaded kills map %s: %v", fc.name, err)
-		}
-		mapBuilt, err := ms.GetMapHeatmap("de_test", side, "kills", fc.f)
-		if err != nil {
-			t.Fatalf("built-in kills map %s: %v", fc.name, err)
-		}
-		if fc.name == "none" && mapBuilt.Samples == 0 {
-			t.Fatal("the scope parity fixture plotted no kills on the map")
-		}
-		if goldenHash(relabel(mapUser, "kills")) != goldenHash(mapBuilt) {
-			t.Errorf("map %s: sideloaded kills grid differs from the built-in map read", fc.name)
-		}
+			side := "all"
+			if fc.f.Team != "" {
+				side = fc.f.Team
+			}
+			mapUser, err := us.GetUserHeatmap(mapSc, def, fc.f)
+			if err != nil {
+				t.Fatalf("sideloaded %s map %s: %v", kind, fc.name, err)
+			}
+			mapBuilt, err := ms.GetMapHeatmap("de_test", side, kind, fc.f)
+			if err != nil {
+				t.Fatalf("built-in %s map %s: %v", kind, fc.name, err)
+			}
+			if fc.name == "none" && mapBuilt.Samples == 0 {
+				t.Fatalf("the scope parity fixture plotted no %s on the map", kind)
+			}
+			if goldenHash(relabel(mapUser, kind)) != goldenHash(mapBuilt) {
+				t.Errorf("map %s %s: sideloaded grid differs from the built-in map read", kind, fc.name)
+			}
 
-		// The career read's match set comes from the profile metrics, which the golden
-		// fixture does not compute (its set is empty), so the career check pools the
-		// fixture's two matches and sets the career's player, as GetCareerHeatmap does.
-		careerF := fc.f
-		careerF.SteamID = "100"
-		careerUser, err := userHeatGrids(context.Background(), st, metrics.UserScope{Kind: metrics.UserScopeCareer,
-			SteamID: "100", Window: "all", Map: "de_test", Side: "all"}, []int64{first, second}, []string{def.Positive}, nil, careerF)
-		if err != nil {
-			t.Fatalf("sideloaded kills career %s: %v", fc.name, err)
-		}
-		careerBuilt, err := matchSetHeatmap(st, []int64{first, second}, "kills", careerF)
-		if err != nil {
-			t.Fatalf("built-in kills career %s: %v", fc.name, err)
-		}
-		if goldenHash(relabel(careerUser[0], "kills")) != goldenHash(careerBuilt) {
-			t.Errorf("career %s: sideloaded kills grid differs from the built-in career read", fc.name)
+			// The career read's match set comes from the profile metrics, which the golden
+			// fixture does not compute (its set is empty), so the career check pools the
+			// fixture's two matches and sets the career's player, as GetCareerHeatmap does.
+			careerF := fc.f
+			careerF.SteamID = "100"
+			careerUser, err := userHeatGrids(context.Background(), st, careerSc, []int64{first, second},
+				userKindStatements(def), def.Params, careerF)
+			if err != nil {
+				t.Fatalf("sideloaded %s career %s: %v", kind, fc.name, err)
+			}
+			careerGrid := careerUser[0]
+			if def.Polar {
+				careerGrid = combineSignedHeatmaps(careerUser[0], careerUser[1])
+			}
+			careerBuilt, err := matchSetHeatmap(st, []int64{first, second}, kind, careerF)
+			if err != nil {
+				t.Fatalf("built-in %s career %s: %v", kind, fc.name, err)
+			}
+			if goldenHash(relabel(careerGrid, kind)) != goldenHash(careerBuilt) {
+				t.Errorf("career %s %s: sideloaded grid differs from the built-in career read", kind, fc.name)
+			}
 		}
 	}
 }
