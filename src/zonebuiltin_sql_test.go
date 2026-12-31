@@ -19,6 +19,9 @@ import (
 // place the built-in zone kinds' statements are written.
 var builtinZoneBlockRe = regexp.MustCompile(`(?s)HEAT_BUILTIN_ZONE_SQL = \{(.*?)\n\};`)
 
+// builtinHeatStmtRe reads each name-and-statement entry of a HEAT_*_SQL object.
+var builtinHeatStmtRe = regexp.MustCompile("(?s)(\\w+): `([^`]*)`")
+
 // builtinZoneStatements returns the built-in zone statements by kind id, read from heatkinds.js.
 func builtinZoneStatements(t *testing.T) map[string]string {
 	t.Helper()

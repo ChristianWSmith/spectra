@@ -36,6 +36,9 @@ type PositionRow struct {
 	Weight  float64
 	Tick    *int64
 	Seq     *int64
+	// Cols is every column of the row by name, set only by RunPositionCols (the
+	// built-in event lists read their event columns from it). Nil otherwise.
+	Cols map[string]any
 }
 
 // UserScope is the scope a user statement runs in, named the way the built-in reads name
@@ -363,6 +366,15 @@ func (u UserFilter) binds() (map[string]any, error) {
 // match_id is the test). Rows with a NULL x or y are not plotted and are dropped; a non-finite
 // or negative weight, or a non-numeric coordinate, refuses the run.
 func RunPositions(ctx context.Context, st *store.Store, expr string, sc UserScope, matchIDs []int64, params map[string]any) ([]PositionRow, error) {
+	return runPositions(ctx, st, expr, sc, matchIDs, params, false)
+}
+
+// RunPositionCols is RunPositions with every column of each kept row carried in PositionRow.Cols.
+func RunPositionCols(ctx context.Context, st *store.Store, expr string, sc UserScope, matchIDs []int64, params map[string]any) ([]PositionRow, error) {
+	return runPositions(ctx, st, expr, sc, matchIDs, params, true)
+}
+
+func runPositions(ctx context.Context, st *store.Store, expr string, sc UserScope, matchIDs []int64, params map[string]any, keepCols bool) ([]PositionRow, error) {
 	g, perr, err := positionsExpanded(ctx, st, expr, sc, matchIDs, params)
 	if err != nil {
 		return nil, err
@@ -392,7 +404,7 @@ func RunPositions(ctx context.Context, st *store.Store, expr string, sc UserScop
 		if err != nil {
 			return nil, err
 		}
-		rows, err := positionRows(res, want)
+		rows, err := positionRows(res, want, keepCols)
 		if err != nil {
 			return nil, err
 		}
@@ -451,7 +463,7 @@ func ZoneFilterBinds(expr string) ([]string, *GateError, error) {
 
 // positionRows validates one result: the record the positions shape names, dropping rows with no
 // plotted position and rows outside the match set.
-func positionRows(res store.ROResult, want map[int64]bool) ([]PositionRow, error) {
+func positionRows(res store.ROResult, want map[int64]bool, keepCols bool) ([]PositionRow, error) {
 	idx := map[string]int{}
 	for i, c := range res.Columns {
 		idx[c] = i
@@ -514,6 +526,12 @@ func positionRows(res store.ROResult, want map[int64]bool) ([]PositionRow, error
 				return nil, fmt.Errorf("row %d: seq must be a whole number", row)
 			}
 			p.Seq = &q
+		}
+		if keepCols {
+			p.Cols = make(map[string]any, len(res.Columns))
+			for c, i := range idx {
+				p.Cols[c] = r[i]
+			}
 		}
 		out = append(out, p)
 	}
