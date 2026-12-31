@@ -2219,6 +2219,7 @@ export function saveAnnotationRecord(matchId, recordId, tick, commentary, marksJ
 }
 export function deleteAnnotationRecord(matchId, recordId) { return AnnotationService.DeleteAnnotationRecord(matchId, recordId); }
 export function deleteAnnotationDocument(matchId) { return AnnotationService.DeleteAnnotationDocument(matchId); }
+export function deleteOtherAnnotationDocument(matchId, annotatorUuid) { return AnnotationService.DeleteOtherAnnotationDocument(matchId, annotatorUuid); }
 export function exportAnnotationBundle(matchId, path) { return AnnotationService.ExportBundle(matchId, path); }
 // The bundle import: the file picker, then a preview (stage and validate, no write), then the commit or
 // the cancel. Orphans are the notes whose demo is not on this install.

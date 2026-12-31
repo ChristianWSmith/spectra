@@ -99,6 +99,11 @@ export const annotations = {
   // import refusals (the bundle import in Settings, lib/components/AnnotationBundles.svelte)
   importNotNewer: 'Those notes are not newer than the ones here. Nothing was imported.',
 
+  // another annotator's notes (read-only, from a bundle imported from another install)
+  othersLabel: 'Notes from other annotators',
+  othersDelete: 'Delete these notes',
+  othersDeleteTitle: 'Delete these notes?',
+
   // delete
   deleteTitle: 'Delete this note?',
   deleteMessage: 'The note and its marks are removed. This cannot be undone.',
@@ -115,7 +120,7 @@ export const annotationBundles = {
   unnamed: 'an unnamed annotator',
   previewSummary: 'From {name}, exported {when}: {records} notes and {pictures} pictures.',
   previewOwn: 'These notes are from this install.',
-  previewOther: 'These notes are from another annotator; the replay shows only yours.',
+  previewOther: 'From another annotator: the replay shows these read only.',
   previewMatched: 'The demo is in this library, so the notes show on its match.',
   previewOrphan: 'The demo is not in this library yet, so the notes wait below.',
   decisionNew: 'No notes from this annotator are here yet. They will be imported.',
@@ -154,4 +159,8 @@ export const annotationTemplates = {
   signedAs: 'Signed as {name}',
   imageAlt: 'Image {n} of {total}',
   imageCount: '{n} images',
+  from: 'From {name}',
+  othersHeading: 'Notes from {name} (read only)',
+  othersCount: '{n} notes',
+  othersDeleteMessage: 'Every note from {name} on this match is removed from this install. This cannot be undone.',
 };

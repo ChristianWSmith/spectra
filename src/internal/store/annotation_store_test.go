@@ -253,3 +253,61 @@ func TestAnnotationsSurviveTheMatchLifecycle(t *testing.T) {
 		t.Fatalf("documents after deleting the match = %d, want 1", n)
 	}
 }
+
+// TestOtherAnnotationSetsAreReadOnlyHere: another annotator's document on the content comes back
+// as a set with its records, and the local annotator's own document is never one of them. Their
+// records cannot be edited or deleted through the local annotator's writes: the record ids are
+// looked up under the local UUID, so they are record_not_found.
+func TestOtherAnnotationSetsAreReadOnlyHere(t *testing.T) {
+	s := openMem(t)
+	id := annotatedMatch(t, s, "ann-other", "hash-other")
+	own, err := s.SaveAnnotationRecord(saveRec(id, 100, "mine", ""))
+	if err != nil {
+		t.Fatalf("own save: %v", err)
+	}
+	foreign := AnnotationSave{MatchID: id, AnnotatorUUID: "uuid-b", Nickname: "Bea", Tick: 300, Commentary: "theirs", MarksJSON: testCircleMarks}
+	theirs, err := s.SaveAnnotationRecord(foreign)
+	if err != nil {
+		t.Fatalf("foreign save: %v", err)
+	}
+
+	sets, err := s.OtherAnnotationSets(id, "uuid-a")
+	if err != nil {
+		t.Fatalf("OtherAnnotationSets: %v", err)
+	}
+	if len(sets) != 1 || sets[0].Document.AnnotatorUUID != "uuid-b" || sets[0].Document.AnnotatorNickname != "Bea" {
+		t.Fatalf("sets = %+v, want Bea's document alone", sets)
+	}
+	if len(sets[0].Records) != 1 || sets[0].Records[0].ID != theirs.ID {
+		t.Fatalf("Bea's records = %+v", sets[0].Records)
+	}
+
+	// Editing or deleting Bea's note as the local annotator is refused: it is not in their document.
+	edit := saveRec(id, 300, "changed", "")
+	edit.RecordID = theirs.ID
+	if _, err := s.SaveAnnotationRecord(edit); refusalCode(err) != annotation.CodeRecordNotFound {
+		t.Errorf("edit of a foreign record: %v, want record_not_found", err)
+	}
+	if err := s.DeleteAnnotationRecord(id, "uuid-a", theirs.ID); refusalCode(err) != annotation.CodeRecordNotFound {
+		t.Errorf("delete of a foreign record: %v, want record_not_found", err)
+	}
+
+	// The local document is never removed as another's set.
+	if err := s.DeleteOtherAnnotationDocument(id, "uuid-a", "uuid-a"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("delete own as other: %v, want ErrNotFound", err)
+	}
+	if _, recs, _ := s.AnnotationsOf(id, "uuid-a"); len(recs) != 1 || recs[0].ID != own.ID {
+		t.Fatalf("own records = %+v, want the one saved note", recs)
+	}
+
+	// Deleting Bea's set removes her document and records; the local one stays.
+	if err := s.DeleteOtherAnnotationDocument(id, "uuid-a", "uuid-b"); err != nil {
+		t.Fatalf("DeleteOtherAnnotationDocument: %v", err)
+	}
+	if sets, _ := s.OtherAnnotationSets(id, "uuid-a"); len(sets) != 0 {
+		t.Errorf("sets after delete = %+v, want none", sets)
+	}
+	if _, recs, _ := s.AnnotationsOf(id, "uuid-a"); len(recs) != 1 {
+		t.Errorf("own records after the other delete = %+v", recs)
+	}
+}

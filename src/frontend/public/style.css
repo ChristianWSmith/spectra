@@ -3754,6 +3754,32 @@ button.rcut.rcut-side-hidden {
   padding-top: 4px;
 }
 
+/* Another annotator's note: its nickname on the row, and a rule down its edge; the set's head in the list. */
+.note-item.foreign {
+  border-left: 3px solid var(--muted, currentColor);
+}
+
+.note-by {
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.notes-others {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.notes-other {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9em;
+}
+
 /* A note's pictures: a strip of thumbnails under its row (resting notes), and the editor's list. */
 .note-item {
   flex-wrap: wrap;

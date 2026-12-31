@@ -130,6 +130,7 @@
   import AnnotationSidebar from '../components/AnnotationSidebar.svelte';
   import { createDrawSession } from '../annotations/drawsession.svelte.js';
   import { createNotes } from '../annotations/notesstore.svelte.js';
+  import { draftOf } from '../annotations/drafts.js';
   import { restingRecords, activeMarks, noteFrame, notePercent, momentText, stopTicksOf } from '../annotations/notes.js';
   import ExportVideoDialog from '../components/ExportVideoDialog.svelte';
   import SoundBucketControl from '../components/SoundBucketControl.svelte';
@@ -716,6 +717,9 @@
   // without writing notes_open, and stays until the user toggles it closed.
   let notesStopOpen = $state(false);
   const notesVisible = $derived(notesOpen || notesStopOpen);
+  // noteStopPause: the replay is paused at a note's stop (no explicit pause since). Resuming from
+  // it re-hides a panel that the stop opened (hideAfterNoteResume).
+  let noteStopPause = false;
   let notes = $state(null);
   $effect(() => {
     const store = createNotes(id);
@@ -739,7 +743,10 @@
       matchId: id,
       toWorld: (x, y) => renderer?.screenToWorld(x, y) ?? null,
       canDraw: drawAllowed,
-      onPause: () => engine?.pause(),
+      onPause: () => {
+        noteStopPause = false;
+        engine?.pause();
+      },
       seek: (tick) => seekToNote(tick),
     });
     draw = s;
@@ -818,7 +825,22 @@
   // closed panel opens for the stop. In theater the panel is hidden and the
   // stop only pauses and draws the marks.
   function onNoteStop() {
+    noteStopPause = true;
     if (!notesOpen && !theater) notesStopOpen = true;
+  }
+  // hideAfterNoteResume: playback resumed. A panel the note stop opened closes again, unless a
+  // manual toggle already took it over (toggleNotes clears notesStopOpen) or a note is being edited
+  // or drawn: then it stays open and no longer auto-hides. A resume from any other pause changes nothing.
+  function hideAfterNoteResume() {
+    const fromNote = noteStopPause;
+    noteStopPause = false;
+    if (!fromNote || !notesStopOpen) return;
+    if (draftOf(id) || draw?.on) {
+      notesStopOpen = false;
+      notesOpen = true;
+    } else {
+      notesStopOpen = false;
+    }
   }
   function togglePauseAtNotes() {
     uiPauseAtNotes = !uiPauseAtNotes;
@@ -971,8 +993,8 @@
         // request reached the server with fromTick = steamId, toTick = window
         // start, which the route rejects as "empty tick range" (HTTP 400).
         fetchVoicePCM,
-        // The match's notes, read when the export includes them (exportHost.js): the same
-        // records the sidebar lists, in their order, and each picture's served file.
+        // The match's notes, read when the export includes them (exportHost.js): this install's
+        // records in their order (another annotator's notes are never in a video), and each picture's file.
         loadNotes: async () => ((await getMatchAnnotations(id))?.records ?? []).slice().sort(compareRecords),
         openNoteImage: (sha256) => openImageElement(imageUrl(sha256)),
         theme: {
@@ -2967,6 +2989,7 @@
     offChange = engine.onChange((st) => probeTimed('onChange.total', () => {
       uiFrame = st.frame;
       uiTick = st.tick;
+      if (st.playing && !uiPlaying) hideAfterNoteResume();
       uiPlaying = st.playing;
       uiSpeed = st.speed;
       uiFollow = st.followSlot;
@@ -3231,6 +3254,8 @@
   }
 
   function togglePlay() {
+    // A pause by hand is not a note stop: the next resume leaves the panel alone.
+    if (engine?.state?.playing) noteStopPause = false;
     engine?.toggle();
   }
 
@@ -3262,6 +3287,7 @@
     e.stopPropagation();
     if (!engine) return; // pre-engine load over the dock: inert until ready
     if (engine.state.playing) {
+      noteStopPause = false;
       engine.pause();
       wasPlaying = false; // deliberate dock pause: expand must stay paused
     } else {
@@ -4739,7 +4765,7 @@
   onClose={() => (exportOpen = false)}
   remembered={exportRemembered}
   onRemember={(choice) => setPref(REPLAY_PREF.exportSettings, JSON.stringify(choice)).catch(() => {})}
-  notes={notes?.records ?? []}
+  notes={notes?.own ?? []}
   tickRate={meta?.tickRate ?? 0}
   lastTick={data?.ticks?.length ? data.ticks[data.ticks.length - 1] : 0}
 />

@@ -94,11 +94,16 @@ const ID3 = '0190a1b2-0000-7000-8000-000000000003';
 const ID4 = '0190a1b2-0000-7000-8000-000000000004';
 const CIRCLE = encodeMarks([{ id: '0190a1b2-0000-7000-8000-0000000000aa', kind: 'circle', layer: 'default', color: 'c1', center: [1, 2], radius: 5 }]);
 let records = [];
+// others: the other annotators' sets on the match (bundles imported from other installs), read-only.
+let others = [];
 let nickname = '';
 let matchError = null;
 bindings.handlers.GetMatchAnnotations = () => {
   if (matchError) throw new Error(matchError);
-  return { document: null, records: records.map((r) => ({ ...r })) };
+  return { document: null, records: records.map((r) => ({ ...r })), others: others.map((s) => ({ document: { ...s.document }, records: s.records.map((r) => ({ ...r })) })) };
+};
+bindings.handlers.DeleteOtherAnnotationDocument = (matchId, uuid) => {
+  others = others.filter((s) => s.document.annotatorUuid !== uuid);
 };
 bindings.handlers.GetAnnotatorIdentity = () => ({ uuid: 'u', nickname });
 bindings.handlers.SetAnnotatorNickname = (name) => {
@@ -888,6 +893,43 @@ console.log('X. export the notes to one bundle');
   check('a failed export shows its sentence', $('[role="alert"]').some((el) => el.textContent === "Couldn't export the notes."));
   exportRefusal = null;
   await unmountPanel(some);
+  records = [];
+}
+
+console.log('Y. another annotator\'s notes: read only, labelled, one set removed');
+{
+  nickname = 'Ann';
+  const at = '2026-12-30T10:00:00Z';
+  records = [{ id: ID1, tick: 1500, commentary: 'mine', marks: '[]', createdAt: at }];
+  // Two bundles from two installs that share the nickname Bea: two sets, two heads.
+  others = [
+    { document: { annotatorUuid: 'uuid-bea', annotatorNickname: 'Bea', matchLabel: 'm', createdAt: at, updatedAt: at },
+      records: [{ id: ID2, tick: 1600, commentary: 'theirs', marks: CIRCLE, images: [], createdAt: at, updatedAt: at }] },
+    { document: { annotatorUuid: 'uuid-bea-2', annotatorNickname: 'Bea', matchLabel: 'm', createdAt: at, updatedAt: at },
+      records: [{ id: ID3, tick: 1700, commentary: 'second Bea', marks: '[]', images: [], createdAt: at, updatedAt: at }] },
+  ];
+  const p = await mountPanel();
+  const row = (id) => $('.note-item').find((r) => r.dataset.noteId === id);
+  check('their row is labelled with the nickname', row(ID2)?.textContent.includes('From Bea'), row(ID2)?.textContent);
+  check('their row has no edit or delete', !row(ID2)?.querySelector('[aria-label="Edit note"]') && !row(ID2)?.querySelector('[aria-label="Delete note"]'));
+  check('our row keeps edit and delete', !!row(ID1)?.querySelector('[aria-label="Edit note"]') && !!row(ID1)?.querySelector('[aria-label="Delete note"]'));
+  check('all annotators are in one tick order', $('.note-item').map((r) => r.dataset.noteId).join() === [ID1, ID2, ID3].join());
+  check('two sets with one nickname are two heads', $('.notes-other').length === 2);
+  check('the head names the nickname as read only', $('.notes-other')[0]?.textContent.includes('Notes from Bea (read only)'));
+  const seeksBefore = globalThis.__calls.seeks.length;
+  click(row(ID2).querySelector('.note-select'));
+  await flush();
+  check('a note of theirs still seeks', globalThis.__calls.seeks.at(-1) === 1600 && globalThis.__calls.seeks.length === seeksBefore + 1);
+  $('.notes-other')[1].querySelector('[aria-label="Delete these notes"]').click();
+  await flush();
+  check('the set delete asks first', !!$('.dlg-panel')[0]);
+  buttonByText('Delete these notes')?.click();
+  await flush();
+  check('the set delete names its own annotator only', callsOf('DeleteOtherAnnotationDocument').at(-1)?.args[1] === 'uuid-bea-2');
+  check('the other set stays', !!row(ID2) && !row(ID3));
+  check('our note stays', !!row(ID1));
+  await unmountPanel(p);
+  others = [];
   records = [];
 }
 
