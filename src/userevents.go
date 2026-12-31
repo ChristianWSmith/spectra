@@ -224,6 +224,7 @@ func (s *UserKindService) userFilter(sc metrics.UserScope, ids []int64, f Heatma
 		v := *f.ZMax
 		u.ZMax = &v
 	}
+	u.IncludeUnknownZ = f.IncludeUnknownZ
 	if f.Team != "" {
 		u.SideRounds = []metrics.RoundPlayer{}
 		for _, id := range ids {

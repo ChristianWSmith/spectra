@@ -74,9 +74,12 @@ const (
 	rawBindSideRound = ":side_rounds"
 	rawBindZMin      = ":z_min"
 	rawBindZMax      = ":z_max"
+	// rawBindIncludeUnknownZ is 1 when the view counts a sample with no usable Z inside a band
+	// (the default floor), 0 otherwise. It only adds rows a band would drop.
+	rawBindIncludeUnknownZ = ":include_unknown_z"
 )
 
-var userFilterBinds = []string{rawBindRoundFrom, rawBindRoundTo, rawBindSteamID, rawBindSteamIDs, rawBindSideRound, rawBindZMin, rawBindZMax}
+var userFilterBinds = []string{rawBindRoundFrom, rawBindRoundTo, rawBindSteamID, rawBindSteamIDs, rawBindSideRound, rawBindZMin, rawBindZMax, rawBindIncludeUnknownZ}
 
 // userScopeBinds are the binds a scope can supply, the metric machinery's names (raw.go).
 var userScopeBinds = []string{rawBindMatch, rawBindMatchIDs, rawBindSteam, rawBindWindow, rawBindMap, rawBindSide, rawBindMapName}
@@ -299,6 +302,8 @@ type UserFilter struct {
 	SteamIDs           []string
 	SideRounds         []RoundPlayer
 	ZMin, ZMax         *float64
+	// IncludeUnknownZ admits a row with no usable Z when a band is set (the view's flag).
+	IncludeUnknownZ bool
 }
 
 // RoundPlayer is one player's side in one round of one match.
@@ -344,6 +349,10 @@ func (u UserFilter) binds() (map[string]any, error) {
 	}
 	if u.ZMax != nil {
 		out[rawBindZMax] = *u.ZMax
+	}
+	out[rawBindIncludeUnknownZ] = int64(0)
+	if u.IncludeUnknownZ {
+		out[rawBindIncludeUnknownZ] = int64(1)
 	}
 	return out, nil
 }

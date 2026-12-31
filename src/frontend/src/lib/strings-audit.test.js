@@ -141,6 +141,688 @@ const DENYLIST_EXEMPT = {
       why: 'the parser module path the version lookup requests from the module proxy; a request key, never rendered',
     },
   ],
+  'frontend/src/lib/heatkinds.js': [
+    {
+      text: `WITH hits AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_x ELSE e.pos_x END AS x,
+    CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_y ELSE e.pos_y END AS y,
+    CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_z ELSE e.pos_z END AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq AND kcr.counts_as_kill = 1
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'attacker'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'kill'
+    AND e.attacker <> ''
+    AND NOT is_bot_key(e.attacker)
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+)
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Kills by zone. A kill counts for its killer (the attacker's linkage in event_zones, role
+-- attacker) when the kill_credit rule counts it as a kill. It is placed at the killer's own
+-- position when the event carries one, else at the event's position; a kill with no position is
+-- not plotted. A bot killer never counts. The zone's dim is "<map>|<zone key>". Every row is one
+-- player and one zone; the subject '' row is the all-players fold of the same rows. The filters
+-- (round range, player, team, z band) apply to each row first.`,
+      kind: 'sql-code',
+      why: 'the built-in zone value statement kills (HEAT_BUILTIN_ZONE_SQL): read-only SQL a zones view reads, never rendered as copy',
+    },
+    {
+      text: `WITH hits AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.victim AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    e.pos_x AS x,
+    e.pos_y AS y,
+    e.pos_z AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq AND kcr.counts_as_death = 1
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'victim'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'kill'
+    AND e.victim <> ''
+    AND NOT is_bot_key(e.victim)
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+)
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Deaths by zone. A death counts for its victim (the victim's linkage in event_zones, role victim)
+-- when the kill_credit rule counts it as a death. It is placed at the victim's own position
+-- (pos_x/pos_y/pos_z). A bot victim never counts. The subject is the victim; the subject '' row is
+-- the all-players fold.`,
+      kind: 'sql-code',
+      why: 'the built-in zone value statement deaths (HEAT_BUILTIN_ZONE_SQL): read-only SQL a zones view reads, never rendered as copy',
+    },
+    {
+      text: `WITH hits AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.victim AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    e.pos_x AS x,
+    e.pos_y AS y,
+    e.pos_z AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  JOIN damage_credit AS dcr ON dcr.match_id = e.match_id AND dcr.seq = e.seq AND dcr.counts = 1
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'victim'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'damage'
+    AND e.victim <> ''
+    AND NOT is_bot_key(e.victim)
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+)
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Damage by zone. A damage event counts for the damaged player (the victim's linkage, role victim)
+-- when the damage_credit rule counts it. It is placed at the damaged player's position
+-- (pos_x/pos_y/pos_z). The subject is the victim; the subject '' row is the all-players fold.`,
+      kind: 'sql-code',
+      why: 'the built-in zone value statement damage (HEAT_BUILTIN_ZONE_SQL): read-only SQL a zones view reads, never rendered as copy',
+    },
+    {
+      text: `WITH hits AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    e.pos_x AS x,
+    e.pos_y AS y,
+    e.pos_z AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'attacker'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'grenade_throw'
+    AND e.attacker <> ''
+    AND NOT is_bot_key(e.attacker)
+    AND e.weapon IN ('HE Grenade')
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+)
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- HE grenade thrown, by zone: the grenade throw (events kind grenade_throw) at the thrower's own
+-- position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
+-- subject '' row is the all-players fold.`,
+      kind: 'sql-code',
+      why: 'the built-in zone value statement he_thrown (HEAT_BUILTIN_ZONE_SQL): read-only SQL a zones view reads, never rendered as copy',
+    },
+    {
+      text: `WITH hits AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    e.pos_x AS x,
+    e.pos_y AS y,
+    e.pos_z AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'attacker'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'grenade'
+    AND e.attacker <> ''
+    AND NOT is_bot_key(e.attacker)
+    AND e.weapon IN ('HE Grenade')
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+)
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- HE grenade detonated, by zone: the grenade event (events kind grenade) at its detonation
+-- position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
+-- subject '' row is the all-players fold.`,
+      kind: 'sql-code',
+      why: 'the built-in zone value statement he_det (HEAT_BUILTIN_ZONE_SQL): read-only SQL a zones view reads, never rendered as copy',
+    },
+    {
+      text: `WITH hits AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    e.pos_x AS x,
+    e.pos_y AS y,
+    e.pos_z AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'attacker'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'grenade_throw'
+    AND e.attacker <> ''
+    AND NOT is_bot_key(e.attacker)
+    AND e.weapon IN ('Flashbang')
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+)
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Flashbang thrown, by zone: the grenade throw (events kind grenade_throw) at the thrower's own
+-- position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
+-- subject '' row is the all-players fold.`,
+      kind: 'sql-code',
+      why: 'the built-in zone value statement flash_thrown (HEAT_BUILTIN_ZONE_SQL): read-only SQL a zones view reads, never rendered as copy',
+    },
+    {
+      text: `WITH hits AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    e.pos_x AS x,
+    e.pos_y AS y,
+    e.pos_z AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'attacker'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'grenade'
+    AND e.attacker <> ''
+    AND NOT is_bot_key(e.attacker)
+    AND e.weapon IN ('Flashbang')
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+)
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Flashbang detonated, by zone: the grenade event (events kind grenade) at its detonation
+-- position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
+-- subject '' row is the all-players fold.`,
+      kind: 'sql-code',
+      why: 'the built-in zone value statement flash_det (HEAT_BUILTIN_ZONE_SQL): read-only SQL a zones view reads, never rendered as copy',
+    },
+    {
+      text: `WITH hits AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    e.pos_x AS x,
+    e.pos_y AS y,
+    e.pos_z AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'attacker'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'grenade_throw'
+    AND e.attacker <> ''
+    AND NOT is_bot_key(e.attacker)
+    AND e.weapon IN ('Smoke Grenade')
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+)
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Smoke grenade thrown, by zone: the grenade throw (events kind grenade_throw) at the thrower's
+-- own position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
+-- subject '' row is the all-players fold.`,
+      kind: 'sql-code',
+      why: 'the built-in zone value statement smoke_thrown (HEAT_BUILTIN_ZONE_SQL): read-only SQL a zones view reads, never rendered as copy',
+    },
+    {
+      text: `WITH hits AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    e.pos_x AS x,
+    e.pos_y AS y,
+    e.pos_z AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'attacker'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'grenade'
+    AND e.attacker <> ''
+    AND NOT is_bot_key(e.attacker)
+    AND e.weapon IN ('Smoke Grenade')
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+)
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Smoke grenade detonated, by zone: the grenade event (events kind grenade) at its detonation
+-- position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
+-- subject '' row is the all-players fold.`,
+      kind: 'sql-code',
+      why: 'the built-in zone value statement smoke_det (HEAT_BUILTIN_ZONE_SQL): read-only SQL a zones view reads, never rendered as copy',
+    },
+    {
+      text: `WITH hits AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    e.pos_x AS x,
+    e.pos_y AS y,
+    e.pos_z AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'attacker'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'grenade_throw'
+    AND e.attacker <> ''
+    AND NOT is_bot_key(e.attacker)
+    AND e.weapon IN ('Molotov', 'Incendiary Grenade')
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+)
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Molotov or incendiary grenade thrown, by zone: the grenade throw (events kind grenade_throw) at
+-- the thrower's own position, counted for the thrower's linkage (role attacker). The subject is
+-- the thrower; the subject '' row is the all-players fold.`,
+      kind: 'sql-code',
+      why: 'the built-in zone value statement molotov_thrown (HEAT_BUILTIN_ZONE_SQL): read-only SQL a zones view reads, never rendered as copy',
+    },
+    {
+      text: `WITH hits AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    e.pos_x AS x,
+    e.pos_y AS y,
+    e.pos_z AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'attacker'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'grenade'
+    AND e.attacker <> ''
+    AND NOT is_bot_key(e.attacker)
+    AND e.weapon IN ('Molotov', 'Incendiary Grenade')
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+)
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Molotov or incendiary grenade detonated, by zone: the grenade event (events kind grenade) at its
+-- detonation position, counted for the thrower's linkage (role attacker). The subject is the
+-- thrower; the subject '' row is the all-players fold.`,
+      kind: 'sql-code',
+      why: 'the built-in zone value statement molotov_det (HEAT_BUILTIN_ZONE_SQL): read-only SQL a zones view reads, never rendered as copy',
+    },
+    {
+      text: `WITH hits AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    e.pos_x AS x,
+    e.pos_y AS y,
+    e.pos_z AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'attacker'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'grenade_throw'
+    AND e.attacker <> ''
+    AND NOT is_bot_key(e.attacker)
+    AND e.weapon IN ('Decoy Grenade')
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+)
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Decoy grenade thrown, by zone: the grenade throw (events kind grenade_throw) at the thrower's
+-- own position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
+-- subject '' row is the all-players fold.`,
+      kind: 'sql-code',
+      why: 'the built-in zone value statement decoy_thrown (HEAT_BUILTIN_ZONE_SQL): read-only SQL a zones view reads, never rendered as copy',
+    },
+    {
+      text: `WITH hits AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    e.pos_x AS x,
+    e.pos_y AS y,
+    e.pos_z AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'attacker'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'grenade'
+    AND e.attacker <> ''
+    AND NOT is_bot_key(e.attacker)
+    AND e.weapon IN ('Decoy Grenade')
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+)
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Decoy grenade detonated, by zone: the grenade event (events kind grenade) at its detonation
+-- position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
+-- subject '' row is the all-players fold.`,
+      kind: 'sql-code',
+      why: 'the built-in zone value statement decoy_det (HEAT_BUILTIN_ZONE_SQL): read-only SQL a zones view reads, never rendered as copy',
+    },
+    {
+      text: `WITH hk AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_x ELSE e.pos_x END AS x,
+    CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_y ELSE e.pos_y END AS y,
+    CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_z ELSE e.pos_z END AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq AND kcr.counts_as_kill = 1
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'attacker'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'kill'
+    AND e.attacker <> ''
+    AND NOT is_bot_key(e.attacker)
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+),
+k AS (
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hk AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hk AS h GROUP BY h.dim
+),
+hd AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.victim AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    e.pos_x AS x,
+    e.pos_y AS y,
+    e.pos_z AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq AND kcr.counts_as_death = 1
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'victim'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'kill'
+    AND e.victim <> ''
+    AND NOT is_bot_key(e.victim)
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+),
+d AS (
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hd AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hd AS h GROUP BY h.dim
+),
+dims AS (SELECT subject_key, dim FROM k UNION SELECT subject_key, dim FROM d)
+SELECT dims.subject_key AS subject_key, dims.dim AS dim,
+  CASE WHEN COALESCE(k.value, 0) = 0 AND COALESCE(d.value, 0) = 0 THEN NULL
+    ELSE 1.0 * COALESCE(k.value, 0) / MAX(COALESCE(d.value, 0), 1) END AS value
+FROM dims
+LEFT JOIN k ON k.subject_key = dims.subject_key AND k.dim = dims.dim
+LEFT JOIN d ON d.subject_key = dims.subject_key AND d.dim = dims.dim
+-- K/D by zone: the kills statement divided by the deaths statement, per player and zone, with a
+-- death floor of one (kills / max(deaths, 1)); a pair with neither a kill nor a death is NULL. The
+-- all-players row divides the all-players totals the same way.`,
+      kind: 'sql-code',
+      why: 'the built-in zone value statement kd (HEAT_BUILTIN_ZONE_SQL): read-only SQL a zones view reads, never rendered as copy',
+    },
+    {
+      text: `WITH hits AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_x ELSE e.pos_x END AS x,
+    CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_y ELSE e.pos_y END AS y,
+    CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_z ELSE e.pos_z END AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'attacker'
+    AND ez.zone_key IS NOT NULL
+    AND 1 = 1
+    AND e.attacker <> ''
+    AND NOT is_bot_key(e.attacker)
+  UNION ALL
+  SELECT ez.match_id AS match_id, e.round AS round, e.victim AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    e.pos_x AS x,
+    e.pos_y AS y,
+    e.pos_z AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'victim'
+    AND ez.zone_key IS NOT NULL
+    AND 1 = 1
+    AND e.victim <> ''
+    AND NOT is_bot_key(e.victim)
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+)
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Presence by zone: every linked event a player is party to (attacker or victim linkage), counted
+-- per player and zone. Presence has no event population of its own (the raster is a sampled grid),
+-- so this is the recorded-events footprint the linkages hold. The subject '' row is the all-
+-- players fold.`,
+      kind: 'sql-code',
+      why: 'the built-in zone value statement presence (HEAT_BUILTIN_ZONE_SQL): read-only SQL a zones view reads, never rendered as copy',
+    },
+  ],
   'frontend/src/lib/builtins/match/panelhelpers.js': [
     {
       text: 'SELECT side, equip_value FROM round_economy ',

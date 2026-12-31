@@ -43,6 +43,7 @@ import { mapIdFromName } from './maps.js';
 import { runWork } from './workstate.svelte.js';
 import { gateComponentSave, refusalText } from './componentruntime/savegate.js';
 import { builtinSourceDir } from './componentbuiltins.js';
+import { HEAT_BUILTIN_ZONE_SQL, sideloadDef } from './heatkinds.js';
 
 // --- Error text ---------------------------------------------------------------
 // The one errText: normalizes a Go/binding rejection (Error, string, null)
@@ -1171,19 +1172,30 @@ export function getMatchHeatmapEvents(matchId, kind, filter, box, limit = 0, off
 // never sums (View computation). Drainer-routed like the heatmaps (record kind:
 // dedupe one pass only, uncached by the same owner ruling); busy state is the
 // panel's own spectra.track, so no runWork source here.
+// The built-in zone values run their statement in HEAT_BUILTIN_ZONE_SQL (lib/heatkinds.js) through the
+// sideloaded zones read, so the statement the user reads is the one that runs. The Go zone reads
+// (GetZoneValues and friends) are the parity reference the tests compare to.
+function builtinZoneDef(kind) {
+  const sql = HEAT_BUILTIN_ZONE_SQL[kind];
+  if (!sql) throw new Error(`unknown zone type ${kind}`);
+  return sideloadDef({ kind: 'zones', sql });
+}
 export function getZoneValues(matchId, kind, filter) {
+  const scope = { kind: 'match', matchId };
   return metricValues.readRecordIn(`match:${matchId}`, 'GetZoneValues', { kind, filter: filter || {} }, () =>
-    AnalyticsService.GetZoneValues(matchId, kind, filter || {}),
+    getUserZoneValues(scope, builtinZoneDef(kind), filter || {}),
   );
 }
 export function getCareerZoneValues(steamId, map, kind, filter) {
+  const scope = { kind: 'career', steamId, window: 'all', map: map || 'all', side: 'all' };
   return metricValues.readRecordIn(`player:${steamId}`, 'GetCareerZoneValues', { map, kind, filter: filter || {} }, () =>
-    ProfileService.GetCareerZoneValues(steamId, map, kind, filter || {}),
+    getUserZoneValues(scope, builtinZoneDef(kind), filter || {}),
   );
 }
 export function getMapZoneValues(mapName, kind, filter) {
+  const scope = { kind: 'map', map: mapName };
   return metricValues.readRecordIn(`map:${mapName}`, 'GetMapZoneValues', { kind, filter: filter || {} }, () =>
-    MapService.GetMapZoneValues(mapName, kind, filter || {}),
+    getUserZoneValues(scope, builtinZoneDef(kind), filter || {}),
   );
 }
 // --- VoiceService (M4) -------------------------------------------------------
