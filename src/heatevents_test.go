@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 	"github.com/ChristianWSmith/spectra/internal/store/storetest"
@@ -103,7 +104,7 @@ func TestHeatEventsParityWithRaster(t *testing.T) {
 	for name, f := range filters {
 		for _, kind := range []string{"kills", "deaths", "damage", "smoke_thrown", "smoke_det", "kd"} {
 			want := bruteEventIDs(t, st, ids, kind, f, box)
-			got, err := heatEventList(st, ids, kind, f, box, 100000, 0)
+			got, err := heatEventList(st, heatTestScope, ids, kind, f, box, 100000, 0)
 			if err != nil {
 				t.Fatalf("%s/%s: %v", name, kind, err)
 			}
@@ -113,7 +114,7 @@ func TestHeatEventsParityWithRaster(t *testing.T) {
 			if len(got.Rows) != len(want) {
 				t.Errorf("%s/%s: rows=%d, brute=%d", name, kind, len(got.Rows), len(want))
 			}
-			all, err := heatEventList(st, ids, kind, f, huge, 100000, 0)
+			all, err := heatEventList(st, heatTestScope, ids, kind, f, huge, 100000, 0)
 			if err != nil {
 				t.Fatalf("%s/%s huge: %v", name, kind, err)
 			}
@@ -138,11 +139,11 @@ func TestHeatEventsAbsentRoundKeysAreOpen(t *testing.T) {
 	open := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
 	absent := HeatmapFilter{RoundFrom: 0, RoundTo: 0}
 	for _, kind := range []string{"kills", "deaths", "damage", "smoke_thrown", "smoke_det", "kd"} {
-		want, err := heatEventList(st, ids, kind, open, huge, 100000, 0)
+		want, err := heatEventList(st, heatTestScope, ids, kind, open, huge, 100000, 0)
 		if err != nil {
 			t.Fatalf("%s open: %v", kind, err)
 		}
-		got, err := heatEventList(st, ids, kind, absent, huge, 100000, 0)
+		got, err := heatEventList(st, heatTestScope, ids, kind, absent, huge, 100000, 0)
 		if err != nil {
 			t.Fatalf("%s absent: %v", kind, err)
 		}
@@ -162,7 +163,7 @@ func TestHeatEventsAbsentRoundKeysAreOpen(t *testing.T) {
 			t.Errorf("%s: absent round keys raster samples=%d, open=%d", kind, gotGrid.Samples, wantGrid.Samples)
 		}
 	}
-	bounded, err := heatEventList(st, ids, "kills", HeatmapFilter{RoundFrom: 0, RoundTo: 1}, huge, 100000, 0)
+	bounded, err := heatEventList(st, heatTestScope, ids, "kills", HeatmapFilter{RoundFrom: 0, RoundTo: 1}, huge, 100000, 0)
 	if err != nil {
 		t.Fatalf("bounded: %v", err)
 	}
@@ -175,7 +176,7 @@ func TestHeatEventsAbsentRoundKeysAreOpen(t *testing.T) {
 // labelled with the kind it was admitted under.
 func TestHeatEventsKDRowsCarryTheirKind(t *testing.T) {
 	st, ids := heatEventsFixture(t)
-	got, err := heatEventList(st, ids, "kd", HeatmapFilter{RoundFrom: -1, RoundTo: -1},
+	got, err := heatEventList(st, heatTestScope, ids, "kd", HeatmapFilter{RoundFrom: -1, RoundTo: -1},
 		HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}, 100, 0)
 	if err != nil {
 		t.Fatalf("kd: %v", err)
@@ -195,14 +196,14 @@ func TestHeatEventsLimitAndTotal(t *testing.T) {
 	st, ids := heatEventsFixture(t)
 	f := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
 	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
-	full, err := heatEventList(st, ids, "kills", f, huge, 100, 0)
+	full, err := heatEventList(st, heatTestScope, ids, "kills", f, huge, 100, 0)
 	if err != nil {
 		t.Fatalf("full: %v", err)
 	}
 	if full.Truncated || full.Total != 4 || len(full.Rows) != 4 {
 		t.Fatalf("full = total %d rows %d truncated %v, want 4/4/false", full.Total, len(full.Rows), full.Truncated)
 	}
-	cut, err := heatEventList(st, ids, "kills", f, huge, 2, 0)
+	cut, err := heatEventList(st, heatTestScope, ids, "kills", f, huge, 2, 0)
 	if err != nil {
 		t.Fatalf("cut: %v", err)
 	}
@@ -225,18 +226,18 @@ func TestHeatEventsOffsetPages(t *testing.T) {
 	st, ids := heatEventsFixture(t)
 	f := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
 	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
-	full, err := heatEventList(st, ids, "kills", f, huge, 100, 0)
+	full, err := heatEventList(st, heatTestScope, ids, "kills", f, huge, 100, 0)
 	if err != nil {
 		t.Fatalf("full: %v", err)
 	}
 	if full.Total != 4 || full.Offset != 0 {
 		t.Fatalf("full = total %d offset %d, want 4/0", full.Total, full.Offset)
 	}
-	first, err := heatEventList(st, ids, "kills", f, huge, 2, 0)
+	first, err := heatEventList(st, heatTestScope, ids, "kills", f, huge, 2, 0)
 	if err != nil {
 		t.Fatalf("first: %v", err)
 	}
-	second, err := heatEventList(st, ids, "kills", f, huge, 2, 2)
+	second, err := heatEventList(st, heatTestScope, ids, "kills", f, huge, 2, 2)
 	if err != nil {
 		t.Fatalf("second: %v", err)
 	}
@@ -259,7 +260,7 @@ func TestHeatEventsOffsetPages(t *testing.T) {
 			t.Fatalf("page two row %d does not continue page one", i)
 		}
 	}
-	after, err := heatEventList(st, ids, "kills", f, huge, 2, 4)
+	after, err := heatEventList(st, heatTestScope, ids, "kills", f, huge, 2, 4)
 	if err != nil {
 		t.Fatalf("after: %v", err)
 	}
@@ -281,7 +282,7 @@ func TestHeatEventsOffsetPages(t *testing.T) {
 // extracted_at, then id), so the rows of the lower match id come first.
 func TestHeatEventsOrder(t *testing.T) {
 	st, ids := heatEventsFixture(t)
-	got, err := heatEventList(st, ids, "kills", HeatmapFilter{RoundFrom: -1, RoundTo: -1},
+	got, err := heatEventList(st, heatTestScope, ids, "kills", HeatmapFilter{RoundFrom: -1, RoundTo: -1},
 		HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}, 100, 0)
 	if err != nil {
 		t.Fatalf("order: %v", err)
@@ -319,7 +320,7 @@ func TestHeatEventsOrder(t *testing.T) {
 // TestHeatEventsRefusesPresence: presence is a sample raster with no events.
 func TestHeatEventsRefusesPresence(t *testing.T) {
 	st, ids := heatEventsFixture(t)
-	if _, err := heatEventList(st, ids, "presence", HeatmapFilter{RoundFrom: -1, RoundTo: -1},
+	if _, err := heatEventList(st, heatTestScope, ids, "presence", HeatmapFilter{RoundFrom: -1, RoundTo: -1},
 		HeatmapBBox{}, 0, 0); err == nil {
 		t.Fatal("presence must be refused")
 	}
@@ -329,7 +330,7 @@ func TestHeatEventsRefusesPresence(t *testing.T) {
 // (the throw contract) and the thrower as attacker with the round side.
 func TestHeatEventsGrenadePayload(t *testing.T) {
 	st, ids := heatEventsFixture(t)
-	got, err := heatEventList(st, ids, "smoke_thrown", HeatmapFilter{RoundFrom: -1, RoundTo: -1},
+	got, err := heatEventList(st, heatTestScope, ids, "smoke_thrown", HeatmapFilter{RoundFrom: -1, RoundTo: -1},
 		HeatmapBBox{MinX: 0, MinY: 0, MaxX: 150, MaxY: 150}, 10, 0)
 	if err != nil {
 		t.Fatalf("smoke_thrown: %v", err)
@@ -381,7 +382,7 @@ func TestMatchHeatmapEventsOneMatch(t *testing.T) {
 	ms := &MatchService{st: st}
 	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
 	all := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
-	pooled, err := heatEventList(st, ids, "kills", all, huge, 1000, 0)
+	pooled, err := heatEventList(st, heatTestScope, ids, "kills", all, huge, 1000, 0)
 	if err != nil {
 		t.Fatalf("pooled list: %v", err)
 	}
@@ -455,7 +456,7 @@ func TestHeatEventsGrenadePairing(t *testing.T) {
 
 	// The box holds the first throw only (60,60); the second throw (80,80) is outside it.
 	first := HeatmapBBox{MinX: 55, MinY: 55, MaxX: 65, MaxY: 65}
-	thrown, err := heatEventList(st, []int64{id}, "flash_thrown", filter, first, 10, 0)
+	thrown, err := heatEventList(st, heatTestScope, []int64{id}, "flash_thrown", filter, first, 10, 0)
 	if err != nil || len(thrown.Rows) != 1 {
 		t.Fatalf("flash_thrown: rows=%d err=%v", len(thrown.Rows), err)
 	}
@@ -467,7 +468,7 @@ func TestHeatEventsGrenadePairing(t *testing.T) {
 		t.Fatalf("thrown row blast stats = flash %d affected %q", tr.FlashMs, tr.Affected)
 	}
 
-	det, err := heatEventList(st, []int64{id}, "flash_det", filter, all, 10, 0)
+	det, err := heatEventList(st, heatTestScope, []int64{id}, "flash_det", filter, all, 10, 0)
 	if err != nil || len(det.Rows) != 1 {
 		t.Fatalf("flash_det: rows=%d err=%v", len(det.Rows), err)
 	}
@@ -508,7 +509,7 @@ func TestHeatEventsStoredGrenadeLinkWins(t *testing.T) {
 	}
 	storetest.StampAnalyzed(t, st, id)
 	all := HeatmapBBox{MinX: -1000, MinY: -1000, MaxX: 1000, MaxY: 1000}
-	got, err := heatEventList(st, []int64{id}, "smoke_det", HeatmapFilter{RoundFrom: -1, RoundTo: -1}, all, 10, 0)
+	got, err := heatEventList(st, heatTestScope, []int64{id}, "smoke_det", HeatmapFilter{RoundFrom: -1, RoundTo: -1}, all, 10, 0)
 	if err != nil || len(got.Rows) != 1 {
 		t.Fatalf("smoke_det: rows=%d err=%v", len(got.Rows), err)
 	}
@@ -569,7 +570,7 @@ func TestHeatEventsCarryStoredZones(t *testing.T) {
 	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
 	list := func(kind string) []HeatmapEventRow {
 		t.Helper()
-		got, err := heatEventList(st, []int64{id}, kind, filter, huge, 100, 0)
+		got, err := heatEventList(st, heatTestScope, []int64{id}, kind, filter, huge, 100, 0)
 		if err != nil {
 			t.Fatalf("%s: %v", kind, err)
 		}
@@ -698,7 +699,7 @@ func TestHeatEventsKillShapedRowsCarryBothSides(t *testing.T) {
 	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
 	list := func(kind string) map[int64]HeatmapEventRow {
 		t.Helper()
-		got, err := heatEventList(st, []int64{id}, kind, filter, huge, 100, 0)
+		got, err := heatEventList(st, heatTestScope, []int64{id}, kind, filter, huge, 100, 0)
 		if err != nil {
 			t.Fatalf("%s: %v", kind, err)
 		}
@@ -791,14 +792,14 @@ func TestHeatEventsGrenadeLinksAreStoredOnly(t *testing.T) {
 	t.Run("current with zero stored links has no pairs", func(t *testing.T) {
 		st, id := flashPairingFixture(t, "ev-zero-links")
 		storetest.StampAnalyzed(t, st, id)
-		det, err := heatEventList(st, []int64{id}, "flash_det", filter, all, 10, 0)
+		det, err := heatEventList(st, heatTestScope, []int64{id}, "flash_det", filter, all, 10, 0)
 		if err != nil || len(det.Rows) != 1 {
 			t.Fatalf("flash_det: rows=%d err=%v", len(det.Rows), err)
 		}
 		if r := det.Rows[0]; r.ThrowPos != nil || r.ThrowTick != 0 || r.ThrowDetailJSON != "" {
 			t.Fatalf("det row paired with no stored link: throwPos=%v throwTick=%d", r.ThrowPos, r.ThrowTick)
 		}
-		thrown, err := heatEventList(st, []int64{id}, "flash_thrown", filter, all, 10, 0)
+		thrown, err := heatEventList(st, heatTestScope, []int64{id}, "flash_thrown", filter, all, 10, 0)
 		if err != nil || len(thrown.Rows) != 2 {
 			t.Fatalf("flash_thrown: rows=%d err=%v", len(thrown.Rows), err)
 		}
@@ -816,7 +817,7 @@ func TestHeatEventsGrenadeLinksAreStoredOnly(t *testing.T) {
 		if err := st.WriteDerivation(id, "GrenadeLinks", "stale", struct{}{}, store.Stamped[struct{}](nil)); err != nil {
 			t.Fatalf("stale stamp: %v", err)
 		}
-		got, err := heatEventList(st, []int64{id}, "flash_thrown", filter, all, 10, 0)
+		got, err := heatEventList(st, heatTestScope, []int64{id}, "flash_thrown", filter, all, 10, 0)
 		if err != nil {
 			t.Fatalf("flash_thrown: %v", err)
 		}
@@ -901,7 +902,7 @@ func TestZoneCountEqualsZoneClick(t *testing.T) {
 			box := huge
 			k := key
 			box.Zone = &k
-			got, err := heatEventList(st, []int64{id}, "he_thrown", filter, box, 100, 0)
+			got, err := heatEventList(st, heatTestScope, []int64{id}, "he_thrown", filter, box, 100, 0)
 			if err != nil {
 				t.Fatalf("zone %d click: %v", key, err)
 			}
@@ -953,7 +954,7 @@ func TestHeatZoneBBoxAgreesWithStoredLinkage(t *testing.T) {
 		k := key
 		box := huge
 		box.Zone = &k
-		got, err := heatEventList(st, []int64{id}, "he_thrown", filter, box, 100, 0)
+		got, err := heatEventList(st, heatTestScope, []int64{id}, "he_thrown", filter, box, 100, 0)
 		if err != nil {
 			t.Fatalf("zone %d click: %v", key, err)
 		}
@@ -963,6 +964,54 @@ func TestHeatZoneBBoxAgreesWithStoredLinkage(t *testing.T) {
 		for _, r := range got.Rows {
 			if r.Zone != z.Label {
 				t.Errorf("zone %d (%s) click returned a row stored as %q", key, z.Label, r.Zone)
+			}
+		}
+	}
+}
+
+// heatTestScope is the scope the fixture's lists read in: a career over every match the fixture
+// seeds (the statements bind only the match, so the scope names the lists' caller, not a filter).
+var heatTestScope = metrics.UserScope{Kind: metrics.UserScopeCareer, SteamID: "", Window: "all", Map: "all", Side: "all"}
+
+// TestHeatListStatementsMatchWalk is the parity check the statement list rests on: for every
+// kill-shaped kind, in each filter and box, the statement source lists exactly the rows the events
+// walk lists, in the same order with the same fields, and pages the same way. The walk is the
+// reference until it is retired; the pinned test below keeps the same rows after that.
+func TestHeatListStatementsMatchWalk(t *testing.T) {
+	st, ids := heatEventsFixture(t)
+	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
+	small := HeatmapBBox{MinX: 0, MinY: 0, MaxX: 150, MaxY: 150}
+	filters := map[string]HeatmapFilter{
+		"open":   {RoundFrom: -1, RoundTo: -1},
+		"band":   {RoundFrom: -1, RoundTo: -1, ZMin: pf(0), ZMax: pf(100)},
+		"team":   {RoundFrom: -1, RoundTo: -1, Team: "ct"},
+		"round":  {RoundFrom: 2, RoundTo: -1},
+		"player": {RoundFrom: -1, RoundTo: -1, SteamID: "200"},
+	}
+	boxes := map[string]HeatmapBBox{"huge": huge, "small": small}
+	for fname, f := range filters {
+		for bname, box := range boxes {
+			for _, kind := range []string{"kills", "deaths", "damage", "kd"} {
+				want, err := heatEventListFrom(st, heatTestScope, ids, kind, f, box, 100000, 0, heatListWalk)
+				if err != nil {
+					t.Fatalf("%s/%s/%s walk: %v", fname, bname, kind, err)
+				}
+				got, err := heatEventListFrom(st, heatTestScope, ids, kind, f, box, 100000, 0, heatListStatements)
+				if err != nil {
+					t.Fatalf("%s/%s/%s statements: %v", fname, bname, kind, err)
+				}
+				if bname == "huge" && fname == "open" && (want.Total == 0 || got.Total != want.Total) {
+					t.Fatalf("%s/%s: fixture lists %d rows on the walk and %d from statements; the parity needs rows", bname, kind, want.Total, got.Total)
+				}
+				if !reflect.DeepEqual(got, want) {
+					t.Errorf("%s/%s/%s: statement list differs from walk\n got=%+v\nwant=%+v", fname, bname, kind, got, want)
+				}
+				// Paging: the second page of two rows is the walk's second page.
+				gotP, _ := heatEventListFrom(st, heatTestScope, ids, kind, f, box, 2, 1, heatListStatements)
+				wantP, _ := heatEventListFrom(st, heatTestScope, ids, kind, f, box, 2, 1, heatListWalk)
+				if !reflect.DeepEqual(gotP, wantP) {
+					t.Errorf("%s/%s/%s: page differs from walk", fname, bname, kind)
+				}
 			}
 		}
 	}

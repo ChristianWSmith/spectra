@@ -214,7 +214,13 @@ type heatEventCand struct {
 // selection instead of losing the rows past the cap. Candidates are held in
 // a buffer trimmed to offset+limit, so memory is bounded by the page
 // position, not by the row count.
-func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilter, box HeatmapBBox, limit, offset int) (HeatmapEventList, error) {
+func heatEventList(st *store.Store, sc metrics.UserScope, matchIDs []int64, kind string, f HeatmapFilter, box HeatmapBBox, limit, offset int) (HeatmapEventList, error) {
+	return heatEventListFrom(st, sc, matchIDs, kind, f, box, limit, offset, heatListStatements)
+}
+
+// heatEventListFrom is heatEventList with the row source named: heatListStatements reads the
+// built-in statement rows (kills, deaths, damage, kd), heatListWalk the Go walk over the events.
+func heatEventListFrom(st *store.Store, sc metrics.UserScope, matchIDs []int64, kind string, f HeatmapFilter, box HeatmapBBox, limit, offset int, source heatListSource) (HeatmapEventList, error) {
 	if kind == "presence" || kind == heatmapKindComms {
 		return HeatmapEventList{}, errors.New(kind + " is a sample raster with no events; it has no event list")
 	}
@@ -285,31 +291,35 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 			buf = buf[:keep]
 		}
 	}
-	err = st.ForEachEventsForMatches(models.EventFilter{Kind: eventKind, SteamID: f.SteamID}, ids, func(batch []store.MatchEventRow) error {
-		for _, mr := range batch {
-			for ki, k := range kinds {
-				row, x, y, ok := admitEventPoint(mr, k, f, sideAt)
-				if !ok {
-					continue
-				}
-				z := pointZ(row, k)
-				if box.Zone != nil {
-					if zoneOf.Resolve(x, y, z) != *box.Zone {
+	if source == heatListStatements && heatStatementKind(kind) {
+		err = heatStatementWalk(st, sc, ids, kind, f, box, zoneOf, rank, sideAt, &buf, &out.Total, keep, trim)
+	} else {
+		err = st.ForEachEventsForMatches(models.EventFilter{Kind: eventKind, SteamID: f.SteamID}, ids, func(batch []store.MatchEventRow) error {
+			for _, mr := range batch {
+				for ki, k := range kinds {
+					row, x, y, ok := admitEventPoint(mr, k, f, sideAt)
+					if !ok {
 						continue
 					}
-				} else if !box.contains(x, y) {
-					continue
+					z := pointZ(row, k)
+					if box.Zone != nil {
+						if zoneOf.Resolve(x, y, z) != *box.Zone {
+							continue
+						}
+					} else if !box.contains(x, y) {
+						continue
+					}
+					out.Total++
+					buf = append(buf, heatEventCand{rank: rank[mr.MatchID], kindIdx: ki, mr: mr,
+						pt: HeatmapPoint{X: x, Y: y, Z: z}, kind: k})
 				}
-				out.Total++
-				buf = append(buf, heatEventCand{rank: rank[mr.MatchID], kindIdx: ki, mr: mr,
-					pt: HeatmapPoint{X: x, Y: y, Z: z}, kind: k})
 			}
-		}
-		if len(buf) > 2*keep {
-			trim()
-		}
-		return nil
-	})
+			if len(buf) > 2*keep {
+				trim()
+			}
+			return nil
+		})
+	}
 	if err != nil {
 		return out, err
 	}
@@ -753,7 +763,7 @@ func (s *MapService) GetMapHeatmapEvents(mapName, side, kind string, f HeatmapFi
 	if err != nil {
 		return HeatmapEventList{}, err
 	}
-	return heatEventList(s.st, ids, kind, f, box, limit, offset)
+	return heatEventList(s.st, metrics.UserScope{Kind: metrics.UserScopeMap, Map: mapName}, ids, kind, f, box, limit, offset)
 }
 
 // GetCareerHeatmapEvents lists the events inside a box of one career heatmap:
@@ -782,7 +792,7 @@ func (s *ProfileService) GetCareerHeatmapEvents(steamID, window, mapName, side, 
 	slices.Sort(ids)
 
 	f.SteamID = steamID
-	return heatEventList(s.st, ids, kind, f, box, limit, offset)
+	return heatEventList(s.st, metrics.UserScope{Kind: metrics.UserScopeCareer, SteamID: steamID, Window: window, Map: mapName, Side: side}, ids, kind, f, box, limit, offset)
 }
 
 // GetMatchHeatmapEvents lists the events inside a box of one match: the rows
@@ -799,5 +809,5 @@ func (s *MatchService) GetMatchHeatmapEvents(matchID int64, kind string, f Heatm
 	if !slices.Contains(ready, matchID) {
 		return HeatmapEventList{}, nil
 	}
-	return heatEventList(s.st, []int64{matchID}, kind, f, box, limit, offset)
+	return heatEventList(s.st, metrics.UserScope{Kind: metrics.UserScopeMatch, MatchID: matchID}, []int64{matchID}, kind, f, box, limit, offset)
 }
