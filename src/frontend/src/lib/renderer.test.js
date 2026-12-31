@@ -103,6 +103,7 @@ import {
   trackVerts,
   flightPointAt,
   DEATH_MARK,
+  pinMarkInside,
 } from './replay/renderer.js';
 import { dropEvidenceAt, dropWindow, buildDropWindows } from './replay/drops.js';
 import { actionIntervals } from './replay/bomb.js';
@@ -1473,13 +1474,21 @@ test('world layers follow the tick: smoke/fire, death X, C4 icon, bullet tracer,
     'the flashbang pop is gone after ~0.5 s (was 0.7 s)',
   );
 
+  // The ring's alpha at a tick: it fades over the animation (falloff), so it is lower later on.
+  const heRingAlpha = (from) => {
+    const e = since(from).find((x) => x.op === 'stroke' && String(x.strokeStyle).startsWith('rgba(224, 91, 91'));
+    return e ? Number(/, ([\d.]+)\)$/.exec(e.strokeStyle)[1]) : null;
+  };
+  mark = canvas.log.length;
+  engine.seekTick(737); // age = 0.578 s
+  r.draw();
+  const alphaEarly = heRingAlpha(mark);
   mark = canvas.log.length;
   engine.seekTick(777); // age = 1.203 s — still inside the HE ring
   r.draw();
-  assert.ok(
-    since(mark).some((e) => e.op === 'stroke' && String(e.strokeStyle).startsWith('rgba(224, 91, 91')),
-    'the HE ring expands for ~1.2 s',
-  );
+  const alphaLate = heRingAlpha(mark);
+  assert.ok(alphaLate !== null, 'the HE ring expands for ~1.2 s');
+  assert.ok(alphaEarly > alphaLate && alphaLate > 0 && alphaLate < 0.1, `the HE ring fades over its animation (${alphaEarly} then ${alphaLate})`);
   mark = canvas.log.length;
   engine.seekTick(790); // age = 1.406 s — past the shortened 1.3 s ring
   r.draw();
@@ -3354,6 +3363,95 @@ test('last-seen question mark: the glyph takes the dead marker size and outline,
   const hook = since.find((e) => e.op === 'arc' && e.args[2] === 4);
   assert.ok(hook, 'the hook arc (radius 4)');
   assert.ok(Math.abs(hook.args[0] - dot.args[0]) < 1e-6 && Math.abs(hook.args[1] - (dot.args[1] - 3)) < 1e-6, 'the mark is centred on the dot at its last-seen position');
+  r.destroy();
+});
+
+test('question mark: pinned inside the canvas, so its dot at the bottom is never cut off', () => {
+  // The mark is drawn from the hook's centre (anchor = hook y + 3); its ink reaches the death X's
+  // half plus half the outline past the anchor, top and bottom. The camera is panned and the canvas
+  // height swept so the last-seen spot crosses the bottom edge; the drawn box is measured from the
+  // recorded hook arc at each step.
+  const ink = DEATH_MARK.half + DEATH_MARK.outlineWidth / 2;
+  let drawn = 0;
+  for (const H of [240, 300, 360, 420]) {
+    for (let pan = -400; pan <= 400; pan += 20) {
+      headlessGlobals();
+      const data = synthStore(1300, 2);
+      const engine = createEngine(data, 64);
+      const canvas = recordingCanvas(800, H);
+      const r = createRenderer(canvas, {
+        engine,
+        data,
+        players: [
+          { steamId: '1', name: 'alice', side: 'ct' },
+          { steamId: '2', name: 'bob', side: 't' },
+        ],
+      });
+      r.setVoices({ colors: ['#84C8ED', '#009A7D'] });
+      r.resize();
+      r.setCameraMode('free');
+      r.setTeamTint((slot) => (slot === 0 ? 'hidden' : 'shown'));
+      r.setEnemyRanges((slot) => (slot === 0 ? [{ start_tick: 100, end_tick: 200 }] : []));
+      if (pan) r.panBy(0, pan);
+      const mark = canvas.log.length;
+      engine.seekTick(201);
+      r.draw();
+      const hook = canvas.log.slice(mark).find((e) => e.op === 'arc' && e.args[2] === 4);
+      if (hook) {
+        drawn++;
+        const anchorY = hook.args[1] + 3;
+        assert.ok(anchorY - ink >= 0, `H=${H} pan=${pan}: the top ink ${anchorY - ink} is inside the canvas`);
+        assert.ok(anchorY + ink <= H, `H=${H} pan=${pan}: the bottom ink ${anchorY + ink} is inside the canvas`);
+      }
+      r.destroy();
+    }
+  }
+  assert.ok(drawn > 0, 'the sweep draws the mark');
+});
+
+test('pinMarkInside: a spot inside stays put; one past an edge is held a full ink half inside it', () => {
+  const ink = DEATH_MARK.half + DEATH_MARK.outlineWidth / 2;
+  assert.equal(pinMarkInside(100, 200), 100);
+  assert.equal(pinMarkInside(199, 200), 200 - ink);
+  assert.equal(pinMarkInside(-40, 200), ink);
+  assert.equal(pinMarkInside(5, 10), 5, 'a canvas too small to hold the mark centres it');
+});
+
+test('sound pulse: a hidden player’s sound is not drawn while a shown-team player sees them', () => {
+  // alice (slot 0, hidden) is seen by the shown team through [100, 200]. A sound she makes at tick 190
+  // draws no red bloom at 195 (she is seen); at 205 she is out of sight and the same sound draws one.
+  // The red arcs are counted with and without the cue: the player's own red dot is in both counts.
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, {
+    engine,
+    data,
+    players: [
+      { steamId: '1', name: 'alice', side: 'ct' },
+      { steamId: '2', name: 'bob', side: 't' },
+    ],
+  });
+  r.setVoices({ colors: ['#84C8ED', '#009A7D'] });
+  r.setSoundPulseGate(() => true);
+  r.resize();
+  r.setCameraMode('free');
+  r.setTeamTint((slot) => (slot === 0 ? 'hidden' : 'shown'));
+  r.setEnemyRanges((slot) => (slot === 0 ? [{ start_tick: 100, end_tick: 200 }] : []));
+  const cue = [{ tick: 190, steamId: '1', bucket: 'utility', name: 'HE Grenade', pos: { x: 0, y: 0, z: 0 } }];
+  const redArcs = (tick) => {
+    const mark = canvas.log.length;
+    engine.seekTick(tick);
+    r.draw();
+    return canvas.log.slice(mark).filter((e) => e.op === 'arc' && /223,\s*28,\s*27|#DF1C1B/i.test(String(e.strokeStyle))).length;
+  };
+  r.setPlayerSoundCues(() => []);
+  const base195 = redArcs(195);
+  const base205 = redArcs(205);
+  r.setPlayerSoundCues(() => cue);
+  assert.equal(redArcs(195), base195, 'seen by the shown team: the sound cue draws nothing');
+  assert.ok(redArcs(205) > base205, 'out of sight: the hidden player’s sound cue draws');
   r.destroy();
 });
 
