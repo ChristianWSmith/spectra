@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { fmtPercent, S } from 'spectra/helpers';
   import { EmptyTableRow, MetricCell, MetricTd } from 'spectra/helpers';
   import { WeaponCell, liveIconManifest } from 'spectra/helpers';
@@ -110,50 +111,48 @@
 
 <div>
   <h2>{S.profilePanels.weaponsHeading}</h2>
-  <div class="table-scroll">
-    <table class="data-table prof-weapons">
-      <thead>
+  <DataTable class="prof-weapons">
+    {#snippet thead()}
+      <tr>
+        <SortTh label={S.profiles.thWeapon} ariaSort={head.ariaSort('weapon')} active={head.key === 'weapon'} desc={head.desc} onclick={() => head.onSort('weapon')} />
+        {#each SHOWN as name (name)}
+          <SortTh label={LABEL[name]} cls="num" title={defs.get(name)?.doc} ariaSort={head.ariaSort(name)} active={head.key === name} desc={head.desc} onclick={() => head.onSort(name)} />
+        {/each}
+        {#each HIT_GROUPS as [group, label] (group)}
+          <SortTh label={label} cls="num" title={defs.get(HIT)?.doc} ariaSort={head.ariaSort(`hit:${group}`)} active={head.key === `hit:${group}`} desc={head.desc} onclick={() => head.onSort(`hit:${group}`)} />
+        {/each}
+      </tr>
+    {/snippet}
+    {#snippet tbody()}
+      {#each rows as w (w)}
         <tr>
-          <SortTh label={S.profiles.thWeapon} ariaSort={head.ariaSort('weapon')} active={head.key === 'weapon'} desc={head.desc} onclick={() => head.onSort('weapon')} />
+          <td class="mono"><WeaponCell name={w} manifest={icons} /></td>
           {#each SHOWN as name (name)}
-            <SortTh label={LABEL[name]} cls="num" title={defs.get(name)?.doc} ariaSort={head.ariaSort(name)} active={head.key === name} desc={head.desc} onclick={() => head.onSort(name)} />
+            {const p = $derived(cellFor(name, w))}
+            <MetricTd pres={p} format={fmtPercent} />
           {/each}
           {#each HIT_GROUPS as [group, label] (group)}
-            <SortTh label={label} cls="num" title={defs.get(HIT)?.doc} ariaSort={head.ariaSort(`hit:${group}`)} active={head.key === `hit:${group}`} desc={head.desc} onclick={() => head.onSort(`hit:${group}`)} />
+            {const dim = $derived(hitDims.get(w)?.get(group) ?? '')}
+            {const pres = $derived(cellFor(HIT, dim))}
+            {const pie = $derived(valueOrNull(pres))}
+            <td class="num">
+              {#if pie != null}
+                <svg class="prof-pie" viewBox="0 0 36 36" role="img" aria-label="{label}: {fmtPercent(pie)}">
+                  <title>{label}: {fmtPercent(pie)}</title>
+                  <circle class="prof-pie-track" cx="18" cy="18" r="15.915" />
+                  <circle class="prof-pie-slice" cx="18" cy="18" r="15.915" pathLength="100" stroke-dasharray="{pie} 100" transform="rotate(-90 18 18)" />
+                </svg>
+              {:else}
+                <MetricCell {pres} format={fmtPercent} />
+              {/if}
+            </td>
           {/each}
         </tr>
-      </thead>
-      <tbody>
-        {#each rows as w (w)}
-          <tr>
-            <td class="mono"><WeaponCell name={w} manifest={icons} /></td>
-            {#each SHOWN as name (name)}
-              {const p = $derived(cellFor(name, w))}
-              <MetricTd pres={p} format={fmtPercent} />
-            {/each}
-            {#each HIT_GROUPS as [group, label] (group)}
-              {const dim = $derived(hitDims.get(w)?.get(group) ?? '')}
-              {const pres = $derived(cellFor(HIT, dim))}
-              {const pie = $derived(valueOrNull(pres))}
-              <td class="num">
-                {#if pie != null}
-                  <svg class="prof-pie" viewBox="0 0 36 36" role="img" aria-label="{label}: {fmtPercent(pie)}">
-                    <title>{label}: {fmtPercent(pie)}</title>
-                    <circle class="prof-pie-track" cx="18" cy="18" r="15.915" />
-                    <circle class="prof-pie-slice" cx="18" cy="18" r="15.915" pathLength="100" stroke-dasharray="{pie} 100" transform="rotate(-90 18 18)" />
-                  </svg>
-                {:else}
-                  <MetricCell {pres} format={fmtPercent} />
-                {/if}
-              </td>
-            {/each}
-          </tr>
-        {:else}
-          {#if !table.pendingOf(SEEDS)}<EmptyTableRow colspan={COLSPAN} {empty} text={S.profiles.noWeapons} />{/if}
-        {/each}
-      </tbody>
-    </table>
-  </div>
+      {:else}
+        {#if !table.pendingOf(SEEDS)}<EmptyTableRow colspan={COLSPAN} {empty} text={S.profiles.noWeapons} />{/if}
+      {/each}
+    {/snippet}
+  </DataTable>
   <LoadMore {pager} total={weapons.length} />
 </div>
 

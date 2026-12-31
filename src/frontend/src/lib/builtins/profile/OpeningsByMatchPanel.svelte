@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { LoadMore, createPager, S, fmtMetric, whileCurrent, liveMetrics, MetricTd, EmptyTableRow, openMatch, openRow, MatchCells } from 'spectra/helpers';
   import { historyRead, matchCell } from 'spectra/helpers';
   // Openings by match (builtin profile panel, DESIGN 5.8 P4): the per-match opening
@@ -55,47 +56,45 @@
 
 <div class="prof-openings-bymatch">
   <h2>{S.profilePanels.openingsByMatchHeading}</h2>
-  <div class="table-scroll">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th scope="col">{S.heatmaps.listColMatch}</th>
-          <th scope="col">{S.profiles.thMap}</th>
-          <th scope="col" title={S.profiles.importedTitle}>{S.profiles.thImported}</th>
-          <th scope="col" class="num" title={matchDefs.get('match_opening_attempt_pct')?.doc}>{S.profilePanels.thAttemptRate}</th>
-          <th scope="col" class="num" title={matchDefs.get('match_opening_success_rate')?.doc}>{S.profilePanels.thSuccessRate}</th>
-          <th scope="col" class="num" title={matchDefs.get('match_opening_death_rate')?.doc}>{S.profilePanels.thDeathRate}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {#each rows as h, i (i)}
-          <tr
-            class="clickable"
-            tabindex="0"
-            title={S.fill(S.profiles.openMatchRow, { id: h.matchId })}
-            {...openRow(() => openMatch(spectra, h.matchId))}
-          >
-            <MatchCells
-              ctName={h.ctName}
-              tName={h.tName}
-              scoreCt={h.scoreCT}
-              scoreT={h.scoreT}
-              map={h.map}
-              extractedAt={h.extractedAt}
-              navigate={spectra.navigate}
+  <DataTable>
+    {#snippet thead()}
+      <tr>
+        <th scope="col">{S.heatmaps.listColMatch}</th>
+        <th scope="col">{S.profiles.thMap}</th>
+        <th scope="col" title={S.profiles.importedTitle}>{S.profiles.thImported}</th>
+        <th scope="col" class="num" title={matchDefs.get('match_opening_attempt_pct')?.doc}>{S.profilePanels.thAttemptRate}</th>
+        <th scope="col" class="num" title={matchDefs.get('match_opening_success_rate')?.doc}>{S.profilePanels.thSuccessRate}</th>
+        <th scope="col" class="num" title={matchDefs.get('match_opening_death_rate')?.doc}>{S.profilePanels.thDeathRate}</th>
+      </tr>
+    {/snippet}
+    {#snippet tbody()}
+      {#each rows as h, i (i)}
+        <tr
+          class="clickable"
+          tabindex="0"
+          title={S.fill(S.profiles.openMatchRow, { id: h.matchId })}
+          {...openRow(() => openMatch(spectra, h.matchId))}
+        >
+          <MatchCells
+            ctName={h.ctName}
+            tName={h.tName}
+            scoreCt={h.scoreCT}
+            scoreT={h.scoreT}
+            map={h.map}
+            extractedAt={h.extractedAt}
+            navigate={spectra.navigate}
+          />
+          {#each MATCH_RATES as name (name)}
+            <MetricTd
+              pres={stored(h, name)}
+              format={(v) => fmtMetric(v, 'percent')}
             />
-            {#each MATCH_RATES as name (name)}
-              <MetricTd
-                pres={stored(h, name)}
-                format={(v) => fmtMetric(v, 'percent')}
-              />
-            {/each}
-          </tr>
-        {:else}
-          {#if historyDone}<EmptyTableRow colspan={6} text={S.profilePanels.noOpenings} />{/if}
-        {/each}
-      </tbody>
-    </table>
-  </div>
+          {/each}
+        </tr>
+      {:else}
+        {#if historyDone}<EmptyTableRow colspan={6} text={S.profilePanels.noOpenings} />{/if}
+      {/each}
+    {/snippet}
+  </DataTable>
   <LoadMore {pager} total={history.length} />
 </div>

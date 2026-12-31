@@ -399,7 +399,8 @@
   {const rSide = $derived(sideOf(r, 't'))}
   {const L = $derived(g && g.state === 'value' ? teamGear(g.value, lSide) : null)}
   {const R = $derived(g && g.state === 'value' ? teamGear(g.value, rSide) : null)}
-  <table class="data-table econ-gear">
+  <DataTable class="econ-gear">
+    {#snippet lead()}
     <caption class="sr-only">{S.economy.gearCaption}</caption>
     <colgroup>
       <col class="econ-gear-name-col" />
@@ -409,7 +410,8 @@
       <col class="econ-gear-val-col" />
       <col class="econ-gear-name-col" />
     </colgroup>
-    <thead>
+    {/snippet}
+    {#snippet thead()}
       <tr>
         <th scope="col" class="econ-gear-ct {teamClass('ct')}" title={teamName('ct')}><span class="econ-col-team">{teamName('ct')}</span></th>
         <th scope="col" class="num econ-gear-ct">{S.economy.gearColValue}</th>
@@ -418,8 +420,8 @@
         <th scope="col" class="econ-gear-t">{S.economy.gearColValue}</th>
         <th scope="col" class="econ-gear-t {teamClass('t')}" title={teamName('t')}><span class="econ-col-team">{teamName('t')}</span></th>
       </tr>
-    </thead>
-    <tbody>
+    {/snippet}
+    {#snippet tbody()}
       {#if g && g.state === 'value'}
         {#each gearPairs(L.roster, R.roster) as p, i (i)}
           <tr>
@@ -455,8 +457,8 @@
           <td colspan="6" class="econ-gear-state"><Slot read={g} fallback={S.economy.gearNone} /></td>
         </tr>
       {/if}
-    </tbody>
-  </table>
+    {/snippet}
+  </DataTable>
 {/snippet}
 
 <div>
@@ -604,7 +606,7 @@
      the name and value columns take a fixed share (names wrap), the two loadout columns
      share the rest equally, so each half is exactly half the table whatever the content.
      Loadouts wrap between items; an item's icon and count never split. */
-  .econ-gear {
+  :global(.econ-gear) {
     width: 100%;
     max-width: 76em;
     margin-inline: auto;
@@ -616,35 +618,35 @@
   .econ-gear-val-col {
     width: 11%;
   }
-  .econ-gear th,
-  .econ-gear td {
+  :global(.econ-gear) th,
+  :global(.econ-gear) td {
     overflow-wrap: anywhere;
   }
-  .econ-gear th {
+  :global(.econ-gear) th {
     white-space: normal;
   }
-  .econ-gear td.mono {
+  :global(.econ-gear) td.mono {
     white-space: nowrap;
   }
   /* A long player name wraps inside its column (the shared name-link button is nowrap). */
-  .econ-gear .name-link {
+  :global(.econ-gear) .name-link {
     white-space: normal;
     text-align: inherit;
     max-width: 100%;
   }
-  .econ-gear th.econ-gear-ct,
-  .econ-gear td.econ-gear-ct {
+  :global(.econ-gear) th.econ-gear-ct,
+  :global(.econ-gear) td.econ-gear-ct {
     text-align: right;
   }
-  .econ-gear th.econ-gear-t,
-  .econ-gear td.econ-gear-t {
+  :global(.econ-gear) th.econ-gear-t,
+  :global(.econ-gear) td.econ-gear-t {
     text-align: left;
   }
   /* The gap at the midline: each loadout keeps clear of the other half. */
-  .econ-gear .econ-gear-ct.econ-gear-loadout {
+  :global(.econ-gear) .econ-gear-ct.econ-gear-loadout {
     padding-right: 1.25rem;
   }
-  .econ-gear .econ-gear-t.econ-gear-loadout {
+  :global(.econ-gear) .econ-gear-t.econ-gear-loadout {
     padding-left: 1.25rem;
   }
   /* A loadout cell: two lines at most (guns and armour, then the rest), each drawn only when

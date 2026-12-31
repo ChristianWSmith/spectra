@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { PendingDot, TeamBlock, ProfileLink, teamNameOf, teamBlocks, PENDING_PRES, duelsSource } from 'spectra/helpers';
   import { dimPres, matchPres, teamClass, sideClassOf, MetricTd, DASH, fmtMetric, isSteam, S } from 'spectra/helpers';
   // The Combat tab's Openings subtab (M6, DESIGN 6.8; CR-052): one row per player, with the stored opening attempt,
@@ -34,9 +35,8 @@
 
 <div class="comb-sec">
 <div class="comb-sec">
-  <div class="table-scroll">
-    <table class="data-table freeze-first openings-table">
-      <thead>
+    <DataTable class="freeze-first openings-table">
+      {#snippet thead()}
         <tr>
           <th scope="col" rowspan="2">{S.match.colName}</th>
           {#each RATES as c (c.metric)}
@@ -52,7 +52,8 @@
             <th scope="col" class="num {sideClassOf(s.key)}" title={data.sideUnits.get(SIDE_METRICS[1])?.doc || SIDE_METRICS[1]}>{S.combat.thDeaths}</th>
           {/each}
         </tr>
-      </thead>
+      {/snippet}
+      {#snippet sections()}
       {#each blocks as b (b.side)}
         <TeamBlock side={b.side} colspan={1 + RATES.length + SIDES.length * 2}>
           {#snippet head()}{b.side === '' ? S.match.rosterOther : teamOf(b.side)}{/snippet}
@@ -81,8 +82,8 @@
           <tr><td colspan={1 + RATES.length + SIDES.length * 2}><PendingDot box /></td></tr>
         </tbody>
       {/if}
-    </table>
-  </div>
+      {/snippet}
+    </DataTable>
 </div>
 </div>
 

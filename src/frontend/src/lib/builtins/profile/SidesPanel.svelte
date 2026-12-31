@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { fmt1, fmt2, fmtInt, fmtPercent, S } from 'spectra/helpers';
   import { EmptyTableRow, SideChip } from 'spectra/helpers';
   import { splitTable, dimsOf } from 'spectra/helpers';
@@ -35,35 +36,33 @@
 
 <div class="prof-sides">
   <h2>{S.profiles.sidesHeading}</h2>
-  <div class="table-scroll">
-    <table class="data-table">
-      <thead>
+  <DataTable>
+    {#snippet thead()}
+      <tr>
+        <th scope="col">{S.profiles.thSide}</th>
+        <th scope="col" class="num" title={defs.get('career_side_rounds')?.doc}>{S.profiles.thRounds}</th>
+        <th scope="col" class="num" title={defs.get('career_side_win_pct')?.doc}>{S.profiles.thWinPct}</th>
+        <th scope="col" class="num" title={defs.get('career_side_adr')?.doc}>{S.profiles.thAdr}</th>
+        <th scope="col" class="num" title={defs.get('career_side_apr')?.doc}>{S.profiles.thApr}</th>
+        <th scope="col" class="num" title={defs.get('career_side_kast')?.doc}>{S.profiles.thKast}</th>
+        <th scope="col" class="num" title={defs.get('career_side_kd')?.doc}>{S.profiles.colKdHead}</th>
+        <th scope="col" class="num" title={defs.get('career_side_kpr')?.doc}>{S.profiles.thKpr}</th>
+        <th scope="col" class="num" title={defs.get('career_side_dpr')?.doc}>{S.profiles.thDpr}</th>
+      </tr>
+    {/snippet}
+    {#snippet tbody()}
+      {#each sideRows as side (side)}
+        {const c = $derived((name) => cellFor(name, side))}
         <tr>
-          <th scope="col">{S.profiles.thSide}</th>
-          <th scope="col" class="num" title={defs.get('career_side_rounds')?.doc}>{S.profiles.thRounds}</th>
-          <th scope="col" class="num" title={defs.get('career_side_win_pct')?.doc}>{S.profiles.thWinPct}</th>
-          <th scope="col" class="num" title={defs.get('career_side_adr')?.doc}>{S.profiles.thAdr}</th>
-          <th scope="col" class="num" title={defs.get('career_side_apr')?.doc}>{S.profiles.thApr}</th>
-          <th scope="col" class="num" title={defs.get('career_side_kast')?.doc}>{S.profiles.thKast}</th>
-          <th scope="col" class="num" title={defs.get('career_side_kd')?.doc}>{S.profiles.colKdHead}</th>
-          <th scope="col" class="num" title={defs.get('career_side_kpr')?.doc}>{S.profiles.thKpr}</th>
-          <th scope="col" class="num" title={defs.get('career_side_dpr')?.doc}>{S.profiles.thDpr}</th>
+          <td><SideChip {side} /></td>
+          {#each [['career_side_rounds', fmtInt], ['career_side_win_pct', fmtPercent], ['career_side_adr', fmt1], ['career_side_apr', fmt2], ['career_side_kast', fmtPercent], ['career_side_kd', fmt2], ['career_side_kpr', fmt2], ['career_side_dpr', fmt2]] as [name, fmt] (name)}
+            {const p = $derived(c(name))}
+            <MetricTd pres={p} format={(v) => fmt(v)} />
+          {/each}
         </tr>
-      </thead>
-      <tbody>
-        {#each sideRows as side (side)}
-          {const c = $derived((name) => cellFor(name, side))}
-          <tr>
-            <td><SideChip {side} /></td>
-            {#each [['career_side_rounds', fmtInt], ['career_side_win_pct', fmtPercent], ['career_side_adr', fmt1], ['career_side_apr', fmt2], ['career_side_kast', fmtPercent], ['career_side_kd', fmt2], ['career_side_kpr', fmt2], ['career_side_dpr', fmt2]] as [name, fmt] (name)}
-              {const p = $derived(c(name))}
-              <MetricTd pres={p} format={(v) => fmt(v)} />
-            {/each}
-          </tr>
-        {:else}
-          <EmptyTableRow colspan={9} {empty} text={S.profiles.noSides} />
-        {/each}
-      </tbody>
-    </table>
-  </div>
+      {:else}
+        <EmptyTableRow colspan={9} {empty} text={S.profiles.noSides} />
+      {/each}
+    {/snippet}
+  </DataTable>
 </div>

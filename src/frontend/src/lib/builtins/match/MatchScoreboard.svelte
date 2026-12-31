@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { Slot } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { markBestFn, teamBlocks, TeamBlock, reportSlot, directionTone, toggleSortStack, metricTitle, PENDING_READ, directionNames } from 'spectra/helpers';
@@ -219,7 +220,7 @@
   }
 </script>
 
-<div class="table-scroll">
+<div>
     <div class="scoreboard-filters" role="group" aria-label={S.match.scoreFiltersAria}>
       <label>
         {S.match.scoreSideLabel}
@@ -230,15 +231,16 @@
         </select>
       </label>
     </div>
-    <table class="data-table freeze-first scoreboard">
-      <thead>
+    <DataTable class="freeze-first scoreboard">
+      {#snippet thead()}
         <tr>
           <SortTh label={S.match.colName} cls="num" ariaSort={ariaSort('name')} active={sortKey === 'name'} desc={sortDesc} onclick={() => toggleSort('name')} />
           {#each COLUMNS as c (c.metric)}
             <SortTh label={headerOf(c)} cls="num" title={metricTitle(byMetric.get(c.metric), c.metric)} ariaSort={ariaSort(c.metric)} active={sortKey === c.metric} desc={sortDesc} onclick={() => toggleSort(c.metric)} />
           {/each}
         </tr>
-      </thead>
+      {/snippet}
+      {#snippet sections()}
       {#each blocks as b (b.side)}
         <TeamBlock side={b.side} colspan={COLUMNS.length + 1}>
           {#snippet head()}
@@ -274,7 +276,8 @@
           {/each}
         </TeamBlock>
       {/each}
-    </table>
+      {/snippet}
+    </DataTable>
 </div>
 
 <style>
@@ -296,7 +299,7 @@
   :global(.scoreboard tr.team-head th) {
     padding-top: 0.6rem;
   }
-  .scoreboard .team-score {
+  :global(.scoreboard) .team-score {
     margin-left: 0.6rem;
     font-variant-numeric: tabular-nums;
   }

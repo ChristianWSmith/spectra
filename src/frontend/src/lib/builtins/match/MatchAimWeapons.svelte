@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { PendingDot, Slot } from 'spectra/helpers';
   import { ProfileLink, TeamBlock } from 'spectra/helpers';
   import { markBestFn, bestDimMarks, isBestDim, dimNumber, metricTitle, teamBlocks, sortedRoster, directionNames } from 'spectra/helpers';
@@ -157,21 +158,22 @@
 </script>
 
 <div class="aim-view">
-  <div class="table-scroll">
+  <div>
       {#if !weaponsReady}
         <p class="muted"><PendingDot box /></p>
       {:else if data.weaponPlayers.length === 0}
         <p class="muted">{S.match.aimNoWeapons}</p>
       {:else}
-        <table class="data-table freeze-first aim-weapon-table">
-          <thead>
+        <DataTable class="freeze-first aim-weapon-table">
+          {#snippet thead()}
             <tr>
               <th scope="col">{S.match.colName}</th>
               {#each WEAPON_COLUMNS as c (c.metric)}
                 <th scope="col" class="num" aria-label={c.label} title={metricTitle(data.byWeapon.get(c.metric), c.metric, c.label)}>{c.short}</th>
               {/each}
             </tr>
-          </thead>
+          {/snippet}
+          {#snippet sections()}
           {#each teamBlocks(data.weaponPlayers) as b (b.side)}
             <TeamBlock side={b.side} colspan={1 + WEAPON_COLUMNS.length} cls="weapon-team-block">
               {#snippet head()}<Slot read={headRead(b.side)} />{/snippet}
@@ -227,21 +229,22 @@
               {/each}
             </TeamBlock>
           {/each}
-        </table>
+          {/snippet}
+        </DataTable>
       {/if}
   </div>
 </div>
 
 <style>
-  .aim-weapon-table tr.weapon-type-head th {
+  :global(.aim-weapon-table) tr.weapon-type-head th {
     text-align: left;
     font-weight: 600;
   }
-  .aim-weapon-table td.weapon-cell {
+  :global(.aim-weapon-table) td.weapon-cell {
     padding-left: 1.25rem;
   }
   /* The player's summary cells (the totals and time values) are muted against the weapon rows beneath them. */
-  .aim-weapon-table tr.player-row td.num {
+  :global(.aim-weapon-table) tr.player-row td.num {
     color: var(--muted, currentColor);
   }
 </style>

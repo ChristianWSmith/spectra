@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { PendingDot, TeamBlock, ProfileLink, MetricTd } from 'spectra/helpers';
   import { teamNameOf, markBestFn, metricTitle, onceReporter, PENDING_PRES, sortedRoster, teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, SQL_ROSTER, SQL_TEAMS, S, fmtMetric, isSteam } from 'spectra/helpers';
@@ -73,16 +74,16 @@
 </script>
 
 <div class="comb-sec">
-  <div class="table-scroll">
-    <table class="data-table freeze-first trades-table">
-      <thead>
+    <DataTable class="freeze-first trades-table">
+      {#snippet thead()}
         <tr>
           <th scope="col">{S.match.colName}</th>
           {#each COLUMNS as c (c.metric)}
             <th scope="col" class="num" title={metricTitle(byMetric.get(c.metric), c.metric)}>{headerOf(c)}</th>
           {/each}
         </tr>
-      </thead>
+      {/snippet}
+      {#snippet sections()}
       {#each blocks as b (b.side)}
         <TeamBlock side={b.side} colspan={COLUMNS.length + 1}>
           {#snippet head()}{headOf(b.side)}{/snippet}
@@ -115,8 +116,8 @@
           <tr><td colspan={COLUMNS.length + 1}><PendingDot box /></td></tr>
         </tbody>
       {/if}
-    </table>
-  </div>
+      {/snippet}
+    </DataTable>
 </div>
 
 <style>
