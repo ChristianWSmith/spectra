@@ -201,3 +201,40 @@ func TestUserZoneEventsList(t *testing.T) {
 		t.Error("a heatmap kind with an events statement was accepted")
 	}
 }
+
+// The worked zones example of the user guide (the zones view on the Profile): its statement and its
+// events statement must pass the gate and run, with the view's filter binds, over the scope.
+const userGuideZoneKills = `SELECT e.attacker AS subject_key, m.map || '|' || ez.zone_key AS dim, COUNT(*) AS value
+	FROM events e JOIN matches m ON m.id = e.match_id
+	JOIN event_zones ez ON ez.match_id = e.match_id AND ez.src = 'event' AND ez.seq = e.seq AND ez.role = 'attacker'
+	WHERE e.kind = 'kill' AND e.attacker <> '' AND ez.zone_key IS NOT NULL
+	AND (:round_from IS NULL OR e.round >= :round_from) AND (:round_to IS NULL OR e.round <= :round_to)
+	AND (:steam_id IS NULL OR e.attacker = :steam_id)
+	AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) sr
+		WHERE json_extract(sr.value, '$[0]') = e.match_id AND json_extract(sr.value, '$[1]') = e.round
+		AND json_extract(sr.value, '$[2]') = e.attacker))
+	GROUP BY e.attacker, dim`
+
+func TestUserGuideZoneExampleRuns(t *testing.T) {
+	st := openUserScopeStore(t, "userevents-guide")
+	us := &UserKindService{st: st}
+	mapScope := metrics.UserScope{Kind: metrics.UserScopeMap, Map: "de_test"}
+	def := UserKindDef{Kind: UserKindZones, Positive: userGuideZoneKills, Events: userKillEvents}
+	rows, err := us.GetUserZoneValues(mapScope, def, HeatmapFilter{RoundFrom: -1, RoundTo: -1})
+	if err != nil {
+		t.Fatalf("the guide's zones statement: %v", err)
+	}
+	if len(rows) != 0 {
+		t.Fatalf("the fixture has no zone linkages, so the guide's statement reads none: %+v", rows)
+	}
+	binds, err := us.UserZoneFilters(def)
+	if err != nil {
+		t.Fatalf("UserZoneFilters: %v", err)
+	}
+	if strings.Join(binds, ",") != ":round_from,:round_to,:side_rounds,:steam_id" {
+		t.Fatalf("the guide's filters %v", binds)
+	}
+	if _, err := us.GetUserZoneEvents(mapScope, def, "de_test|1", HeatmapFilter{RoundFrom: -1, RoundTo: -1}, 0, 0); err != nil {
+		t.Fatalf("the guide's events statement: %v", err)
+	}
+}

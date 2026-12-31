@@ -258,7 +258,18 @@ const harnessMapSrc = `<script>
 <MapHeatmaps {spectra} {context} />`;
 compileTo(harnessMapSrc, 'harness-map.svelte', join(dir, 'harness-map.js'));
 
+// A custom view on the Profile or the Map: the component's own heatmap kind, listed under its
+// group, on the card with the view's list scope (the drill's scope). The scope and the view's map
+// are the view's props, so one harness serves both surfaces.
+const harnessViewSrc = `<script>
+  import HeatmapCard from './components/HeatmapCard.js';
+  let { spectra, generate, listScope, map } = $props();
+</script>
+<HeatmapCard {spectra} {generate} {map} {listScope} registryKey={'heat-view-' + (listScope ? listScope.kind : 'none')} kindGroups={[]} kindsLabel="Mine" kinds={[{ id: 'mine', label: 'Mine', kind: 'heatmap', sql: 'SELECT 1 AS x' }]} defaultKind="user:mine" showMap={true} showTeam={false} showPlayer={false} showRoundRange={false} />`;
+compileTo(strip(harnessViewSrc), 'harness-view.svelte', join(dir, 'harness-view.js'));
+
 const { mount, unmount, flushSync } = await import('svelte');
+const { default: HarnessView } = await import(pathToFileURL(join(dir, 'harness-view.js')).href);
 const { default: Harness } = await import(pathToFileURL(join(dir, 'harness.js')).href);
 const { default: HarnessList } = await import(pathToFileURL(join(dir, 'harness-list.js')).href);
 const { default: HarnessExtra } = await import(pathToFileURL(join(dir, 'harness-extra.js')).href);
@@ -1160,6 +1171,45 @@ console.log('F2. the control group takes the sideloaded config of a zones kind a
   check('a zones config is listed under its group with its label', !!opt && opt.textContent === 'Zone share' && opt.parentElement.label === 'Mine',
     opt ? opt.textContent : 'absent');
   unmount(ctrlApp);
+}
+
+console.log('V. a custom view on the Profile and on the Map: its own kind generates through the read, and its drill names the scope');
+for (const [label, listScope] of [
+  ['profile', { kind: 'career', steamId: '100', window: 'all', map: 'de_test', side: 'all' }],
+  ['map', { kind: 'map', map: 'de_test' }],
+]) {
+  const made = [];
+  const viewTarget = document.createElement('div');
+  document.body.appendChild(viewTarget);
+  const viewApp = mount(HarnessView, {
+    target: viewTarget,
+    props: {
+      spectra,
+      map: 'zonefixture',
+      listScope,
+      generate: (kind, filter, def) => {
+        made.push({ kind, def });
+        return Promise.resolve(GRID);
+      },
+    },
+  });
+  flushSync();
+  await sleep();
+  const sel = viewTarget.querySelector('#heat-kind');
+  check(`a custom ${label} view lists its own kind and selects it`, !!sel && sel.value === 'user:mine',
+    sel ? [...sel.querySelectorAll('option')].map((o) => o.value).join(',') : 'no #heat-kind');
+  click(viewTarget.querySelector('.heat-generate'));
+  for (let i = 0; i < 10; i++) {
+    await sleep(10);
+    flushSync();
+  }
+  check(`a custom ${label} view generates its kind with the definition the read takes`,
+    made.length === 1 && made[0].kind === 'user:mine' && made[0].def && made[0].def.positive === 'SELECT 1 AS x' && made[0].def.polar === false,
+    JSON.stringify(made.map((m) => m.kind)));
+  check(`a custom ${label} view draws the raster its read returned (the legend names its samples)`,
+    !!viewTarget.querySelector('.heat-legend'), 'no legend after Generate');
+  unmount(viewApp);
+  viewTarget.remove();
 }
 
 viewstate.resetViewState();

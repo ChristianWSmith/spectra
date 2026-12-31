@@ -601,7 +601,7 @@ check(
 );
 check(
   'the list opens on the APPLIED rect — never the raw cell',
-  /openList\(applied, src\.kind\)/.test(onRegionSrc) && !/openList\(bbox/.test(onRegionSrc),
+  /openList\(applied, src\.kind, value\)/.test(onRegionSrc) && !/openList\(bbox/.test(onRegionSrc),
 );
 
 console.log('K. stale raster: the arrival reads the generating settings (source pin)');
@@ -1057,9 +1057,9 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
     'the .sett-seg floor BUTTON group is gone (no aria-pressed floor buttons)',
     !ctrlSrc.includes('sett-seg') && !ctrlSrc.includes('aria-pressed={layer === i}'),
   );
-  const gateAt = ctrlSrc.indexOf('{#if showLayers}');
+  const gateAt = ctrlSrc.indexOf('{#if showFloor}');
   check(
-    'the select keeps the showLayers gate — single-floor packs still show no floor field',
+    'the select keeps the floor gate (showFloor: a multi-floor pack and a floor bind the statement reads) — single-floor packs still show no floor field',
     gateAt > 0 &&
       gateAt < floorAt &&
       ctrlSrc.indexOf('{/if}', floorAt) > 0 &&
@@ -1073,13 +1073,13 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   // controls box. The wrap opens before the row and its {/if} closes after
   // the row's own </div> (bounded to before the radar, where no other
   // wrap-then-row-then-wrap chain exists).
-  const rowWrapAt = ctrlSrc.indexOf('{#if showLayers || showMap}');
+  const rowWrapAt = ctrlSrc.indexOf('{#if showFloor || showMap}');
   const floorRowAt = ctrlSrc.lastIndexOf('<div class="heat-row">', floorAt);
   // The group's markup ends with the row it wraps (the card continues into the legend
   // and the radar), so the wrap block runs to the end of the control group.
   const wrapBlock = ctrlSrc.slice(rowWrapAt);
   check(
-    'the floor/zones row waits for its fields: {#if showLayers || showMap} wraps the row and closes after it (the Team/Player shape)',
+    'the floor/zones row waits for its fields: {#if showFloor || showMap} wraps the row and closes after it (the Team/Player shape)',
     rowWrapAt > 0 &&
       rowWrapAt < floorRowAt &&
       /id="heat-zones"[\s\S]*?<\/div>\s*\{\/if\}\s*<\/div>\s*\{\/if\}\s*<\/div>/.test(wrapBlock),

@@ -23,6 +23,7 @@ import {
   sideloadControls,
   sideloadDef,
   sideloadId,
+  isSideloadId,
 } from './heatkinds.js';
 
 const HEAT_GRENADE_TYPES = HEAT_GRENADE_THROW_KINDS.map((k) => k.replace(/_thrown$/, ''));
@@ -166,8 +167,22 @@ test('sideloadDef: a polar heatmap carries both statements, both labels and the 
 
 test('sideloadDef: a zones kind is the same config shape, one statement', () => {
   assert.deepEqual(sideloadDef({ id: 'z', label: 'Z', kind: 'zones', sql: 'SELECT 1' }), {
-    kind: 'zones', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '', params: {},
+    kind: 'zones', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '', events: '', params: {},
   });
+});
+
+test('sideloadDef: a zones kind carries its events statement when it declares one', () => {
+  assert.deepEqual(sideloadDef({ id: 'z', label: 'Z', kind: 'zones', sql: 'SELECT 1', events: 'SELECT 2' }, { kind: 'x' }), {
+    kind: 'zones', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '', events: 'SELECT 2',
+    params: { kind: 'x' },
+  });
+});
+
+test('a sideloaded kind id is named by isSideloadId, and its region drill is always offered', () => {
+  assert.equal(isSideloadId(sideloadId('a')), true);
+  assert.equal(isSideloadId('kd'), false);
+  assert.equal(heatRegionTakesBBox(sideloadId('a')), true);
+  assert.equal(heatRegionTakesBBox('presence'), false);
 });
 
 test('sideloadControls: the configs become one selector group with their labels, none adds no group', () => {

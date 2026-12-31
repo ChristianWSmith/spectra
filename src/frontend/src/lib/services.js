@@ -1040,12 +1040,44 @@ export function getUserHeatmap(scope, def, filter) {
     UserKindService.GetUserHeatmap(s, def, filter || {}),
   );
 }
-// A user zones kind: per-zone rows the zone views read, no live filters. One run over the scope.
-export function getUserZoneValues(scope, def) {
+// A user zones kind: per-zone rows the zone views read, one run over the scope. filter is the zone
+// view's filter (the round range, player, team and floor): the statement reads the binds it uses.
+export function getUserZoneValues(scope, def, filter) {
   const s = userScope(scope);
-  return metricValues.readRecordIn(`${s.kind}:${s.matchId}:${s.steamId}:${s.map}`, 'GetUserZoneValues', { scope: s, def }, () =>
-    UserKindService.GetUserZoneValues(s, def),
+  const f = filter || {};
+  return metricValues.readRecordIn(`${s.kind}:${s.matchId}:${s.steamId}:${s.map}`, 'GetUserZoneValues', { scope: s, def, filter: f }, () =>
+    UserKindService.GetUserZoneValues(s, def, f),
   );
+}
+// The rows behind a region of a user heatmap (the region drill): one page of the positions rows the
+// raster plots in the box. source is the polar end the drill names: 'positive', 'negative' or 'both'
+// ('' for a single-source kind). A row with a tick opens the replay; the rest are listed without it.
+export function getUserHeatmapEvents(scope, def, filter, box, source, limit = 0, offset = 0) {
+  const s = userScope(scope);
+  const f = filter || {};
+  return runWork(
+    'heatmap',
+    metricValues.readRecordIn(`${s.kind}:${s.matchId}:${s.steamId}:${s.map}`, 'GetUserHeatmapEvents', { scope: s, def, filter: f, box, source: source || '', limit, offset }, () =>
+      UserKindService.GetUserHeatmapEvents(s, def, f, box, source || '', limit, offset),
+    ),
+  );
+}
+// The rows of one zone of a zones kind that declares an events statement: zone is the zone's dim
+// ('<map>|<zone_key>'), and one page is returned.
+export function getUserZoneEvents(scope, def, zone, filter, limit = 0, offset = 0) {
+  const s = userScope(scope);
+  const f = filter || {};
+  return runWork(
+    'heatmap',
+    metricValues.readRecordIn(`${s.kind}:${s.matchId}:${s.steamId}:${s.map}`, 'GetUserZoneEvents', { scope: s, def, zone, filter: f, limit, offset }, () =>
+      UserKindService.GetUserZoneEvents(s, def, zone, f, limit, offset),
+    ),
+  );
+}
+// The view filters a zones kind's statements read ('user' binds such as ':round_from'), sorted. A
+// view offers only the filters listed here.
+export function getUserZoneFilters(def) {
+  return metricValues.readRecordIn('user-kind', 'UserZoneFilters', { def }, () => UserKindService.UserZoneFilters(def));
 }
 export function cancelUserKindRuns() {
   return UserKindService.CancelUserKindRuns();

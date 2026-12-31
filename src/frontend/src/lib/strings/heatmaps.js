@@ -81,6 +81,17 @@ export const heatmaps = {
   listColRound: "Round",
   listColWhat: "Event",
   listReplay: "Open the replay at this event",
+  // A sideloaded kind's list: the rows the component's statement returned (no kind-specific columns).
+  userListTitle: "{kind} · {count} rows in selection",
+  userListColPlayer: "Player",
+  userListColPosition: "Position",
+  userListColTick: "Tick",
+  userListColSource: "End",
+  userListNoTick: "no event in this row, so no replay",
+  userListSourcePositive: "positive end",
+  userListSourceNegative: "negative end",
+  userListSourceBoth: "both ends",
+  userListNoRows: "no rows inside this selection",
 
   // Builtin panel copy.
   unitCount: "count",
