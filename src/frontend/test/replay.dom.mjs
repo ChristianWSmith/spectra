@@ -1132,6 +1132,10 @@ export function createRenderer() {
       // keeps no record of it — the radar gate above is what it pins.
       cameraFn = v || null;
     },
+    holdPaint(fn) {
+      // The paint hold (renderer.holdPaint): the stub paints nothing, so the hold just runs fn.
+      fn();
+    },
     setFeedFloor(v) {
       // The kill feed's floor (Replay.svelte measureFeedFloor): recorded so the
       // dom check can read what theater pushed.
@@ -5996,6 +6000,54 @@ console.log('XP. pause at notes: the toggle, the stop list, a stop shows its not
 
   unmount(instXP);
   targetXP.remove();
+  await sleep();
+}
+
+// MX. The keep-alive flip, measured as DOM work: the nodes a dock flip mounts and removes, and the
+// attribute writes it makes, counted with a MutationObserver over the instance (prints [mount-cost]
+// lines; the counts are a measurement, not a pin). Expanded → docked → expanded, two round trips.
+console.log('MX. keep-alive flip: DOM nodes mounted and removed per transition');
+{
+  const targetMX = document.createElement('div');
+  document.body.appendChild(targetMX);
+  const harnessMXSrc = `<script>
+    import Replay from './views/Replay.js';
+    let query = $state({});
+    let active = $state(true);
+    globalThis.__mxSetActive = (v) => { active = v; };
+  </script>
+  <Replay id={1} {query} {active} nav={() => {}} />`;
+  const harnessMXOut = join(dir, 'harnessMX.js');
+  svelteCompile(harnessMXSrc, 'harnessMX.svelte', harnessMXOut);
+  const modMX = await import(pathToFileURL(harnessMXOut).href);
+  resetReplayPreload();
+  const instMX = mount(modMX.default, { target: targetMX });
+  for (let i = 0; i < 8; i++) await sleep();
+  const flip = async (on) => {
+    const log = { added: 0, removed: 0, attrs: 0 };
+    const mo = new dom.window.MutationObserver((recs) => {
+      for (const r of recs) {
+        if (r.type === 'attributes') log.attrs++;
+        for (const n of r.addedNodes) if (n.nodeType === 1) log.added += 1 + n.querySelectorAll('*').length;
+        for (const n of r.removedNodes) if (n.nodeType === 1) log.removed += 1 + n.querySelectorAll('*').length;
+      }
+    });
+    mo.observe(targetMX, { childList: true, subtree: true, attributes: true });
+    globalThis.__mxSetActive(on);
+    for (let i = 0; i < 6; i++) await sleep();
+    mo.takeRecords();
+    mo.disconnect();
+    return log;
+  };
+  const rows = {};
+  rows.toDock = await flip(false);
+  rows.toFull = await flip(true);
+  rows.toDock2 = await flip(false);
+  rows.toFull2 = await flip(true);
+  for (const [k, v] of Object.entries(rows)) console.log('[mount-cost] ' + k, JSON.stringify(v));
+  check('MX-1: the expanded view is back after the round trip (top bar mounted again)', !!targetMX.querySelector('.replay-topbar'));
+  unmount(instMX);
+  targetMX.remove();
   await sleep();
 }
 
