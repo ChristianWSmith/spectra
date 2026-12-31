@@ -1021,11 +1021,15 @@ export function getHeatmap(matchId, kind, filter) {
 // A user heatmap kind (a component's extra kind, lib/heatkinds.js userKindDef): the raw SQL is
 // passed each call and never stored, so the read is uncached like the built-in heatmaps.
 export function getUserHeatmap(matchId, def, filter) {
-  return UserKindService.GetUserHeatmap(matchId, def, filter || {});
+  return metricValues.readRecordIn(`match:${matchId}`, 'GetUserHeatmap', { def, filter: filter || {} }, () =>
+    UserKindService.GetUserHeatmap(matchId, def, filter || {}),
+  );
 }
 // A user zones kind: per-zone rows the zone views read, no live filters.
 export function getUserZoneValues(matchId, def) {
-  return UserKindService.GetUserZoneValues(matchId, def);
+  return metricValues.readRecordIn(`match:${matchId}`, 'GetUserZoneValues', { def }, () =>
+    UserKindService.GetUserZoneValues(matchId, def),
+  );
 }
 export function cancelUserKindRuns() {
   return UserKindService.CancelUserKindRuns();
