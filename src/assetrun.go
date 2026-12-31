@@ -56,6 +56,16 @@ var assetRunStepWeight = map[string]float64{
 	runKindPromote: 1,
 }
 
+// Row kinds of an import or export run (assetKindImport, assetKindExport). Every phase walks all the bytes of
+// the archive, so every row's total is the archive's data bytes (transferStart) and its done is the bytes its
+// phase has walked. An import's install row is runKindPromote; an export has a hash pass and a write pass.
+const (
+	runKindVerify = "verify"
+	runKindUnpack = "unpack"
+	runKindHash   = "hash"
+	runKindWrite  = "write"
+)
+
 // assetRunItem is one row of a run: a map job, or the icon, sound, weapon or
 // install step. Name is the map name (maps only). Step is the current step:
 // a mappack.MapStep* name for maps, the family name otherwise. Fraction is the
@@ -450,9 +460,112 @@ func (it *assetRunItem) mapFraction() float64 {
 	return f
 }
 
+// transferRows adds the rows of an import or export run. They stay queued until their phase reports.
+func (r *assetRun) transferRows(ids ...string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, id := range ids {
+		r.add(&assetRunItem{ID: id, Kind: id, State: runQueued})
+	}
+	r.notifyLocked(true)
+}
+
+// transferStart sets every row's total to the archive's data bytes, once they are known and before the first
+// phase reports.
+func (r *assetRun) transferStart(total int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, it := range r.items {
+		it.Total = int(total)
+	}
+	r.notifyLocked(true)
+}
+
+// phase reports one byte-counted phase of a transfer run: the row runs, and done of total bytes have been
+// walked. The row's done never falls.
+func (r *assetRun) phase(id string, done, total int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	it := r.byID[id]
+	if it == nil || it.State == runDone || it.State == runFailed {
+		return
+	}
+	r.setRunning(id, id)
+	if int(done) > it.Done {
+		it.Done = int(done)
+	}
+	it.Total = int(total)
+	if total > 0 {
+		if f := float64(done) / float64(total); f > it.Fraction {
+			it.Fraction = f
+		}
+		// A verify, unpack or checksum phase that reached its total is done. The install row is not: its last
+		// report comes before the database step, which closePhases judges.
+		if done >= total && id != runKindPromote {
+			r.finishRow(id, "")
+		}
+	}
+	r.notifyLocked(false)
+}
+
+// closePhases ends the rows still running once the run's work has returned: with errMsg the running phase
+// fails with it, else every running phase is done (its done is its total). A failure between two phases (no
+// row running) fails the next queued row, the phase the run stopped before. Rows that never started are
+// skipped by finish.
+func (r *assetRun) closePhases(errMsg string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var running []string
+	for _, it := range r.items {
+		if it.State == runRunning {
+			running = append(running, it.ID)
+		}
+	}
+	for _, id := range running {
+		it := r.byID[id]
+		if errMsg == "" {
+			it.Done = it.Total
+		}
+		r.finishRow(id, errMsg)
+	}
+	if errMsg != "" && len(running) == 0 {
+		for _, it := range r.items {
+			if it.State == runQueued {
+				r.finishRow(it.ID, errMsg)
+				break
+			}
+		}
+	}
+	r.notifyLocked(true)
+}
+
+// transferLocked is the overall fraction of a transfer run: the bytes its rows have walked over the bytes they
+// walk in all, monotone. Caller holds mu.
+func (r *assetRun) transferLocked() float64 {
+	var done, total int
+	for _, it := range r.items {
+		done += it.Done
+		total += it.Total
+	}
+	if total <= 0 {
+		return r.overall
+	}
+	f := float64(done) / float64(total)
+	if f > 1 {
+		f = 1
+	}
+	if f < r.overall {
+		return r.overall
+	}
+	return f
+}
+
 // overallLocked is the run's weighted fraction over every step, monotone.
 // Caller holds mu.
 func (r *assetRun) overallLocked() float64 {
+	if r.kind == assetKindImport || r.kind == assetKindExport {
+		return r.transferLocked()
+	}
 	sum, total := r.fam[assetFamilyMapPacks]*r.mapTotal, r.mapTotal
 	if !r.mapsOnly {
 		for fam, w := range assetRunStepWeight {

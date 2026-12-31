@@ -180,6 +180,10 @@ export const common = {
   runStepSounds: 'Reading sounds',
   runStepWeapons: 'Reading weapon stats',
   runStepPromote: 'Saving the new data',
+  runStepVerify: 'Checking the archive', // an import's first phase: every file's digest
+  runStepUnpack: 'Unpacking the archive', // an import's second phase: every file written to a staging folder
+  runStepHash: 'Checking the files', // an export's first phase: the digests the archive's manifest holds
+  runStepWrite: 'Writing the archive', // an export's second phase: the zip entries
   runStateQueued: 'Waiting',
   runStateRunning: 'In progress',
   runStateDone: 'Done',
@@ -191,6 +195,10 @@ export const common = {
   runNameSounds: 'Sounds',
   runNameWeapons: 'Weapon stats',
   runNamePromote: 'Install',
+  runNameVerify: 'Check',
+  runNameUnpack: 'Unpack',
+  runNameHash: 'Checksums',
+  runNameWrite: 'Archive',
   cs2SetupClose: 'Close', // the dialog's close button (opened from Settings, not while a read runs)
   cs2MoreDetails: 'Folder and maps', // folds the intro, folder and map choice under the list after a read with failures
   // The high-res render list of the CS2 data dialog (MapPackPrompt, MapRenderList, TileDetailChoice).
