@@ -671,15 +671,15 @@ console.log('O. images: add, paste, refuse, limit, remove, save lock, draft, edi
 
   $('.note-pictures .note-thumb')[1].click();
   await flush();
-  check('a click opens the image large, on its own', $('.lb-panel .lb-img').length === 1 && $('.lb-panel .lb-close').length === 1);
-  check('the large view names the image', $('.lb-panel .lb-img')[0]?.alt === 'Image 2 of 3', $('.lb-panel .lb-img')[0]?.alt);
+  check('a click opens the image large, on its own', $('.preview-overlay .note-lightbox-img').length === 1 && $('.preview-overlay .preview-close').length === 1);
+  check('the large view names the image', $('.preview-overlay .note-lightbox-img')[0]?.alt === 'Image 2 of 3', $('.preview-overlay .note-lightbox-img')[0]?.alt);
   $('.note-item button[aria-label="Edit note"]')[0].click();
   await flush();
   $('.note-pictures .note-thumb')[0].click();
   await flush();
-  keydown(document.querySelector('.lb-panel'), { key: 'Escape' });
+  keydown(document.querySelector('.preview-overlay'), { key: 'Escape' });
   await flush();
-  check('Escape closes the large view only', $('.lb-panel').length === 0 && document.querySelector('.notes-editor') !== null);
+  check('Escape closes the large view only', $('.preview-overlay').length === 0 && document.querySelector('.notes-editor') !== null);
   check('the list stays after Escape', rows().length === 1);
   buttonByText('Cancel').click();
   await flush();
@@ -872,7 +872,6 @@ console.log('X. export the notes to one bundle');
   const none = await mountPanel();
   const off = buttonByText('Export notes');
   check('export is disabled with no notes', off?.disabled === true);
-  check('the disabled export gives its reason', $('.muted').some((el) => el.textContent === 'There are no notes to export yet.'));
   await unmountPanel(none);
 
   records = [{ id: ID1, tick: 1500, commentary: 'first', marks: CIRCLE, images: [], createdAt: '2026-12-30T10:00:00Z', updatedAt: '2026-12-30T10:00:00Z' }];

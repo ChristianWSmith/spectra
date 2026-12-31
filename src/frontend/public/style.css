@@ -3631,6 +3631,9 @@ button.rcut.rcut-side-hidden {
   gap: 6px;
 }
 .draw-bar {
+  /* One square button's side and the gap between buttons: the tool grid and Delete mark are sized from these. */
+  --tool: 36px;
+  --tool-gap: 4px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -3647,25 +3650,31 @@ button.rcut.rcut-side-hidden {
 .draw-row-centre {
   justify-content: center;
 }
-/* The tool grid: four square buttons a row, each showing the mark it makes (MarkIcon). */
 .draw-grid {
   display: grid;
-  grid-template-columns: repeat(4, 36px);
-  gap: 4px;
+  grid-template-columns: repeat(4, var(--tool));
+  gap: var(--tool-gap);
   justify-content: center;
 }
 .btn.draw-tool,
 .btn.draw-icon {
-  width: 36px;
-  height: 36px;
+  width: var(--tool);
+  height: var(--tool);
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-.draw-delete {
-  width: 100%;
+/* Delete mark is one row of the grid: as wide as the four tools with their gaps, as tall as one tool. */
+.btn.draw-delete {
+  align-self: center;
+  width: calc(4 * var(--tool) + 3 * var(--tool-gap));
+  height: var(--tool);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  gap: 6px;
 }
 .draw-tool.selected,
 .draw-delete.selected {
