@@ -19,7 +19,7 @@
   import {
     S, errText, metricCatalog, settledValue, loadThen, whileCurrent,
     subscribeActiveZones, zoneEpoch, seed, remember,
-    ZonesRadar, HeatControls, ErrorBanner, ZONE_KIND_GROUPS,
+    ZonesRadar, HeatControls, ErrorBanner, ZONE_KIND_GROUPS, MapPicker,
     filterKey, teamIdsFor, fetchFilter, zoneDefaults, zoneUnit,
     zoneRegion, heatRegionTakesBBox, ZoneEvents, zoneRasterName,
   } from 'spectra/helpers';
@@ -283,15 +283,7 @@
 
 <!-- T53's map control, the career heatmap's own: the profile scope does not reach it. -->
 {#snippet mapSelect()}
-  <div class="heat-field">
-    <label class="field-label" for="zone-map">{S.profiles.careerHeatmapMapLabel}</label>
-    <select class="input" id="zone-map" bind:value={mapPick}>
-      <option value="all">{S.profiles.careerHeatmapMapPick}</option>
-      {#each maps as name (name)}
-        <option value={name}>{name}</option>
-      {/each}
-    </select>
-  </div>
+  <MapPicker id="zone-map" bind:value={mapPick} {maps} />
 {/snippet}
 
 <div class="prof-zones">

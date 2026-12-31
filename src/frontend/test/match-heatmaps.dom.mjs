@@ -681,10 +681,8 @@ console.log('G. the zones: OFF on a fresh mount, and the Zones toggle paints the
 
   check('T27: the Match zone table is gone (no .heat-zone-table, zones are on the radar)', rowsOf().length === 0 && !zoneTarget.querySelector('.heat-zone-table'), JSON.stringify(rowsOf()));
   check('T53: the Match card has no Profile map select (#prof-pos-map) and no reserved radar frame', !zoneTarget.querySelector('#prof-pos-map') && !zoneTarget.querySelector('.heat-radar-reserve'), zoneTarget.innerHTML.length + '');
-  // The hidden map select (owner decision): in the DOM, hidden, its value the match's map, and the radar loads that map.
-  const mapSel = zoneTarget.querySelector('#heat-match-map');
-  check('the map select is in the DOM and hidden (its wrapper carries the hidden attribute)', !!mapSel && mapSel.parentElement.hidden === true, mapSel ? String(mapSel.parentElement.hidden) : 'no #heat-match-map');
-  check('the map select value is the match map (zonefixture)', !!mapSel && mapSel.value === 'zonefixture', mapSel ? mapSel.value : 'none');
+  // The match card has no map select: the radar draws the match's own map (the scope carries it).
+  check('the Match card has no map select (the hidden select is gone)', !zoneTarget.querySelector('#heat-match-map'), String(!!zoneTarget.querySelector('#heat-match-map')));
   check('no radar image is requested: the map has no picture file, its frame is the plain backdrop', !imgSrcs.some((s) => s.endsWith('.png')), imgSrcs.join(' | '));
   check('zones carry no statistic: no pick-a-player hint with no player selected', !hintText().includes('Choose a player'), hintText());
   const playerSel = zoneTarget.querySelector('#heat-player');

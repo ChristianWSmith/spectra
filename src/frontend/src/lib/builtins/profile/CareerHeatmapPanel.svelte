@@ -1,21 +1,18 @@
 <script>
-  import { reportSlot, settledValue } from 'spectra/helpers';
-  import { S, HeatmapCard, progressive, whileCurrent, KIND_GROUPS } from 'spectra/helpers';
-  // Positioning (builtin profile panel): the context's player's career heatmap on ONE map,
-  // drawn by the shared heatmap card (components/HeatmapCard.svelte) that the Match Heatmaps
-  // tab also uses. The panel owns its map control: the profile scope (Matches, Map, Side)
-  // does not reach it, and its window and side are fixed to 'all' on the read. The map is
-  // required, so Generate stays disabled until one is picked. No region drill in v1.
+  // Positioning (builtin profile-positioning): the context's player's career heatmap on ONE map.
+  // The composition is the shared heatmap scope; the panel owns only its map control (the profile
+  // scope does not reach it). The map is required, so Generate waits until one is picked, and the
+  // card's region drill lists the picked map's events.
+  import { reportSlot, settledValue, S, HeatmapScope, MapPicker, progressive, whileCurrent } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
-  // The kind groups are the shared heatmap registry (lib/heatmapshared.js KIND_GROUPS: core kinds
-  // and comms, then the grenade kinds), the same list the match and map heatmaps show.
-
   // The map names the profile's own map control lists (the same source as the scope's map).
   let maps = $state([]);
+  // 'all' is the unpicked state: the scope has no map and the card's Generate waits.
   let mapPick = $state('all');
+  const map = $derived(mapPick === 'all' ? '' : mapPick);
   $effect(() =>
     whileCurrent((isCurrent) => {
       progressive({ isCurrent }).add('maps', () => settledValue(spectra.stateful.listMapNames()), {
@@ -24,48 +21,12 @@
       });
     }),
   );
-
-  // 'all' is the unpicked state: the card gets no map and Generate waits (the card
-  // gates it on reserveRadar && !map — a career raster needs a map).
-  const map = $derived(mapPick === 'all' ? '' : mapPick);
-  // The viewstate key carries the map, so a raster drawn on one map never restores under another.
-  const key = $derived(`profile:${steamId}:positioning:${map}`);
-  const generate = (kind, filter, def) =>
-    settledValue(
-      def
-        ? spectra.stateful.getUserHeatmap({ kind: 'career', steamId, window: 'all', map, side: 'all' }, def, filter)
-        : spectra.stateful.getCareerHeatmap(steamId, 'all', map, 'all', kind, filter),
-    );
-
 </script>
 
-<!-- T53: the map select is the first field of the card's control group (Profile only). -->
 {#snippet mapSelect()}
-  <div class="heat-field">
-    <label class="field-label" for="prof-pos-map">{S.profiles.careerHeatmapMapLabel}</label>
-    <select class="input" id="prof-pos-map" bind:value={mapPick}>
-      <option value="all">{S.profiles.careerHeatmapMapPick}</option>
-      {#each maps as name (name)}
-        <option value={name}>{name}</option>
-      {/each}
-    </select>
-  </div>
+  <MapPicker id="prof-pos-map" bind:value={mapPick} {maps} />
 {/snippet}
 
 <div class="prof-positioning">
-  <HeatmapCard
-    {spectra}
-    {map}
-    registryKey={key}
-    {generate}
-    listScope={map ? { kind: 'career', steamId, window: 'all', map, side: 'all' } : null}
-    showMap={!!map}
-    showTeam={false}
-    showPlayer={false}
-    kindGroups={KIND_GROUPS}
-    defaultKind="kd"
-    extraControls={mapSelect}
-    reserveRadar={true}
-    showRoundRange={false}
-  />
+  <HeatmapScope {spectra} scope={{ kind: 'career', steamId, map }} extraControls={mapSelect} />
 </div>
