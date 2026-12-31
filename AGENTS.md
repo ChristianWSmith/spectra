@@ -1359,6 +1359,8 @@ buy_loadouts precedent). The mechanism, end to end:
   not shown, the overview included when another tab is deep-linked. A one-item subtab
   is never drawn. A content component that branches on a `sub` prop is split into one
   content component per subtab (the wrapper passes no `sub`).
+  App.svelte's view walk (WARM_VIEWS) runs on the same `staggerWarm`, and its kept
+  match, player and map panes are hidden with `warm-hidden` (never `display: none`).
 
 ### Adopting principles (meta)
 

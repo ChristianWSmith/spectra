@@ -1,5 +1,5 @@
 <script>
-  import { onMount, onDestroy, flushSync, tick } from 'svelte';
+  import { onMount, onDestroy, tick } from 'svelte';
   import { AppService } from '../bindings/github.com/ChristianWSmith/spectra';
   import { getPref, setPref, onAssetsChanged } from './lib/services.js';
   import { scheduleSoundWarm, resetSoundBank } from './lib/replay/soundbank.js';
@@ -59,15 +59,7 @@
   import { listMatchesPage, listJobs } from './lib/services.js';
   import { checkLibraryHealth, shouldWarm, bootLibraryReads } from './lib/libraryhealth.js';
   import Degraded from './lib/components/Degraded.svelte';
-  import {
-    WARM_VIEWS,
-    onPlacementsChanged,
-    createWarmPacer,
-    ensureWarmFrame,
-    warmFrameMs,
-    runWhenInputIdle,
-    trackInput,
-  } from './lib/warm.js';
+  import { WARM_VIEWS, onPlacementsChanged, ensureWarmFrame, staggerWarm, trackInput } from './lib/warm.js';
   import * as S from './lib/strings/index.js'; // chrome copy (strings-audit Check B)
   // The ?probe=1 operator readout (frameprobe.js — its entry comment is
   // THE 60-second collection procedure). Same module instance the
@@ -293,45 +285,36 @@
   let warmStep = $state(0); // how many WARM_VIEWS panes have mounted
   let warmPlacements = $state(0); // bumped on every "use as my view" change
   $effect(() => onPlacementsChanged(() => (warmPlacements += 1)));
-  // The walk (lib/warm.js): one view mounts per paced gap, until every pane is
-  // mounted. The gap after a mount is max(floor in frames, share * the mount's
-  // measured cost), so a heavy view waits longer and a light one does not wait for
-  // a fixed step. The walk starts once the library health answers, after the frame
-  // sample; a pending click or key defers the next mount (runWhenInputIdle).
-  const warmPacer = createWarmPacer();
+  // The walk (lib/warm.js, staggerWarm: the same walk the tab groups run): one view mounts per paced gap,
+  // until every pane is mounted. The gap after a mount is the adaptive gap, so a heavy view waits longer and
+  // a light one does not wait for a fixed step. The walk starts once the library health answers, after the
+  // frame sample; a pending click or key defers the next mount (staggerWarm pauses while input is pending).
   let warmAlive = true;
   let warmStarted = false;
-  let warmTimer = 0;
-  function scheduleWarmMount() {
-    warmPacer.setFrameMs(warmFrameMs());
-    const delayMs = warmPacer.nextDelay();
-    warmTimer = setTimeout(() => {
-      warmTimer = 0;
-      runWhenInputIdle(() => mountWarmView(delayMs));
-    }, delayMs);
-  }
-  // mountWarmView times the warm write itself: the pane's mount runs inside
-  // flushSync, so mountMs is the cost of this write, not the walk's wait.
-  function mountWarmView(delayMs) {
-    if (!warmAlive) return;
-    const t0 = performance.now();
-    warmStep += 1;
-    flushSync();
-    const mountMs = performance.now() - t0;
-    warmPacer.recordMount(mountMs);
-    warmWalkProbe.step(warmStep, WARM_VIEWS, { delayMs, mountMs, frameMs: warmPacer.frameMs });
-    if (warmStep < WARM_VIEWS.length) scheduleWarmMount();
+  let warmCancel = null;
+  function startWarmWalk() {
+    // The items are the counts after each mount (1 to WARM_VIEWS.length): staggerWarm reads a falsy item as the end.
+    warmCancel = staggerWarm(
+      WARM_VIEWS.map((_, i) => i + 1),
+      {
+        apply: (n) => {
+          warmStep = n;
+          warmWalkProbe.step(n, WARM_VIEWS);
+        },
+        isCurrent: () => warmAlive,
+      },
+    );
   }
   onDestroy(() => {
     warmAlive = false;
-    clearTimeout(warmTimer);
+    warmCancel?.();
   });
   $effect(() => {
     if (!shouldWarm(libraryHealth) || warmStarted) return;
     warmStarted = true;
     trackInput();
     ensureWarmFrame().then(() => {
-      if (warmAlive) scheduleWarmMount();
+      if (warmAlive) startWarmWalk();
     });
   });
   // The walk's measurement (warmwalkprobe.js; a no-op without ?probe=1): the walk
@@ -855,13 +838,25 @@
       {/if}
       {#if keptPlayer != null && keptPlayer.steamId}
         {const onPlayer = $derived(viewRoute && viewRoute.name === 'player')}
-        <div class="kept-player" style:display={onPlayer ? 'contents' : 'none'}>
+        <!-- Off the player route the pane keeps its layout (warm-hidden), as the kept match does: a display toggle would
+             re-measure and re-render every panel on each switch. inert and aria-hidden keep it out of focus. -->
+        <div
+          class={["kept-player", { "warm-hidden": !onPlayer }]}
+          inert={!onPlayer}
+          aria-hidden={onPlayer ? undefined : 'true'}
+          style:display={onPlayer ? 'contents' : null}
+        >
           <PlayerProfile steamId={keptPlayer.steamId} query={keptPlayer.query} origin={originHash} {nav} />
         </div>
       {/if}
       {#if keptMap != null && keptMap.mapName}
         {const onMap = $derived(viewRoute && viewRoute.name === 'map')}
-        <div class="kept-map" style:display={onMap ? 'contents' : 'none'}>
+        <div
+          class={["kept-map", { "warm-hidden": !onMap }]}
+          inert={!onMap}
+          aria-hidden={onMap ? undefined : 'true'}
+          style:display={onMap ? 'contents' : null}
+        >
           <MapView mapName={keptMap.mapName} {nav} />
         </div>
       {/if}
