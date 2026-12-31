@@ -1261,8 +1261,10 @@ check('the best marks: fifteen count and rate marks, two damage-per-round marks 
 // --- M. the M6 duels: the openings table, the kill and killed-by matrices -------------
 console.log('M. duels (match 7)');
 const DUELS_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatDuels.svelte'), 'utf8');
+// The Duels subtab is its own content group (CombatDuelMatrix): the kill matrix is mounted from its own source.
+const DUEL_MATRIX_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatDuelMatrix.svelte'), 'utf8');
 // The Combat tab's Openings sub-tab (sub 'openings') and its Duels sub-tab (sub 'duels') are two mounts of this file.
-root = await mountPanel({ source: DUELS_SOURCE, context: MATCH, props: { ...BACK, sub: 'openings' } });
+root = await mountPanel({ source: DUELS_SOURCE, context: MATCH, props: { ...BACK } });
 const openRoot = root;
 const openTable = root.querySelector('table');
 // The rate headers show a short label; the full name is the sr-only text (and the tooltip). The visible text excludes the sr-only span.
@@ -1312,7 +1314,7 @@ check('the openings sub-tab holds the openings table only (the by-side table is 
   openRoot.querySelectorAll('table.openings-table').length === 1 && !openRoot.querySelector('.openings-side-table'),
   String(openRoot.querySelectorAll('table').length));
 
-root = await mountPanel({ source: DUELS_SOURCE, context: MATCH, props: { ...BACK, sub: 'duels' } });
+root = await mountPanel({ source: DUEL_MATRIX_SOURCE, context: MATCH, props: { ...BACK } });
 // CR-051: the kill matrix alone. No view toggle, and no killed-by or share matrix.
 const duelMatrix = () => root.querySelector('table.duel-matrix');
 check('duels: one matrix on the page (the three views are one table), in a scroll wrapper',
@@ -1681,10 +1683,10 @@ const settledTrades = JSON.stringify(tableRows(root));
 }
 
 // The kill matrix (Duels) settled, the reference.
-root = await mountPanel({ source: DUELS_SOURCE, context: MATCH, props: { ...BACK, sub: 'duels' } });
+root = await mountPanel({ source: DUEL_MATRIX_SOURCE, context: MATCH, props: { ...BACK } });
 const settledDuels = JSON.stringify(tableRows(root));
 {
-  const { held, frame } = await heldMount(DUELS_SOURCE, { ...BACK, sub: 'duels' });
+  const { held, frame } = await heldMount(DUEL_MATRIX_SOURCE, { ...BACK });
   check('duels first paint: the kill matrix draws before any read has settled', frame.querySelectorAll('table.duel-matrix').length === 1);
   check('duels first paint: no load-busy class while its reads are in flight', document.querySelectorAll('.load-busy').length === 0);
   check('duels first paint: pending markers stand in the matrix cells', pendingCount(frame) > 0, String(pendingCount(frame)));

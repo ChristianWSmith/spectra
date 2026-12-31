@@ -1,18 +1,12 @@
 <script>
-  import { PendingDot, TeamBlock } from 'spectra/helpers';
-  import { teamNameOf } from 'spectra/helpers';
-  import { ProfileLink } from 'spectra/helpers';
-  import { teamBlocks, sortedRoster, onceReporter, PENDING_PRES } from 'spectra/helpers';
-  import { namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, readDimUnitAsReady, SQL_ROSTER, SQL_TEAMS, SQL_SWITCHES, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { sideClassOf, teamClass, dimPres, matchPres, MetricTd, MetricCell, DASH } from 'spectra/helpers';
-  // Combat · Openings and Duels (M6, DESIGN 6.8; CR-052, CR-050). Two sub-tabs, one panel each. The openings
-  // table: one row per player, with the stored opening attempt, success, death and traded-death rates, and the
-  // CT and T attempts and deaths (side colours). The duels: the kill matrix only (CR-051). Rows are killers, columns victims, with the stored
-  // kill and death totals. Every number is a stored match-scope metric; this panel orders, labels and formats.
-  // `sub` picks the sub-tab on show (the Combat tab): 'openings' is the openings table, 'duels' the kill matrix.
-  // Each piece draws as its read settles (progressive): the table and the matrix draw at once, and a cell whose
-  // read has not arrived is the pending marker.
-  let { spectra, context, back = '', sub = 'openings' } = $props();
+  import { PendingDot, TeamBlock, ProfileLink, teamNameOf, teamBlocks, PENDING_PRES, duelsSource } from 'spectra/helpers';
+  import { dimPres, matchPres, teamClass, sideClassOf, MetricTd, DASH, fmtMetric, isSteam, S } from 'spectra/helpers';
+  // The Combat tab's Openings subtab (M6, DESIGN 6.8; CR-052): one row per player, with the stored opening attempt,
+  // success, death and traded-death rates, and the CT and T attempts and deaths (side colours). A content group:
+  // it reads through duelsSource and holds no subtab state. Every number is a stored match-scope metric; this
+  // panel orders, labels and formats. The Duels subtab (the kill matrix) is CombatDuelMatrix.
+  // The table draws as its reads settle (progressive): a cell whose read has not arrived is the pending marker.
+  let { spectra, context } = $props();
   // Each rate header: its plain visible label, and its full name (the tooltip).
   const RATES = [
     { metric: 'match_opening_attempt_pct', label: S.combat.thOpeningAttemptRateShort, full: S.combat.thOpeningAttemptRate },
@@ -26,87 +20,19 @@
     { key: 'ct', label: S.match.sideCt },
     { key: 't', label: S.match.sideT },
   ];
-  // The duel grid: the kill matrix (subject = killer, dim = victim) with its stored kill and death totals.
-  const KILL_GRID = { metric: 'match_kill_matrix', corner: S.combat.matrixCornerKill, format: 'int', rowTotal: 'match_kills', colTotal: 'match_deaths', rowLabel: S.combat.totalKills, colLabel: S.combat.totalDeaths };
-  const TOTALS = ['match_kills', 'match_deaths'];
-  // The killed-by share in each duel cell: the share of the victim's deaths the killer made (subject = victim,
-  // dim = killer), shown beneath the kill count.
-  const PAIR_SHARE = 'match_pair_share';
-
-  // The panel's data, each piece filled in as it lands (null players: the roster has not arrived yet).
-  let data = $state(emptyData());
-  function emptyData() {
-    return { teams: {}, players: null, switches: 0, rateUnits: new Map(), sideUnits: new Map(), gridUnits: new Map(), totalUnits: new Map() };
-  }
-  const patch = (fields) => {
-    data = { ...data, ...fields };
-  };
-  const patchMap = (field, key, value) => {
-    data = { ...data, [field]: new Map(data[field]).set(key, value) };
-  };
-  $effect(() =>
-    whileCurrent((isCurrent) => {
-      const matchId = context.matchId;
-      data = emptyData();
-      if (matchId == null) return;
-      // One failure is one report to the frame (the panel's banner), however many of its reads fail.
-      const report = onceReporter(spectra, isCurrent);
-      const set = progressive({ isCurrent, errText });
-      const rosterP = spectra.queryAsReady(SQL_ROSTER);
-      const teamsP = spectra.queryAsReady(SQL_TEAMS);
-      const roster = set.add('roster', () => rosterP, { fail: report });
-      set.add('teams', () => teamsP, { fail: report });
-      set.add('switches', () => spectra.queryAsReady(SQL_SWITCHES), {
-        apply: (r) => patch({ switches: sideSwitchesOf(r) }),
-        fail: report,
-      });
-      set.add('players', (ros) => sortedRoster(ros.rows), { after: roster, apply: (p) => patch({ players: p }), fail: report });
-      set.add('names', (ros) => teamsP.then((t) => namesOf(t.rows, rosterOf(ros.rows))), {
-        after: roster,
-        apply: (n) => patch({ teams: n }),
-        fail: report,
-      });
-      set.each(RATES.map((c) => c.metric), (m) => m, (m) => unitAsReady(spectra, m), {
-        apply: (u, slot) => patchMap('rateUnits', slot.name, u),
-        fail: report,
-      });
-      set.each(SIDE_METRICS, (m) => m, (m) => readDimUnitAsReady(spectra, m), {
-        apply: (u, slot) => patchMap('sideUnits', slot.name, u),
-        fail: report,
-      });
-      set.each([KILL_GRID.metric, PAIR_SHARE], (m) => m, (m) => readDimUnitAsReady(spectra, m), {
-        apply: (u, slot) => patchMap('gridUnits', slot.name, u),
-        fail: report,
-      });
-      set.each(TOTALS, (m) => m, (m) => unitAsReady(spectra, m), {
-        apply: (u, slot) => patchMap('totalUnits', slot.name, u),
-        fail: report,
-      });
-    }),
-  );
-  // The players on show (none until the roster lands).
+  const src = duelsSource(() => ({ spectra, context }), { openings: true, grid: false });
+  const data = $derived(src.data);
   const players = $derived(data.players || []);
-  // The grid on show: its stored counts and its totals (undefined until each lands: a pending cell).
-  const grid = $derived({
-    g: KILL_GRID,
-    u: data.gridUnits.get(KILL_GRID.metric),
-    shareU: data.gridUnits.get(PAIR_SHARE),
-    rowTu: data.totalUnits.get(KILL_GRID.rowTotal),
-    colTu: data.totalUnits.get(KILL_GRID.colTotal),
-  });
   // A rate cell's presentation, or the pending marker until its read lands.
   const rateP = (metric, steam) => (data.rateUnits.has(metric) ? matchPres(data.rateUnits.get(metric), steam) : PENDING_PRES);
   const sideP = (metric, steam, side) => (data.sideUnits.has(metric) ? dimPres(data.sideUnits.get(metric), steam, side) : PENDING_PRES);
-  const totalP = (u, steam) => (u ? matchPres(u, steam) : PENDING_PRES);
   // The team name of a side, or a dash for a player with no side.
   const teamOf = (side) => teamNameOf(data.teams, side, DASH);
-
-  // The duel grid's team blocks (CT, T, no side), each named by its team in a header row, as the Trades
-  // table. Rows and columns keep the players' order, which is already by side then name.
+  // The team blocks (CT, T, no side), each named by its team in a header row. Rows keep the players' order.
   const blocks = $derived(teamBlocks(players));
 </script>
 
-{#if sub === 'openings'}
+<div class="comb-sec">
 <div class="comb-sec">
   <div class="table-scroll">
     <table class="data-table freeze-first openings-table">
@@ -158,89 +84,14 @@
     </table>
   </div>
 </div>
-{:else}
-<div class="comb-sec">
-  <div class="table-scroll">
-    <table class="data-table freeze-first duel-matrix" title={grid.u?.doc || grid.g.metric}>
-      <thead>
-        <tr>
-          <th scope="col">{grid.g.corner}</th>
-          {#each players as c (c.steam)}
-            <th scope="col" class={teamClass(c.side)}>
-              {#if isSteam(c.steam)}
-                <ProfileLink steam={c.steam} name={c.name} nav={spectra.navigate} variant="name-link" cls={teamClass(c.side)} />
-              {:else}
-                {c.name}
-              {/if}
-            </th>
-          {/each}
-          <th scope="col" class="num">{grid.g.rowLabel}</th>
-        </tr>
-      </thead>
-      {#each blocks as b (b.side)}
-        <TeamBlock side={b.side} colspan={players.length + 2}>
-          {#snippet head()}{b.side === '' ? S.match.rosterOther : teamOf(b.side)}{/snippet}
-          {#each b.rows as r (r.steam)}
-            <tr>
-              <th scope="row" class="name-cell {teamClass(r.side)}">
-                {#if isSteam(r.steam)}
-                  <ProfileLink steam={r.steam} name={r.name} nav={spectra.navigate} variant="name-link" cls={teamClass(r.side)} />
-                {:else}
-                  {r.name}
-                {/if}
-              </th>
-              {#each players as c (c.steam)}
-                {#if c.steam === r.steam}
-                  <td class="num diag"></td>
-                {:else}
-                  {const sh = $derived(grid.shareU ? dimPres(grid.shareU, c.steam, r.steam) : PENDING_PRES)}
-                  <td class="num" title={grid.u?.error || undefined}>
-                    <MetricCell pres={grid.u ? dimPres(grid.u, r.steam, c.steam) : PENDING_PRES} format={(v) => fmtMetric(v, grid.g.format)} />{#if sh.kind === 'value'}<span class="duel-share" title={grid.shareU.doc || PAIR_SHARE}>{' '}{fmtMetric(sh.value, 'percent')}</span>{/if}
-                  </td>
-                {/if}
-              {/each}
-              <MetricTd pres={totalP(grid.rowTu, r.steam)} format={(v) => fmtMetric(v, 'int')} title={grid.rowTu?.error} />
-            </tr>
-          {/each}
-        </TeamBlock>
-      {/each}
-      {#if !data.players}
-        <tbody>
-          <tr><td colspan={3}><PendingDot box /></td></tr>
-        </tbody>
-      {/if}
-      <tfoot>
-        <tr class="matrix-foot">
-          <th scope="row">{grid.g.colLabel}</th>
-          {#each players as c (c.steam)}
-            <MetricTd pres={totalP(grid.colTu, c.steam)} format={(v) => fmtMetric(v, 'int')} title={grid.colTu?.error} />
-          {/each}
-          <td></td>
-        </tr>
-      </tfoot>
-    </table>
-  </div>
 </div>
-{/if}
 
 <style>
-  .duel-matrix tfoot th,
-  .duel-matrix tfoot td {
-    border-top: 1px solid var(--border, currentColor);
-  }
   /* The team blocks are TeamBlock's tbody and head row, so the table reaches them globally. */
   :global(.openings-table tbody.team-block + tbody.team-block td) {
     border-top: 1px solid var(--border, currentColor);
   }
   :global(.openings-table tr.team-head th) {
     padding-top: 0.6rem;
-  }
-  .duel-matrix td.diag {
-    background: transparent;
-  }
-  .duel-share {
-    display: block;
-    font-size: 0.8em;
-    opacity: 0.75;
   }
 </style>

@@ -42,6 +42,7 @@ import CombatClutches from './match/CombatClutches.svelte';
 import CombatTrades from './match/CombatTrades.svelte';
 // The M6 duels: the openings table and the kill matrices, over the match's opening and kill metrics.
 import CombatDuels from './match/CombatDuels.svelte';
+import CombatDuelMatrix from './match/CombatDuelMatrix.svelte';
 // The M11 aim table: one row per player, over the match's aim metrics (the Aim tab).
 import MatchAim from './match/MatchAim.svelte';
 import MatchComms from './match/MatchComms.svelte';
@@ -94,6 +95,7 @@ const REPORTS_VIEW_ID = 'match-reports';
 export const MATCH_TABS_ID = 'match';
 const MATCH_TRADES_ID = 'match-trades';
 const MATCH_DUELS_ID = 'match-duels';
+const MATCH_DUEL_MATRIX_ID = 'match-duels-matrix';
 const MATCH_AIM_ID = 'match-aim';
 const MATCH_COMMS_ID = 'match-comms';
 const MATCH_ROUND_GRID_ID = 'match-round-grid';
@@ -164,6 +166,7 @@ export const BUILTIN_PANELS = Object.freeze({
   'match-combat-clutches': CombatClutches,
   [MATCH_TRADES_ID]: CombatTrades,
   [MATCH_DUELS_ID]: CombatDuels,
+  [MATCH_DUEL_MATRIX_ID]: CombatDuelMatrix,
   [MATCH_AIM_ID]: MatchAim,
   [MATCH_COMMS_ID]: MatchComms,
   [MATCH_ROUND_GRID_ID]: RoundGrid,

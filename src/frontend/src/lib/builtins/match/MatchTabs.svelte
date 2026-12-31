@@ -209,19 +209,17 @@
         <spectra.Child name="match-economy-overview" props={panelProps} />
       {/if}
     {:else if t === TAB.combat}
-      <div class="tab-root">
-        {#if id === 'killTags'}
-          <spectra.Child name="match-combat-kill-tags" />
-        {:else if id === 'openings'}
-          <spectra.Child name="match-duels" props={{ sub: 'openings' }} />
-        {:else if id === 'trades'}
-          <spectra.Child name="match-trades" />
-        {:else if id === 'duels'}
-          <spectra.Child name="match-duels" props={{ sub: 'duels' }} />
-        {:else}
-          <spectra.Child name="match-combat-clutches" />
-        {/if}
-      </div>
+      {#if id === 'killTags'}
+        <spectra.Child name="match-combat-kill-tags" />
+      {:else if id === 'openings'}
+        <spectra.Child name="match-duels" />
+      {:else if id === 'trades'}
+        <spectra.Child name="match-trades" />
+      {:else if id === 'duels'}
+        <spectra.Child name="match-duels-matrix" />
+      {:else}
+        <spectra.Child name="match-combat-clutches" />
+      {/if}
     {:else if t === TAB.utility}
       {#if id === 'summary'}
         <spectra.Child name="match-utility-summary" props={panelProps} />

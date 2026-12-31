@@ -75,6 +75,7 @@ test('the registry names the Profile, Reports, Match-tab, Economy and Utility co
       'match-combat-kill-tags',
       'match-trades',
       'match-duels',
+      'match-duels-matrix',
       'match-aim',
       'match-round-grid',
       'match-heatmap',

@@ -326,6 +326,7 @@ export { cellValue, liveMetricState, metricPresentation, metricStateTitle, metri
 export { liveMetrics } from './metricslive.svelte.js';
 export { economySource } from './economysource.svelte.js';
 export { utilitySource } from './utilitysource.svelte.js';
+export { duelsSource } from './duelssource.svelte.js';
 export { iconURL } from './replay/icons.js';
 export { liveIconManifest } from './iconmanifest.svelte.js';
 export { fmtBytes, fmtDate, fmtDuration, fmtMetric, fmtPatch, fmtPercent, plural } from './fmt.js';
