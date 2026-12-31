@@ -155,6 +155,9 @@ nothing (both graphs are rebuilt per run, ~0.4 s, so no metadata can go stale).
   the selected tests — and run **nothing at all** when the change set is empty:
   "no changes" is information, not missing information. `FORCE=1` runs
   everything anyway.
+- **Frontend build:** when the change set touches `src/frontend`, the auto targets also run
+  `npm run build` (the warning-gated `vite build`, the same gate `make build` puts on the
+  Svelte compile), after the frontend tests. It runs unlocked.
 - **Locking:** the selector takes the heavy lock (`scripts/heavy-test`) only around
   the vet/lint gate and the Go test runs. The frontend node tests, the DOM harnesses and
   the frontend build run unlocked, so a docs-or-frontend change does not queue behind a Go
