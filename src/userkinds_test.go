@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -47,11 +48,14 @@ func TestUserKindPolarMatchesKD(t *testing.T) {
 	if want.Max <= 0 {
 		t.Fatal("K/D has no signal; the fixture no longer exercises the combine")
 	}
-	got, err := us.GetUserHeatmap(id, UserKindDef{Kind: UserKindHeatmap, Polar: true,
+	got, err := us.GetUserHeatmap(matchScope(id), UserKindDef{Kind: UserKindHeatmap, Polar: true,
 		Positive: userKillsPositive, Negative: userDeathsNegative,
 		PositiveLabel: "Kills", NegativeLabel: "Deaths"}, f)
 	if err != nil {
 		t.Fatalf("GetUserHeatmap: %v", err)
+	}
+	if !got.Signed {
+		t.Fatal("a polar user kind's grid is not marked signed; the layer would draw it unsigned")
 	}
 	if got.Samples != want.Samples || got.Max != want.Max || len(got.Cells) != len(want.Cells) {
 		t.Fatalf("user polar grid metadata differs from K/D: samples %d/%d max %v/%v",
@@ -69,7 +73,7 @@ func TestUserKindPolarMatchesKD(t *testing.T) {
 func TestUserKindZonesRows(t *testing.T) {
 	us, st := openUserKindService(t, "userzones")
 	id := seedGoldenMatch(t, st, "sha-user-zones", 0)
-	rows, err := us.GetUserZoneValues(id, UserKindDef{Kind: UserKindZones, Positive: userKillsByZone})
+	rows, err := us.GetUserZoneValues(matchScope(id), UserKindDef{Kind: UserKindZones, Positive: userKillsByZone})
 	if err != nil {
 		t.Fatalf("GetUserZoneValues: %v", err)
 	}
@@ -107,9 +111,9 @@ func TestUserKindRefusals(t *testing.T) {
 	for name, c := range cases {
 		var err error
 		if c.def.Kind == UserKindZones {
-			_, err = us.GetUserZoneValues(id, c.def)
+			_, err = us.GetUserZoneValues(matchScope(id), c.def)
 		} else {
-			_, err = us.GetUserHeatmap(id, c.def, f)
+			_, err = us.GetUserHeatmap(matchScope(id), c.def, f)
 		}
 		if err == nil {
 			t.Errorf("%s: ran, want a refusal", name)
@@ -119,10 +123,10 @@ func TestUserKindRefusals(t *testing.T) {
 			t.Errorf("%s: error %q, want it to name %q", name, err, c.want)
 		}
 	}
-	if _, err := us.GetUserHeatmap(id, UserKindDef{Kind: UserKindHeatmap, Positive: userKillsPositive}, f); err != nil {
+	if _, err := us.GetUserHeatmap(matchScope(id), UserKindDef{Kind: UserKindHeatmap, Positive: userKillsPositive}, f); err != nil {
 		t.Errorf("valid positions source refused: %v", err)
 	}
-	if _, err := us.GetUserHeatmap(id, UserKindDef{Kind: UserKindHeatmap, Positive: `SELECT 1 AS x`}, f); err == nil {
+	if _, err := us.GetUserHeatmap(matchScope(id), UserKindDef{Kind: UserKindHeatmap, Positive: `SELECT 1 AS x`}, f); err == nil {
 		t.Error("a statement without the positions columns ran")
 	}
 }
@@ -131,7 +135,7 @@ func TestUserKindRefusals(t *testing.T) {
 func TestUserKindRunRefusesBadWeight(t *testing.T) {
 	us, st := openUserKindService(t, "userweight")
 	id := seedGoldenMatch(t, st, "sha-user-weight", 0)
-	_, err := us.GetUserHeatmap(id, UserKindDef{Kind: UserKindHeatmap,
+	_, err := us.GetUserHeatmap(matchScope(id), UserKindDef{Kind: UserKindHeatmap,
 		Positive: `SELECT match_id, round, pos_x AS x, pos_y AS y, victim AS subject_key, -1.0 AS weight
 			FROM events WHERE match_id = :match_id AND kind = 'kill'`},
 		HeatmapFilter{RoundFrom: -1, RoundTo: -1})
@@ -149,11 +153,11 @@ func TestUserKindParams(t *testing.T) {
 	byParam := UserKindDef{Kind: UserKindHeatmap, Params: map[string]any{"kind": "kill"},
 		Positive: `SELECT match_id, round, pos_x AS x, pos_y AS y, victim AS subject_key
 			FROM events WHERE match_id = :match_id AND kind = :kind`}
-	got, err := us.GetUserHeatmap(id, byParam, f)
+	got, err := us.GetUserHeatmap(matchScope(id), byParam, f)
 	if err != nil {
 		t.Fatalf("GetUserHeatmap with a param: %v", err)
 	}
-	want, err := us.GetUserHeatmap(id, UserKindDef{Kind: UserKindHeatmap, Positive: userDeathsNegative}, f)
+	want, err := us.GetUserHeatmap(matchScope(id), UserKindDef{Kind: UserKindHeatmap, Positive: userDeathsNegative}, f)
 	if err != nil {
 		t.Fatalf("GetUserHeatmap: %v", err)
 	}
@@ -162,26 +166,31 @@ func TestUserKindParams(t *testing.T) {
 	}
 	other := byParam
 	other.Params = map[string]any{"kind": "no-such-kind"}
-	if g, err := us.GetUserHeatmap(id, other, f); err != nil || g.Samples != 0 {
+	if g, err := us.GetUserHeatmap(matchScope(id), other, f); err != nil || g.Samples != 0 {
 		t.Fatalf("a param matching nothing: samples %d, err %v", g.Samples, err)
 	}
 	missing := byParam
 	missing.Params = map[string]any{}
-	if _, err := us.GetUserHeatmap(id, missing, f); err == nil || !strings.Contains(err.Error(), ":kind") {
+	if _, err := us.GetUserHeatmap(matchScope(id), missing, f); err == nil || !strings.Contains(err.Error(), ":kind") {
 		t.Fatalf("missing param: err = %v", err)
 	}
 	undeclared := UserKindDef{Kind: UserKindHeatmap, Positive: `SELECT match_id, round, pos_x AS x, pos_y AS y, victim AS subject_key
 		FROM events WHERE match_id = :match_id AND kind = :kind`}
-	if _, err := us.GetUserHeatmap(id, undeclared, f); err == nil || !strings.Contains(err.Error(), ":kind") {
+	if _, err := us.GetUserHeatmap(matchScope(id), undeclared, f); err == nil || !strings.Contains(err.Error(), ":kind") {
 		t.Fatalf("undeclared bind: err = %v", err)
 	}
 	zones := UserKindDef{Kind: UserKindZones, Params: map[string]any{"who": "alpha"},
 		Positive: `SELECT :who AS subject_key, 'de_test|A' AS dim, 1 AS value`}
-	if rows, err := us.GetUserZoneValues(id, zones); err != nil || len(rows) != 1 || rows[0].Subject != "alpha" {
+	if rows, err := us.GetUserZoneValues(matchScope(id), zones); err != nil || len(rows) != 1 || rows[0].Subject != "alpha" {
 		t.Fatalf("zones with a param: rows %+v, err %v", rows, err)
 	}
 	withMetric := UserKindDef{Kind: UserKindHeatmap, Positive: `SELECT match_id, round, metric('x') AS x, 1 AS y, '' AS subject_key FROM events WHERE match_id = :match_id`}
-	if _, err := us.GetUserHeatmap(id, withMetric, f); err == nil {
+	if _, err := us.GetUserHeatmap(matchScope(id), withMetric, f); err == nil {
 		t.Fatal("a metric() reference ran")
 	}
+}
+
+// matchScope is the match scope of one match, the scope a match view reads a user kind in.
+func matchScope(id int64) metrics.UserScope {
+	return metrics.UserScope{Kind: metrics.UserScopeMatch, MatchID: id}
 }
