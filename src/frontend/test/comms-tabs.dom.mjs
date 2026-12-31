@@ -263,6 +263,7 @@ const cellsOf = (row) => [...row.querySelectorAll('td')].map((td) => text(td));
 // --- (a) Match -------------------------------------------------------------------------------
 console.log('A. Match: the Communication tab');
 let root = await mountSurface({ which: 'match', context: { matchId: 7, steamId: null, round: null }, props: { tab: 'Overview' } });
+for (let i = 0; i < 200 && !commsPane(root); i++) await settle(1);
 const pane = commsPane(root);
 check('the Communication pane is pre-mounted behind the Overview tab (warm-hidden, not shown)',
   !!pane && pane.classList.contains('warm-hidden'), pane ? pane.className : 'no pane');
