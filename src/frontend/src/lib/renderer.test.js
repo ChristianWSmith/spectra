@@ -3410,7 +3410,7 @@ test('question mark: pinned inside the canvas, so its dot at the bottom is never
 });
 
 test('pinMarkInside: a spot inside stays put; one past an edge is held a full ink half inside it', () => {
-  const ink = DEATH_MARK.half + DEATH_MARK.outlineWidth / 2;
+  const ink = DEATH_MARK.half + DEATH_MARK.outlineWidth / 2 + 0.5; // 0.5: the dot circle's radius
   assert.equal(pinMarkInside(100, 200), 100);
   assert.equal(pinMarkInside(199, 200), 200 - ink);
   assert.equal(pinMarkInside(-40, 200), ink);
