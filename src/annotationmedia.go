@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -56,7 +59,7 @@ func (m *AnnotationMediaService) Ingest(data io.Reader) (mediaInfo, error) {
 	}
 	path := filepath.Join(m.dir, pic.SHA256)
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		if err := writeFileAtomic(m.dir, path, pic.Bytes); err != nil {
+		if err := writeFileAtomic(m.dir, path, bytes.NewReader(pic.Bytes)); err != nil {
 			return mediaInfo{}, err
 		}
 	}
@@ -67,14 +70,61 @@ func (m *AnnotationMediaService) Ingest(data io.Reader) (mediaInfo, error) {
 	return mediaInfo{SHA256: pic.SHA256, Mime: pic.Mime, Width: pic.Width, Height: pic.Height}, nil
 }
 
-// writeFileAtomic writes data to a temp file in dir, fsyncs it, renames it to path and fsyncs dir.
-func writeFileAtomic(dir, path string, data []byte) error {
+// IngestAudio stores a voice note read from r. The bytes are copied to a temporary file in the
+// media directory (there is no length limit, so nothing is held in memory), hashed as they are
+// copied, checked against the WAV layout (internal/annotation, audio.go) and kept under their
+// SHA-256. An identical recording is the same file.
+func (m *AnnotationMediaService) IngestAudio(r io.Reader) (mediaInfo, error) {
+	tmp, err := os.CreateTemp(m.dir, ".tmp-audio-*")
+	if err != nil {
+		return mediaInfo{}, fmt.Errorf("couldn't save the recording: %w", err)
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(tmp, h), r)
+	if err != nil {
+		_ = tmp.Close()
+		return mediaInfo{}, fmt.Errorf("couldn't save the recording: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return mediaInfo{}, fmt.Errorf("couldn't save the recording: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return mediaInfo{}, fmt.Errorf("couldn't save the recording: %w", err)
+	}
+	in, err := os.Open(tmp.Name())
+	if err != nil {
+		return mediaInfo{}, fmt.Errorf("couldn't save the recording: %w", err)
+	}
+	defer func() { _ = in.Close() }()
+	if _, err := annotation.ReadWAVHead(in, n); err != nil {
+		return mediaInfo{}, err
+	}
+	sha := hex.EncodeToString(h.Sum(nil))
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	path := filepath.Join(m.dir, sha)
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		if err := os.Rename(tmp.Name(), path); err != nil {
+			return mediaInfo{}, fmt.Errorf("couldn't save the recording: %w", err)
+		}
+	}
+	if err := m.st.PutAnnotationMedia(store.AnnotationMedia{SHA256: sha, Kind: "audio", Mime: annotation.AudioMime,
+		Size: int(n)}, time.Now()); err != nil {
+		return mediaInfo{}, err
+	}
+	return mediaInfo{SHA256: sha, Mime: annotation.AudioMime}, nil
+}
+
+// writeFileAtomic copies r to a temp file in dir, fsyncs it, renames it to path and fsyncs dir.
+func writeFileAtomic(dir, path string, r io.Reader) error {
 	tmp, err := os.CreateTemp(dir, ".tmp-*")
 	if err != nil {
 		return fmt.Errorf("couldn't save the picture: %w", err)
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
-	if _, err := tmp.Write(data); err != nil {
+	if _, err := io.Copy(tmp, r); err != nil {
 		tmp.Close()
 		return fmt.Errorf("couldn't save the picture: %w", err)
 	}
@@ -126,9 +176,30 @@ func (m *AnnotationMediaService) serveMedia(w http.ResponseWriter, r *http.Reque
 	_, _ = io.Copy(w, f)
 }
 
-// handleAnnotationMedia serves the annotation picture routes: POST /api/annotation-media/ ingests
-// the request body, GET and HEAD /api/annotation-media/<sha256> serves a picture.
+// handleAnnotationMedia serves the annotation media routes: POST /api/annotation-media/ ingests
+// the request body as a picture, POST /api/annotation-media/audio as a voice note, and GET and HEAD
+// /api/annotation-media/<sha256> serves a file.
 func handleAnnotationMedia(m *AnnotationMediaService, w http.ResponseWriter, r *http.Request, p string) {
+	if p == "audio" {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		info, err := m.IngestAudio(r.Body)
+		if err != nil {
+			var ref *annotation.Refusal
+			if errors.As(err, &ref) {
+				http.Error(w, ref.Code, http.StatusUnprocessableEntity)
+				return
+			}
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(info)
+		return
+	}
 	if p == "" {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

@@ -257,7 +257,7 @@ func TestBundleHoldsNoLocalIdentifiers(t *testing.T) {
 		got = append(got, k)
 	}
 	sort.Strings(got)
-	wantRec := []string{"commentary", "created_at", "id", "images", "marks", "tick", "updated_at"}
+	wantRec := []string{"audio", "commentary", "created_at", "id", "images", "marks", "tick", "updated_at"}
 	if strings.Join(got, ",") != strings.Join(wantRec, ",") {
 		t.Fatalf("record keys = %v, want %v", got, wantRec)
 	}

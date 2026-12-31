@@ -53,6 +53,18 @@ export const AnnotationService = {
   DeleteOtherAnnotationDocument: rec('DeleteOtherAnnotationDocument'),
   ExportBundle: rec('ExportBundle'),
 };
+// The voice notes' service (voicenoteservice.go): the input device, the recorder's commands and
+// its status. The notes panel and Settings drive it.
+export const VoiceNoteService = {
+  GetAudioInput: rec('GetAudioInput'),
+  SetAudioInputDevice: rec('SetAudioInputDevice'),
+  StartVoiceNote: rec('StartVoiceNote'),
+  StopVoiceNote: rec('StopVoiceNote'),
+  StartTestRecording: rec('StartTestRecording'),
+  StopTestRecording: rec('StopTestRecording'),
+  Status: rec('Status'),
+  DiscardRecording: rec('DiscardRecording'),
+};
 export const MetricsService = {
   // Library-wide metric definitions (listMetrics — the read-cache tests).
   ListMetrics: rec('ListMetrics'),

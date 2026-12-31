@@ -136,24 +136,36 @@ func (s *Store) MissingAnnotationMedia(sha256s []string) ([]string, error) {
 	return missing, nil
 }
 
-// annotationImagesOf reads the images of every record of the annotator's document on the hash,
-// keyed by record id, in slot order.
-func annotationImagesOf(q rowQuerier, hash, uuid string) (map[string][]models.AnnotationImage, error) {
-	rows, err := q.Query(`SELECT r.record_id, m.sha256, m.mime, m.width, m.height FROM annotation_media_refs r
+// recordMedia is one record's files: its pictures and its voice notes, each in slot order.
+type recordMedia struct {
+	Images []models.AnnotationImage
+	Audio  []models.AnnotationImage
+}
+
+// annotationMediaOf reads the files of every record of the annotator's document on the hash, keyed
+// by record id.
+func annotationMediaOf(q rowQuerier, hash, uuid string) (map[string]recordMedia, error) {
+	rows, err := q.Query(`SELECT r.record_id, r.kind, m.sha256, m.mime, m.width, m.height FROM annotation_media_refs r
 		JOIN annotation_media m ON m.sha256 = r.sha256
-		WHERE r.match_hash = ? AND r.annotator_uuid = ? ORDER BY r.record_id, r.slot`, hash, uuid)
+		WHERE r.match_hash = ? AND r.annotator_uuid = ? ORDER BY r.record_id, r.kind, r.slot`, hash, uuid)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the annotations: %w", err)
 	}
 	defer rows.Close()
-	out := map[string][]models.AnnotationImage{}
+	out := map[string]recordMedia{}
 	for rows.Next() {
-		var id string
+		var id, kind string
 		var img models.AnnotationImage
-		if err := rows.Scan(&id, &img.SHA256, &img.Mime, &img.Width, &img.Height); err != nil {
+		if err := rows.Scan(&id, &kind, &img.SHA256, &img.Mime, &img.Width, &img.Height); err != nil {
 			return nil, fmt.Errorf("couldn't load the annotations: %w", err)
 		}
-		out[id] = append(out[id], img)
+		m := out[id]
+		if kind == mediaKindAudio {
+			m.Audio = append(m.Audio, img)
+		} else {
+			m.Images = append(m.Images, img)
+		}
+		out[id] = m
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("couldn't load the annotations: %w", err)
@@ -161,16 +173,26 @@ func annotationImagesOf(q rowQuerier, hash, uuid string) (map[string][]models.An
 	return out, nil
 }
 
-// checkImageRefs refuses a note that names a picture with no row. A note may hold any number of
-// pictures, and the same picture may appear more than once (each slot is its own ref).
-func checkImageRefs(q rowQuerier, images []string) error {
-	for _, h := range images {
-		var one int
-		err := q.QueryRow(`SELECT 1 FROM annotation_media WHERE sha256 = ?`, h).Scan(&one)
+// The annotation_media kinds: a picture, or a voice note (a 16 kHz mono WAV).
+const (
+	mediaKindImage = "image"
+	mediaKindAudio = "audio"
+)
+
+// checkMediaRefs refuses a note that names a file with no row of the kind its slot holds. A note
+// may hold any number of files, and the same file may appear more than once (each slot is its own ref).
+func checkMediaRefs(q rowQuerier, hashes []string, kind string) error {
+	for _, h := range hashes {
+		var got string
+		err := q.QueryRow(`SELECT kind FROM annotation_media WHERE sha256 = ?`, h).Scan(&got)
 		switch {
-		case err == nil:
-		case errors.Is(err, sql.ErrNoRows):
-			return &annotation.Refusal{Code: annotation.CodeImageNotFound}
+		case err == nil && got == kind:
+		case err == nil || errors.Is(err, sql.ErrNoRows):
+			code := annotation.CodeImageNotFound
+			if kind == mediaKindAudio {
+				code = annotation.CodeAudioNotFound
+			}
+			return &annotation.Refusal{Code: code}
 		default:
 			return fmt.Errorf("couldn't read the pictures: %w", err)
 		}
@@ -178,16 +200,21 @@ func checkImageRefs(q rowQuerier, images []string) error {
 	return nil
 }
 
-// replaceRecordRefs rewrites a record's refs to the ordered list of picture hashes.
-func replaceRecordRefs(tx *sql.Tx, hash, uuid, recordID string, images []string) error {
+// replaceRecordRefs rewrites a record's refs to the ordered lists of picture and voice-note hashes.
+func replaceRecordRefs(tx *sql.Tx, hash, uuid, recordID string, images, audio []string) error {
 	if _, err := tx.Exec(`DELETE FROM annotation_media_refs WHERE match_hash = ? AND annotator_uuid = ? AND record_id = ?`,
 		hash, uuid, recordID); err != nil {
 		return fmt.Errorf("couldn't save the annotation: %w", err)
 	}
-	for slot, h := range images {
-		if _, err := tx.Exec(`INSERT INTO annotation_media_refs (sha256, match_hash, annotator_uuid, record_id, slot)
-			VALUES (?, ?, ?, ?, ?)`, h, hash, uuid, recordID, slot); err != nil {
-			return fmt.Errorf("couldn't save the annotation: %w", err)
+	for _, list := range []struct {
+		kind   string
+		hashes []string
+	}{{mediaKindImage, images}, {mediaKindAudio, audio}} {
+		for slot, h := range list.hashes {
+			if _, err := tx.Exec(`INSERT INTO annotation_media_refs (sha256, match_hash, annotator_uuid, record_id, kind, slot)
+				VALUES (?, ?, ?, ?, ?, ?)`, h, hash, uuid, recordID, list.kind, slot); err != nil {
+				return fmt.Errorf("couldn't save the annotation: %w", err)
+			}
 		}
 	}
 	return nil

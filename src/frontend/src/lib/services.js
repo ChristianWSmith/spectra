@@ -27,6 +27,7 @@ import {
   ZoneService,
   UtilityService,
   UserKindService,
+  VoiceNoteService,
 } from '../../bindings/github.com/ChristianWSmith/spectra';
 import { KVStoreService } from '../../bindings/github.com/wailsapp/wails/v3/pkg/services/kvstore';
 import { resetIconManifest } from './replay/icons.js';
@@ -2262,8 +2263,8 @@ export function deletePref(key) { return KVStoreService.Delete(key); }
 // The record calls go through here like every backend call. Refusals reach the caller as the
 // binding's error text (lib/annotations/records.js reads the code).
 export function getMatchAnnotations(matchId) { return AnnotationService.GetMatchAnnotations(matchId); }
-export function saveAnnotationRecord(matchId, recordId, tick, commentary, marksJSON, images) {
-  return AnnotationService.SaveAnnotationRecord(matchId, recordId, tick, commentary, marksJSON, images);
+export function saveAnnotationRecord(matchId, recordId, tick, commentary, marksJSON, images, audio) {
+  return AnnotationService.SaveAnnotationRecord(matchId, recordId, tick, commentary, marksJSON, images, audio);
 }
 export function deleteAnnotationRecord(matchId, recordId) { return AnnotationService.DeleteAnnotationRecord(matchId, recordId); }
 export function deleteAnnotationDocument(matchId) { return AnnotationService.DeleteAnnotationDocument(matchId); }
@@ -2279,4 +2280,14 @@ export function listOrphanAnnotationDocuments() { return AnnotationService.ListO
 export function deleteOrphanAnnotationDocument(matchHash, annotatorUuid) { return AnnotationService.DeleteOrphanDocument(matchHash, annotatorUuid); }
 export function deleteOrphanAnnotationDocuments() { return AnnotationService.DeleteOrphanDocuments(); }
 export function getAnnotatorIdentity() { return AppService.GetAnnotatorIdentity(); }
+
+// --- Voice notes and the input device (lib/annotations/voice.js; Settings → Audio & voice) ---
+export function getAudioInput() { return VoiceNoteService.GetAudioInput(); }
+export function setAudioInputDevice(device) { return VoiceNoteService.SetAudioInputDevice(device); }
+export function startVoiceNote() { return VoiceNoteService.StartVoiceNote(); }
+export function stopVoiceNote() { return VoiceNoteService.StopVoiceNote(); }
+export function startTestRecording() { return VoiceNoteService.StartTestRecording(); }
+export function stopTestRecording() { return VoiceNoteService.StopTestRecording(); }
+export function getRecordingStatus() { return VoiceNoteService.Status(); }
+export function discardRecording() { return VoiceNoteService.DiscardRecording(); }
 export function setAnnotatorNickname(name) { return AppService.SetAnnotatorNickname(name); }

@@ -62,10 +62,10 @@ func (a *AnnotationService) GetMatchAnnotations(matchID int64) (MatchAnnotations
 }
 
 // SaveAnnotationRecord creates a record (recordID "") or replaces one, and returns it as stored.
-// marksJSON is the record's marks array as JSON text; images are the note's picture hashes in
-// order (the pictures come from the media route first). A save with no nickname set is refused as
+// marksJSON is the record's marks array as JSON text; images and audio are the note's picture and
+// voice-note hashes in order (the files come from the media routes first). A save with no nickname set is refused as
 // nickname_required, before anything is checked, so the frontend can ask once and retry.
-func (a *AnnotationService) SaveAnnotationRecord(matchID int64, recordID string, tick int, commentary, marksJSON string, images []string) (models.AnnotationRecord, error) {
+func (a *AnnotationService) SaveAnnotationRecord(matchID int64, recordID string, tick int, commentary, marksJSON string, images, audio []string) (models.AnnotationRecord, error) {
 	nickname := annotatorNickname(a.kvs)
 	if nickname == "" {
 		return models.AnnotationRecord{}, &annotation.Refusal{Code: annotation.CodeNicknameRequired}
@@ -76,7 +76,7 @@ func (a *AnnotationService) SaveAnnotationRecord(matchID int64, recordID string,
 	}
 	rec, err := a.st.SaveAnnotationRecord(store.AnnotationSave{
 		MatchID: matchID, AnnotatorUUID: uuid, Nickname: nickname, RecordID: recordID,
-		Tick: tick, Commentary: commentary, MarksJSON: marksJSON, Images: images,
+		Tick: tick, Commentary: commentary, MarksJSON: marksJSON, Images: images, Audio: audio,
 	})
 	if err != nil {
 		return models.AnnotationRecord{}, err
@@ -164,10 +164,13 @@ func bundleRecords(records []models.AnnotationRecord) []annotation.BundleRecord 
 	for _, r := range records {
 		rec := annotation.BundleRecord{
 			ID: r.ID, Tick: r.Tick, Commentary: r.Commentary, Marks: json.RawMessage(r.Marks),
-			Images: []annotation.BundleImage{}, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+			Images: []annotation.BundleImage{}, Audio: []annotation.BundleImage{}, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		}
 		for _, img := range r.Images {
 			rec.Images = append(rec.Images, annotation.BundleImage{SHA256: img.SHA256, Mime: img.Mime, Width: img.Width, Height: img.Height})
+		}
+		for _, a := range r.Audio {
+			rec.Audio = append(rec.Audio, annotation.BundleImage{SHA256: a.SHA256, Mime: a.Mime})
 		}
 		out = append(out, rec)
 	}

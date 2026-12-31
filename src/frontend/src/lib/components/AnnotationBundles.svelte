@@ -156,6 +156,9 @@
           pictures: preview.pictureCount,
         })}
       </p>
+      {#if preview.voiceCount > 0}
+        <p>{fill(B.previewVoices, { voices: preview.voiceCount })}</p>
+      {/if}
       <p class="muted">{preview.ownAnnotator ? B.previewOwn : B.previewOther}</p>
       <p class="muted">{preview.matchCount > 0 ? B.previewMatched : B.previewOrphan}</p>
       {#if preview.localUpdatedAt}<p class="muted">{fill(B.localWhen, { when: when(preview.localUpdatedAt) })}</p>{/if}

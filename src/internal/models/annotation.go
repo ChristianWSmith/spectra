@@ -21,6 +21,7 @@ type AnnotationRecord struct {
 	CreatedAt  time.Time         `json:"createdAt"`
 	UpdatedAt  time.Time         `json:"updatedAt"`
 	Images     []AnnotationImage `json:"images"`
+	Audio      []AnnotationImage `json:"audio"`
 }
 
 // AnnotationSet is one other annotator's document on a match with its records in order: notes
@@ -30,8 +31,9 @@ type AnnotationSet struct {
 	Records  []AnnotationRecord `json:"records"`
 }
 
-// AnnotationImage is one picture a record holds, in the record's order (annotation_media_refs,
-// with the picture's row). The bytes are served by hash, never in the record.
+// AnnotationImage is one picture or voice note a record holds, in the record's order (annotation_media_refs,
+// with the file's row). The bytes are served by hash, never in the record; Width and Height are 0
+// for a voice note.
 type AnnotationImage struct {
 	SHA256 string `json:"sha256"`
 	Mime   string `json:"mime"`

@@ -23,6 +23,8 @@ export const CODES = Object.freeze([
   'image_unreadable',
   'image_animated',
   'image_not_found',
+  'audio_unreadable',
+  'audio_not_found',
   'no_notes',
   'import_not_newer',
 ]);
@@ -78,6 +80,10 @@ export function refusalText(err, fallback = annotations.saveFailed) {
       return annotations.imageAnimated;
     case 'image_not_found':
       return annotations.imageNotFound;
+    case 'audio_unreadable':
+      return annotations.audioUnreadable;
+    case 'audio_not_found':
+      return annotations.audioNotFound;
     case 'no_notes':
       return annotations.noNotes;
     case 'import_not_newer':
