@@ -34,6 +34,9 @@ type UserKindDef struct {
 	Negative      string `json:"negative"`
 	PositiveLabel string `json:"positiveLabel"`
 	NegativeLabel string `json:"negativeLabel"`
+	// Params are the values of the named binds the statements read (:name). A component's own
+	// selectors supply them; every statement's bind must be :match_id or one of these names.
+	Params map[string]any `json:"params"`
 }
 
 // validUserKind refuses a definition the runs cannot take, before any statement runs.
@@ -75,27 +78,6 @@ type UserKindService struct {
 	runSeq uint64
 }
 
-// CheckUserKind gates a definition's statements without running them: the positions shape
-// for a heatmap, the metric gate for a zones statement, and the component read gate for
-// both. An empty Message means every statement passes.
-func (s *UserKindService) CheckUserKind(def UserKindDef) (ExprError, error) {
-	if err := validUserKind(def); err != nil {
-		return ExprError{Message: err.Error()}, nil
-	}
-	ctx, release := s.startRun()
-	defer release()
-	for _, expr := range userKindStatements(def) {
-		perr, err := s.gate(ctx, def.Kind, expr)
-		if err != nil {
-			return ExprError{}, err
-		}
-		if perr != nil {
-			return ExprError{Message: perr.Message, Pos: perr.Pos}, nil
-		}
-	}
-	return ExprError{}, nil
-}
-
 // GetUserHeatmap rasters a heatmap kind over one match. The view's filter applies as it
 // does to a built-in heatmap. A polar kind is the positive grid minus the negative one,
 // with the same bilinear combine as K/D.
@@ -111,7 +93,7 @@ func (s *UserKindService) GetUserHeatmap(matchID int64, def UserKindDef, f Heatm
 	if err := s.gateAll(ctx, def); err != nil {
 		return HeatmapGrid{}, err
 	}
-	grids, err := userHeatGrids(ctx, s.st, []int64{matchID}, userKindStatements(def), f)
+	grids, err := userHeatGrids(ctx, s.st, []int64{matchID}, userKindStatements(def), def.Params, f)
 	if err != nil {
 		return HeatmapGrid{}, err
 	}
@@ -137,7 +119,7 @@ func (s *UserKindService) GetUserZoneValues(matchID int64, def UserKindDef) ([]Z
 	if err := s.gateAll(ctx, def); err != nil {
 		return nil, err
 	}
-	rows, err := metrics.ComputeRaw(ctx, s.st, 0, 0, def.Positive, store.RawScope{MatchID: matchID})
+	rows, err := metrics.RunUserZones(ctx, s.st, def.Positive, matchID, def.Params)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +152,7 @@ func userKindStatements(def UserKindDef) []string {
 // gateAll refuses the run when any statement fails its gate.
 func (s *UserKindService) gateAll(ctx context.Context, def UserKindDef) error {
 	for _, expr := range userKindStatements(def) {
-		perr, err := s.gate(ctx, def.Kind, expr)
+		perr, err := s.gate(ctx, def.Kind, expr, def.Params)
 		if err != nil {
 			return err
 		}
@@ -183,15 +165,14 @@ func (s *UserKindService) gateAll(ctx context.Context, def UserKindDef) error {
 
 // gate is one statement's gate: the component read gate (no stored-value table named), then
 // the positions shape for a heatmap or the metric gate for a zones statement.
-func (s *UserKindService) gate(ctx context.Context, kind, expr string) (*metrics.GateError, error) {
+func (s *UserKindService) gate(ctx context.Context, kind, expr string, params map[string]any) (*metrics.GateError, error) {
 	if err := store.ValidateComponentReadSQL(expr); err != nil {
 		return &metrics.GateError{Message: err.Error()}, nil
 	}
 	if kind == UserKindHeatmap {
-		return metrics.CheckPositionsSave(ctx, s.st, expr)
+		return metrics.CheckPositionsSave(ctx, s.st, expr, params)
 	}
-	_, perr, err := metrics.CheckRawSave(s.st, expr)
-	return perr, err
+	return metrics.CheckUserZones(expr, params)
 }
 
 // startRun registers one run and returns its context and release.

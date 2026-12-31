@@ -395,6 +395,8 @@ export const BUILTIN_HELPERS = Object.freeze({
     throwKey: 'the join key of a throw row and a utility row: tick, thrower and kind',
     utilKindOfWeapon: 'the utility kind a grenade weapon name pairs as',
     HeatmapCard: 'the heatmap card: controls, zone table, radar and region drill (a component)',
+    userKindDef: 'from heatkinds.js: a component kind { id, label, sql, negativeSql?, positiveLabel?, negativeLabel? } as the definition the user read takes (the params ride with it)',
+    userKindId: 'from heatkinds.js: the selector id of a component kind (user:<id>), the key kindLabels and kindGroups use',
     HeatControls: 'the ONE control group of a heat surface: kind, side at round, team, player, rounds from/to and floor fields, bound to the host (a component)',
     ZonesRadar: 'the Zones radar: the active zone set drawn over the map pack, each zone filled at its figure and labelled with its name and figure, plus its text list (a component)',
     KIND_GROUPS: 'the heatmap kind selector’s groups: core kinds and comms, then grenade thrown, then detonation',

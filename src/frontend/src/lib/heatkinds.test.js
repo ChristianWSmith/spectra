@@ -153,13 +153,13 @@ test('userKindId namespaces a component kind away from the built-in ids', () => 
 
 test('userKindDef: a single-source kind carries its SQL and no labels', () => {
   assert.deepEqual(userKindDef({ id: 'd', label: 'D', sql: 'SELECT 1' }), {
-    kind: 'heatmap', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '',
+    kind: 'heatmap', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '', params: {},
   });
 });
 
 test('userKindDef: a polar kind carries both statements and both labels', () => {
   assert.deepEqual(
     userKindDef({ id: 'kd', label: 'K/D', sql: 'SELECT 1', negativeSql: 'SELECT 2', positiveLabel: 'Kills', negativeLabel: 'Deaths' }),
-    { kind: 'heatmap', polar: true, positive: 'SELECT 1', negative: 'SELECT 2', positiveLabel: 'Kills', negativeLabel: 'Deaths' },
+    { kind: 'heatmap', polar: true, positive: 'SELECT 1', negative: 'SELECT 2', positiveLabel: 'Kills', negativeLabel: 'Deaths', params: {} },
   );
 });

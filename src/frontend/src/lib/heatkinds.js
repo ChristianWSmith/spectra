@@ -131,8 +131,10 @@ export function userKindId(id) {
 
 // userKindDef — the definition generate receives for an extra kind. Labels travel only with a
 // polar kind (the Go run refuses a single-source kind that names them).
-export function userKindDef(k) {
-  if (!k.negativeSql) return { kind: 'heatmap', polar: false, positive: k.sql, negative: '', positiveLabel: '', negativeLabel: '' };
+export function userKindDef(k, params = {}) {
+  if (!k.negativeSql) {
+    return { kind: 'heatmap', polar: false, positive: k.sql, negative: '', positiveLabel: '', negativeLabel: '', params };
+  }
   return {
     kind: 'heatmap',
     polar: true,
@@ -140,5 +142,6 @@ export function userKindDef(k) {
     negative: k.negativeSql,
     positiveLabel: k.positiveLabel ?? '',
     negativeLabel: k.negativeLabel ?? '',
+    params,
   };
 }

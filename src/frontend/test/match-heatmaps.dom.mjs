@@ -226,6 +226,19 @@ const harnessExtraSrc = `<script>
 <HeatmapCard {spectra} {generate} {extraKinds} extraKindsLabel="Mine" registryKey="heat-extra" map="zonefixture" players={[]} roster={[]} rounds={[]} teamLabels={{ ct: 'CT', t: 'T' }} showMap={true} showTeam={false} showPlayer={false} showRoundRange={false} />`;
 compileTo(strip(harnessExtraSrc), 'harness-extra.svelte', join(dir, 'harness-extra.js'));
 
+// A custom view: the component's own selector (an extraControls snippet) feeds kindParams, so its
+// value reaches the kind's SQL as a named bind, and the card lists only the component's own kind.
+const harnessCustomSrc = `<script>
+  import HeatmapCard from './components/HeatmapCard.js';
+  let { spectra, generate } = $props();
+  let chosen = $state('kill');
+</script>
+{#snippet mySelector()}
+  <div class="heat-field"><select id="my-sel" class="input" bind:value={chosen}><option value="kill">Kills</option><option value="death">Deaths</option></select></div>
+{/snippet}
+<HeatmapCard {spectra} {generate} kindGroups={[]} extraKindsLabel="Mine" extraKinds={[{ id: 'mine', label: 'Mine', sql: 'SELECT 1' }]} defaultKind="user:mine" kindParams={{ kind: chosen }} extraControls={mySelector} registryKey="heat-custom" map="zonefixture" players={[]} roster={[]} rounds={[]} teamLabels={{ ct: 'CT', t: 'T' }} showMap={true} showTeam={false} showPlayer={false} showRoundRange={false} />`;
+compileTo(strip(harnessCustomSrc), 'harness-custom.svelte', join(dir, 'harness-custom.js'));
+
 // The Maps heatmaps surface (builtins/map/MapHeatmaps.svelte): the third host of
 // the same card, mounted through its own panel so the zones-toggle default can be
 // read off it too (the three-surface pin).
@@ -240,6 +253,7 @@ const { mount, unmount, flushSync } = await import('svelte');
 const { default: Harness } = await import(pathToFileURL(join(dir, 'harness.js')).href);
 const { default: HarnessList } = await import(pathToFileURL(join(dir, 'harness-list.js')).href);
 const { default: HarnessExtra } = await import(pathToFileURL(join(dir, 'harness-extra.js')).href);
+const { default: HarnessCustom } = await import(pathToFileURL(join(dir, 'harness-custom.js')).href);
 const { default: HarnessMap } = await import(pathToFileURL(join(dir, 'harness-map.js')).href);
 const viewstate = await import(pathToFileURL(join(dir, 'viewstate.svelte.js')).href);
 
@@ -1078,6 +1092,48 @@ console.log('D. a component-supplied kind is listed under its group and generate
   check('the built-in heatmap read is not called for a component kind', !globalThis.__calls.some((c) => c.name === 'getHeatmap'));
   check('the component kind draws its legend', !!extraTarget.querySelector('.heat-legend'));
   unmount(extraApp);
+}
+
+console.log('E. a custom view: its own selector reaches the kind SQL as a param, and a change marks the raster stale');
+{
+  globalThis.__calls.length = 0;
+  const customTarget = document.createElement('div');
+  document.body.appendChild(customTarget);
+  const customApp = mount(HarnessCustom, {
+    target: customTarget,
+    props: { spectra, generate: (kind, filter, def) => (def ? scripted.getUserHeatmap(7, def, filter) : Promise.resolve(GRID)) },
+  });
+  flushSync();
+  await sleep();
+  const sel = customTarget.querySelector('#heat-kind');
+  check('a custom view lists only its own kind', !!sel && sel.querySelectorAll('option').length === 1 && sel.value === 'user:mine',
+    sel ? [...sel.querySelectorAll('option')].map((o) => o.value).join(',') : 'no #heat-kind');
+  const mySel = customTarget.querySelector('#my-sel');
+  check('the custom selector renders in the control group', !!mySel && mySel.value === 'kill');
+  click(customTarget.querySelector('.heat-generate'));
+  for (let i = 0; i < 10; i++) {
+    await sleep(10);
+    flushSync();
+  }
+  const first = globalThis.__calls.filter((c) => c.name === 'getUserHeatmap');
+  check('Generate passes the selector value as a param', first.length === 1 && first[0].args[1].params.kind === 'kill',
+    JSON.stringify(first.map((c) => c.args[1])));
+  mySel.value = 'death';
+  mySel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  for (let i = 0; i < 6; i++) {
+    await sleep(10);
+    flushSync();
+  }
+  check('changing the selector marks the raster stale', !!customTarget.querySelector('.heat-stale'));
+  click(customTarget.querySelector('.heat-generate'));
+  for (let i = 0; i < 10; i++) {
+    await sleep(10);
+    flushSync();
+  }
+  const second = globalThis.__calls.filter((c) => c.name === 'getUserHeatmap');
+  check('Regenerate reruns the kind with the new selector value', second.length === 2 && second[1].args[1].params.kind === 'death',
+    JSON.stringify(second.map((c) => c.args[1].params)));
+  unmount(customApp);
 }
 
 viewstate.resetViewState();

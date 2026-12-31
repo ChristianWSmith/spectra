@@ -119,11 +119,11 @@ func TestUserKindRefusals(t *testing.T) {
 			t.Errorf("%s: error %q, want it to name %q", name, err, c.want)
 		}
 	}
-	if res, err := us.CheckUserKind(UserKindDef{Kind: UserKindHeatmap, Positive: userKillsPositive}); err != nil || res.Message != "" {
-		t.Errorf("valid positions source refused: %+v %v", res, err)
+	if _, err := us.GetUserHeatmap(id, UserKindDef{Kind: UserKindHeatmap, Positive: userKillsPositive}, f); err != nil {
+		t.Errorf("valid positions source refused: %v", err)
 	}
-	if res, _ := us.CheckUserKind(UserKindDef{Kind: UserKindHeatmap, Positive: `SELECT 1 AS x`}); res.Message == "" {
-		t.Error("a statement without the positions columns passed the check")
+	if _, err := us.GetUserHeatmap(id, UserKindDef{Kind: UserKindHeatmap, Positive: `SELECT 1 AS x`}, f); err == nil {
+		t.Error("a statement without the positions columns ran")
 	}
 }
 
@@ -137,5 +137,51 @@ func TestUserKindRunRefusesBadWeight(t *testing.T) {
 		HeatmapFilter{RoundFrom: -1, RoundTo: -1})
 	if err == nil || !strings.Contains(err.Error(), "weight") {
 		t.Fatalf("err = %v, want a weight refusal", err)
+	}
+}
+
+// TestUserKindParams: a component's selector value reaches the statement as the named bind it
+// is, and a statement that names a bind nobody supplied, or a metric(), is refused.
+func TestUserKindParams(t *testing.T) {
+	us, st := openUserKindService(t, "userparams")
+	id := seedGoldenMatch(t, st, "sha-user-params", 0)
+	f := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+	byParam := UserKindDef{Kind: UserKindHeatmap, Params: map[string]any{"kind": "kill"},
+		Positive: `SELECT match_id, round, pos_x AS x, pos_y AS y, victim AS subject_key
+			FROM events WHERE match_id = :match_id AND kind = :kind`}
+	got, err := us.GetUserHeatmap(id, byParam, f)
+	if err != nil {
+		t.Fatalf("GetUserHeatmap with a param: %v", err)
+	}
+	want, err := us.GetUserHeatmap(id, UserKindDef{Kind: UserKindHeatmap, Positive: userDeathsNegative}, f)
+	if err != nil {
+		t.Fatalf("GetUserHeatmap: %v", err)
+	}
+	if got.Samples != want.Samples || got.Samples == 0 {
+		t.Fatalf("param kind=kill plotted %d points, the literal kill statement %d", got.Samples, want.Samples)
+	}
+	other := byParam
+	other.Params = map[string]any{"kind": "no-such-kind"}
+	if g, err := us.GetUserHeatmap(id, other, f); err != nil || g.Samples != 0 {
+		t.Fatalf("a param matching nothing: samples %d, err %v", g.Samples, err)
+	}
+	missing := byParam
+	missing.Params = map[string]any{}
+	if _, err := us.GetUserHeatmap(id, missing, f); err == nil || !strings.Contains(err.Error(), ":kind") {
+		t.Fatalf("missing param: err = %v", err)
+	}
+	undeclared := UserKindDef{Kind: UserKindHeatmap, Positive: `SELECT match_id, round, pos_x AS x, pos_y AS y, victim AS subject_key
+		FROM events WHERE match_id = :match_id AND kind = :kind`}
+	if _, err := us.GetUserHeatmap(id, undeclared, f); err == nil || !strings.Contains(err.Error(), ":kind") {
+		t.Fatalf("undeclared bind: err = %v", err)
+	}
+	zones := UserKindDef{Kind: UserKindZones, Params: map[string]any{"who": "alpha"},
+		Positive: `SELECT :who AS subject_key, 'de_test|A' AS dim, 1 AS value`}
+	if rows, err := us.GetUserZoneValues(id, zones); err != nil || len(rows) != 1 || rows[0].Subject != "alpha" {
+		t.Fatalf("zones with a param: rows %+v, err %v", rows, err)
+	}
+	withMetric := UserKindDef{Kind: UserKindHeatmap, Positive: `SELECT match_id, round, metric('x') AS x, 1 AS y, '' AS subject_key FROM events WHERE match_id = :match_id`}
+	if _, err := us.GetUserHeatmap(id, withMetric, f); err == nil {
+		t.Fatal("a metric() reference ran")
 	}
 }

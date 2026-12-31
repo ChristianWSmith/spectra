@@ -44,6 +44,8 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   //                 positiveLabel?, negativeLabel? }] (a negativeSql makes it polar). Each runs when
   //                 generated, through generate(kind, filter, def) with def the kind's definition.
   //   extraKindsLabel the selector group the extra kinds are listed under
+  //   kindParams   the values of the named binds (:name) the extra kinds' SQL reads, from the component's own
+  //                selectors. Every kind receives them with its definition; a change makes the raster stale, as every control does.
   //   defaultKind   the kind a card starts on when it has no record
   //   extraControls a snippet rendered as the first field of the control group (the
   //                 Profile Positioning map select, T53); absent on the Match card
@@ -71,6 +73,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     kindGroups = KIND_GROUPS,
     extraKinds = [],
     extraKindsLabel = '',
+    kindParams = {},
     defaultKind = 'kd',
     extraControls = null,
     reserveRadar = false,
@@ -306,7 +309,9 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   // the raster skips every frame inside a round's freeze window.
   // The component's kinds: the selector groups and labels they add, their signed flag (polar) and
   // the definition generate receives for each.
-  const userDefs = $derived(Object.fromEntries(extraKinds.map((k) => [userKindId(k.id), userKindDef(k)])));
+  const userDefs = $derived(Object.fromEntries(extraKinds.map((k) => [userKindId(k.id), userKindDef(k, kindParams)])));
+  // The params travel with the kind in the stale key: a changed selector marks the raster stale.
+  const paramsKey = $derived(JSON.stringify(kindParams ?? {}));
   const groups = $derived(
     extraKinds.length ? [...kindGroups, { label: extraKindsLabel, kinds: extraKinds.map((k) => userKindId(k.id)) }] : kindGroups,
   );
@@ -339,7 +344,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   // Regenerate — the same dirty/stale gate as kind and the other controls.
   // On top of the banner, a floor mismatch HIDES the raster outright
   // (HeatmapLayer's `layer === gridLayer` gate).
-  const dirty = $derived(!!grid && lastKey !== filterKey(kind, player, team, finalTeam, roundFrom, roundTo, layer));
+  const dirty = $derived(!!grid && lastKey !== filterKey(`${kind}#${paramsKey}`, player, team, finalTeam, roundFrom, roundTo, layer));
 
   // The ONE status line, rendered in the float slot (.heat-stale-float) instead of in
   // the flow above the card: a note in flow adds a line (and the view's flex gap),
@@ -421,7 +426,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     const run = ++genRun;
     const runKey = heatKey;
     // The values this read is sent under: lastKey records THESE, never the live controls after the await.
-    const sent = { kind, player, team, finalTeam, roundFrom, roundTo };
+    const sent = { kind, player, team, finalTeam, roundFrom, roundTo, params: paramsKey };
     loading = true;
     error = '';
     regionNote = '';
@@ -445,7 +450,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
       if (run !== genRun || runKey !== heatKey) return;
       grid = raster;
       gridLayer = sel;
-      lastKey = filterKey(sent.kind, sent.player, sent.team, sent.finalTeam, sent.roundFrom, sent.roundTo, sel);
+      lastKey = filterKey(`${sent.kind}#${sent.params}`, sent.player, sent.team, sent.finalTeam, sent.roundFrom, sent.roundTo, sel);
       // …and the population that fetch selected travels WITH the raster
       // (the record keeps grid/gridLayer/lastKey/gen together).
       gen = genSel;

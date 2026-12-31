@@ -259,6 +259,12 @@ export const UtilityService = {
   PinUtility: rec('PinUtility'),
   UnpinUtility: rec('UnpinUtility'),
 };
+// A component's own heatmap and zones kinds (lib/services.js getUserHeatmap, getUserZoneValues, cancelUserKindRuns).
+export const UserKindService = {
+  GetUserHeatmap: rec('GetUserHeatmap'),
+  GetUserZoneValues: rec('GetUserZoneValues'),
+  CancelUserKindRuns: rec('CancelUserKindRuns'),
+};
 export const DialogService = {};
 // The export session control (services.js startExport/finishExport/cancelExport).
 export const ExportService = {};
