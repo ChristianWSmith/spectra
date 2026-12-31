@@ -3,6 +3,12 @@
 // shared display components and the built-ins' own helper modules. Every name here is
 // listed in BUILTIN_HELPERS (componentruntime/compile.js).
 export * from './helperdefs.js';
+// The built-ins' data sources live here, not in helperdefs.js: shared components load that
+// file (the replay view among them), and a source's reads must not come with it.
+export { economySource } from './economysource.svelte.js';
+export { utilitySource } from './utilitysource.svelte.js';
+export { duelsSource } from './duelssource.svelte.js';
+export { aimSource } from './aimsource.svelte.js';
 // the shared display components, and the built-ins' own helper modules. A user component
 // reaches it as 'spectra/helpers'; a built-in reaches it the same way. Every name here is
 // listed in BUILTIN_HELPERS (componentruntime/compile.js); a name not listed is not importable.

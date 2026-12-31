@@ -324,10 +324,6 @@ export { matchKey, mapKey, matchRecord, playerKey, remember, seed } from './view
 export { DEFAULT_CARDS, composedSequence, inSequence, isRawId, rawItems, sigmaOf } from './metricorder.js';
 export { cellValue, liveMetricState, metricPresentation, metricStateTitle, metricStateWord } from './metricstate.js';
 export { liveMetrics } from './metricslive.svelte.js';
-export { economySource } from './economysource.svelte.js';
-export { utilitySource } from './utilitysource.svelte.js';
-export { duelsSource } from './duelssource.svelte.js';
-export { aimSource } from './aimsource.svelte.js';
 export { iconURL } from './replay/icons.js';
 export { liveIconManifest } from './iconmanifest.svelte.js';
 export { fmtBytes, fmtDate, fmtDuration, fmtMetric, fmtPatch, fmtPercent, plural } from './fmt.js';
