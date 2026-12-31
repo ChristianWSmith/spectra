@@ -141,6 +141,12 @@ func (s *DialogService) WriteFile(path string, data []byte) error {
 	return nil
 }
 
+// OpenBundle opens the native file picker for a notes bundle and returns the chosen path ("" when
+// the owner cancels).
+func (s *DialogService) OpenBundle() (string, error) {
+	return chooseFile(s.app, "Choose a notes file")
+}
+
 // SaveExport opens the native save dialog (same title/filters as SaveFile),
 // then serves urlPath through the app's own HTTP routes and writes the
 // response to the chosen path with 0o644. It is the SaveFile + WriteFile

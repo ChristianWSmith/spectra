@@ -90,6 +90,8 @@ import { sameKind } from '../viewstate.svelte.js';
  *   getKillTags: (matchId: number, kind: string) => Promise<[any[], boolean]>,
  *   getHeatmap: (matchId: number, kind: string, filter: object) => Promise<any>,
  *   getHeatmapKD: (matchId: number, filter: object) => Promise<any>,
+ *   getUserHeatmap: (matchId: number, def: object, filter: object) => Promise<any>,
+ *   getUserZoneValues: (matchId: number, def: object) => Promise<any>,
  *   getPlayerRefs: (matchId: number) => Promise<any[]>,
  *   getProfile: (steamId: string) => Promise<any>,
  *   getProfileClutches: (steamId: string) => Promise<any[]>,
@@ -121,6 +123,7 @@ import { sameKind } from '../viewstate.svelte.js';
  *   isHuman: typeof isHuman,
  *   listedPlayers: typeof listedPlayers,
  *   freeDemoCopy: (matchId: number) => Promise<any>,
+ *   cancelUserKindRuns: () => Promise<number>,
  *   saveText: (filename: string, mime: string, text: string) => Promise<string>,
  *   saveCanvasPNG: (canvas: HTMLCanvasElement, filename: string) => Promise<string>,
  *   getMatch: (matchId: number) => Promise<any>,
@@ -131,6 +134,8 @@ import { sameKind } from '../viewstate.svelte.js';
  *   getKillTags: (matchId: number, kind: string) => Promise<[any[], boolean]>,
  *   getHeatmap: (matchId: number, kind: string, filter: object) => Promise<any>,
  *   getHeatmapKD: (matchId: number, filter: object) => Promise<any>,
+ *   getUserHeatmap: (matchId: number, def: object, filter: object) => Promise<any>,
+ *   getUserZoneValues: (matchId: number, def: object) => Promise<any>,
  *   getPlayerRefs: (matchId: number) => Promise<any[]>,
  *   getMetricValuesForMatch: (matchId: number, ids: number[]) => Promise<any[]>,
  *   getMetricComputeState: (scope: 'match'|'player', id: number|string) => Promise<any[]>,
@@ -612,6 +617,16 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
     }
   }
 
+  /** Cancels the component's own heatmap and zones kinds still reading (no confirm: it changes no data). */
+  async function cancelUserKindRuns() {
+    try {
+      if (!writes || !writes.cancelUserKindRuns) throw new Error(S.components.writeUnavailable);
+      return await writes.cancelUserKindRuns();
+    } catch (e) {
+      throw fail(e);
+    }
+  }
+
   /** @type {ReadApi['freeDemoCopy']} */
   async function freeDemoCopy(matchId) {
     try {
@@ -662,6 +677,8 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
   const getKillTags = ownedRead('getKillTags');
   const getHeatmap = ownedRead('getHeatmap');
   const getHeatmapKD = ownedRead('getHeatmapKD');
+  const getUserHeatmap = ownedRead('getUserHeatmap');
+  const getUserZoneValues = ownedRead('getUserZoneValues');
   const getPlayerRefs = ownedRead('getPlayerRefs');
   // The owned compute-state read: ONE unit's states (match or player), the drainer's state kind. An
   // unscoped call is refused before any backend call (the owner ruling: every state read names a match
@@ -706,6 +723,8 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
     getKillTags: slotOf('getKillTags', getKillTags, { nodata: tupleNodata }),
     getHeatmap: slotOf('getHeatmap', getHeatmap),
     getHeatmapKD: slotOf('getHeatmapKD', getHeatmapKD),
+    getUserHeatmap: slotOf('getUserHeatmap', getUserHeatmap),
+    getUserZoneValues: slotOf('getUserZoneValues', getUserZoneValues),
     getPlayerRefs: slotOf('getPlayerRefs', getPlayerRefs),
     getProfile: slotOf('getProfile', getProfile),
     getProfileClutches: slotOf('getProfileClutches', getProfileClutches),
@@ -738,6 +757,7 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
     isHuman,
     listedPlayers,
     freeDemoCopy,
+    cancelUserKindRuns,
     saveText,
     saveCanvasPNG,
     getMatch,
@@ -747,6 +767,8 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
     getKillTags,
     getHeatmap,
     getHeatmapKD,
+    getUserHeatmap,
+    getUserZoneValues,
     getPlayerRefs,
     getMetricValuesForMatch,
     getMetricComputeState,

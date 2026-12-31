@@ -14,6 +14,8 @@
     'map_comm_talk_per_round',
     'map_comm_talk_per_round_ct',
     'map_comm_talk_per_round_t',
+    'map_comm_freeze_talk_per_round',
+    'map_comm_after_death_talk_per_round',
     'map_comm_callouts_per_round',
     'map_comm_callout_seconds',
     'map_comm_talk_over_teammates',

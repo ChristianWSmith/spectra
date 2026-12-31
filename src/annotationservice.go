@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
@@ -24,10 +25,13 @@ const annotationsChanged = "spectra:annotations-changed"
 // Every call is for this install's annotator: the UUID and the nickname come from the prefs
 // (annotator.go). A match is named by its id and resolved to its content hash in the store.
 type AnnotationService struct {
-	st    *store.Store
-	kvs   *kvstore.KVStoreService
-	emit  func(name string, payload any)
-	media string // the picture directory (data.AnnotationMediaDir)
+	st   *store.Store
+	kvs  *kvstore.KVStoreService
+	emit func(name string, payload any)
+	pics *AnnotationMediaService // the pictures' files and rows (the import commits through it)
+
+	importMu sync.Mutex
+	pending  *stagedImport // the import previewed and waiting for its commit (annotationimport.go)
 }
 
 // MatchAnnotations is one match's notes for this annotator: the document (nil when none exists
@@ -127,7 +131,7 @@ func (a *AnnotationService) ExportBundle(matchID int64, path string) error {
 		Annotator:       annotation.BundleAnnotator{UUID: uuid, Nickname: doc.AnnotatorNickname},
 		Document:        annotation.BundleDocumentTimes{CreatedAt: doc.CreatedAt, UpdatedAt: doc.UpdatedAt},
 		Records:         bundleRecords(records),
-		OpenMedia:       func(sha string) (io.ReadCloser, error) { return os.Open(filepath.Join(a.media, sha)) },
+		OpenMedia:       func(sha string) (io.ReadCloser, error) { return os.Open(filepath.Join(a.pics.dir, sha)) },
 	}
 	return writeBundleFile(path, src)
 }

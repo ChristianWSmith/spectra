@@ -24,6 +24,7 @@ export const CODES = Object.freeze([
   'image_animated',
   'image_not_found',
   'no_notes',
+  'import_not_newer',
 ]);
 
 // refusalCode returns the code a refusal's text carries, or '' when the error is not one of ours.
@@ -79,6 +80,8 @@ export function refusalText(err, fallback = annotations.saveFailed) {
       return annotations.imageNotFound;
     case 'no_notes':
       return annotations.noNotes;
+    case 'import_not_newer':
+      return annotations.importNotNewer;
     default:
       return fallback;
   }
