@@ -165,7 +165,7 @@ progress bar and the current step. Each row offers the actions that fit its stat
   when a match has no replay data.
 - **Free copy**, when Spectra has a copy of the demo, deletes that copy after you confirm.
 - **Delete** removes the match's data after you confirm. The confirm also lists any pinned throws from the match, which
-  are deleted with it. If Spectra has a copy of the demo, a second prompt offers to delete that copy as well. Your
+  are deleted with it. The confirm also says how many notes the match has: they are deleted with it, unless another copy of the same demo still holds them (then they stay with that copy). If Spectra has a copy of the demo, a second prompt offers to delete that copy as well. Your
   original file is never touched.`,
   },
   {
@@ -506,11 +506,11 @@ A note can carry any number of images. Choose **Add image** in the editor, or pa
 
 Notes are kept with the match's demo, so every copy of the same demo shows the same notes. A match that cannot hold notes says so. Re-parse it in the Library to make it able to hold them.
 
-Notes from another person, imported from their file (see **Notes files** below), show in the same list as yours, in tick order. Each of their rows carries **From** and their nickname. Their notes are read only: you cannot edit them, draw on them or add to their set. Above the list, each set has its heading **Notes from** their nickname **(read only)** and a **Delete these notes** button, which removes that person's notes on this match after a confirmation. Two files from people with the same nickname are two separate sets, each with its own heading and button.
+Notes from another person, imported from their file (see **Import** below), show in the same list as yours, in tick order. Each of their rows carries **From** and their nickname. Their notes are read only: you cannot edit them, draw on them or add to their set. Above the list, each set has its heading **Notes from** their nickname **(read only)** and a **Delete these notes** button, which removes that person's notes on this match after a confirmation. Two files from people with the same nickname are two separate sets, each with its own heading and button.
 
 **Export notes** at the foot of the panel writes your own notes on the match to one file you choose, with the extension .spectra-annot. Notes from other people are not included. The file holds each note's moment, text, marks and pictures, and it stays usable after the demo is deleted. It is disabled while the match has no notes.
 
-**Import** beside **Add note** in the notes panel reads a file made by **Export notes**, for the match loaded in the replay. Spectra checks the whole file first and changes nothing until you confirm. The preview says whose notes they are, how many notes and pictures they hold, and what the import will do. A file is imported only when it is newer than the notes of that annotator already stored for the same match; an older or equal file is refused and nothing changes. A file made from a different match is refused with a message, and nothing is kept. Notes whose demo is not in your library wait under **Notes without a demo** in **Settings → Notes files**. They show on the match as soon as its demo is imported. **Delete** removes one of those waiting notes after a confirmation, and **Delete all** removes every one of them. A note's pictures stay for a day after their note is removed, then go.
+**Import** beside **Add note** in the notes panel reads a file made by **Export notes**, for the match loaded in the replay. Spectra checks the whole file first and changes nothing until you confirm. The preview says whose notes they are, how many notes and pictures they hold, and what the import will do. A file is imported only when it is newer than the notes of that annotator already stored for the same match; an older or equal file is refused and nothing changes. A file made from a different match is refused with a message, and nothing is kept. Each other person's set can be removed from the replay: its heading row's **Delete these notes** button removes that set (every note of that person on the demo) after a confirmation. Your own notes are removed one by one with each note's trash button. A note's pictures stay for a day after their note is removed, then go.
 
 # Keyboard shortcuts
 

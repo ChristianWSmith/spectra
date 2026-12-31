@@ -367,7 +367,8 @@ func (s *LibraryService) CountMatches(query string, filter store.MatchListFilter
 
 // DeleteMatch removes a match and its extracted data, including the
 // per-match position sidecar directory (best-effort — the delete
-// cascade removes the directory). When deleteDemo is set, spectra's OWN
+// cascade removes the directory). Its notes go with it unless another
+// copy of the demo still holds them (MatchNotesOnDelete says which). When deleteDemo is set, spectra's OWN
 // copy of the demo (the managed copy under data.DemosDir) is removed
 // from disk as well — a user's original file is never ours to delete,
 // so rows without a managed copy remove nothing. A missing match
@@ -382,7 +383,7 @@ func (s *LibraryService) DeleteMatch(id int64, deleteDemo bool) (bool, error) {
 		}
 		sha = m.SHA256
 	}
-	if err := s.st.DeleteMatchData(id); err != nil {
+	if err := s.st.DeleteMatchDataAndNotes(id); err != nil {
 		return false, err
 	}
 	// File side-effect audit (write-back plan §4.7, case 1, DeleteMatchData
@@ -399,6 +400,12 @@ func (s *LibraryService) DeleteMatch(id int64, deleteDemo bool) (bool, error) {
 		return false, nil
 	}
 	return s.imp.RemoveManagedDemo(sha)
+}
+
+// MatchNotesOnDelete reports what DeleteMatch would do to the match's notes: how many notes sit on it
+// and whether another copy of the demo keeps them. The delete confirm reads it before asking.
+func (s *LibraryService) MatchNotesOnDelete(id int64) (models.MatchNotesOnDelete, error) {
+	return s.st.MatchNotesOnDelete(id)
 }
 
 // EvictDemoCopy frees spectra's OWN copy of a match's demo — the "Free

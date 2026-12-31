@@ -2188,6 +2188,8 @@ const prevRowsForFacetI = rowsForFacet;
 rowsForFacet = (f) => (f && f.map === 'freecopy' ? [copiedRow, row] : prevRowsForFacetI(f));
 bindings.handlers.EvictDemoCopy = (id) => (id === 4 ? copiedRow.size : 0);
 globalThis.__deleted = [];
+// The delete confirm names the match's notes: this match has two, and no other copy keeps them.
+bindings.handlers.MatchNotesOnDelete = (id) => (id === 4 ? { records: 2, kept: false } : { records: 0, kept: false });
 bindings.handlers.DeleteMatch = (id, also) => {
   globalThis.__deleted.push([id, also]);
   return also;
@@ -2305,6 +2307,10 @@ const roleStatus = () =>
   check(
     'delete opens the data confirm first',
     document.body.textContent.includes('Delete this match’s data?'),
+  );
+  check(
+    'the delete confirm says the match’s notes go with it',
+    document.body.textContent.includes('Its 2 notes (from every annotator) are deleted too.'),
   );
   click(dlgBtn('Delete'));
   await sleep(40);

@@ -41,13 +41,10 @@ type AnnotationImage struct {
 	Height int    `json:"height"`
 }
 
-// OrphanAnnotationDocument is a document whose match content no local match has (an imported
-// bundle waiting for its demo). RecordCount is its number of records.
-type OrphanAnnotationDocument struct {
-	MatchHash         string    `json:"matchHash"`
-	AnnotatorUUID     string    `json:"annotatorUuid"`
-	AnnotatorNickname string    `json:"annotatorNickname"`
-	RecordCount       int       `json:"recordCount"`
-	CreatedAt         time.Time `json:"createdAt"`
-	UpdatedAt         time.Time `json:"updatedAt"`
+// MatchNotesOnDelete is what deleting a match would do to its notes: Records is the number of notes
+// (all annotators) on its content, and Kept is true when another match row still holds that content,
+// so the notes stay after the delete. Records is 0 when the match holds no notes.
+type MatchNotesOnDelete struct {
+	Records int  `json:"records"`
+	Kept    bool `json:"kept"`
 }
