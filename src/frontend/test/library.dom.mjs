@@ -543,15 +543,15 @@ check('clear button present', clearBtn().length === 1, String(clearBtn().length)
   // N8-2 (library-buttons wave, 2026-11-16): the clear button is
   // ICON-ONLY — the word it used to render is now its aria-label (so the
   // guide's "**Clear filters** resets both" stays true), the longer hint
-  // stays the title, and the glyph is codicon-clear-all (close is the
-  // generic dismiss, filter is Builder's/Replay's toggle glyph — both
-  // rejected for this spot).
+  // stays the title, and the glyph is codicon-close (a filter removal is
+  // non-destructive, so it takes the X of AGENTS.md Conventions, Trash and X;
+  // the trash can would say data loss here).
   check(
-    'clear button is icon-only: clear-all glyph + aria-label "Clear filters" + its own title',
+    'clear button is icon-only: close glyph + aria-label "Clear filters" + its own title',
     !!clear &&
       clear.getAttribute('aria-label') === 'Clear filters' &&
       clear.getAttribute('title') === 'Clear the map and player filters' &&
-      !!clear.querySelector('.codicon.codicon-clear-all[aria-hidden="true"]') &&
+      !!clear.querySelector('.codicon.codicon-close[aria-hidden="true"]') &&
       !clear.textContent.trim(),
     clear ? clear.outerHTML.slice(0, 220) : 'no clear button',
   );

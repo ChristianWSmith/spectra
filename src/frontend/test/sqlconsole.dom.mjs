@@ -508,8 +508,8 @@ check(
     (histRows()[1].querySelector('.sql-hist-sql')?.textContent || '').includes('SELECT * FROM rounds'),
 );
 check(
-  'the one ghost button is Remove (close glyph), titled in the user’s terms',
-  !!ghosts(histRows()[0])[0]?.querySelector('.codicon-close') &&
+  'the one ghost button is Remove (trash glyph, data loss), titled in the user’s terms',
+  !!ghosts(histRows()[0])[0]?.querySelector('.codicon-trash') &&
     ghosts(histRows()[0])[0].title === 'Remove this line from history',
   ghosts(histRows()[0]).map((b) => b.title).join(' | '),
 );
