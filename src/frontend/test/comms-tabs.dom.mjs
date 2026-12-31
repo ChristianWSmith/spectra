@@ -125,6 +125,8 @@ let nextId = 1;
 const def = (name, scope, format, title, shortName = '') => DEFS.push({ id: nextId++, name, scope, format, title, shortName, doc: `Doc of ${name}` });
 for (const [n, f, t, s] of [
   ['match_comm_talk_seconds', 'float1', 'Match talk time', 'TALK'],
+  ['match_comm_freeze_talk_seconds', 'float1', 'Freeze-time talk', 'FRZ TALK'],
+  ['match_comm_after_death_talk_seconds', 'float1', 'After-death talk', 'DEAD TALK'],
   ['match_comm_talk_per_round', 'float2', 'Talk time per round', 'TALK/RD'],
   ['match_comm_talk_per_round_ct', 'float2', 'Talk time per CT round'],
   ['match_comm_talk_per_round_t', 'float2', 'Talk time per T round'],
@@ -138,6 +140,8 @@ for (const [n, f, t] of [
   ['career_comm_talk_per_round', 'float2', 'Talk time per round'],
   ['career_comm_talk_per_round_ct', 'float2', 'Talk time per CT round'],
   ['career_comm_talk_per_round_t', 'float2', 'Talk time per T round'],
+  ['career_comm_freeze_talk_per_round', 'float2', 'Freeze-time talk per round'],
+  ['career_comm_after_death_talk_per_round', 'float2', 'After-death talk per round'],
   ['career_comm_share_of_team_talk', 'percent', 'Share of team talk'],
   ['career_comm_callouts_per_round', 'float2', 'Call-outs per round'],
   ['career_comm_callout_seconds', 'float1', 'Call-out length'],
@@ -149,6 +153,8 @@ for (const [n, f, t] of [
   ['map_comm_talk_per_round', 'float2', 'Talk time per round'],
   ['map_comm_talk_per_round_ct', 'float2', 'Talk time per CT round'],
   ['map_comm_talk_per_round_t', 'float2', 'Talk time per T round'],
+  ['map_comm_freeze_talk_per_round', 'float2', 'Freeze-time talk per round'],
+  ['map_comm_after_death_talk_per_round', 'float2', 'After-death talk per round'],
   ['map_comm_callouts_per_round', 'float2', 'Call-outs per round'],
   ['map_comm_callout_seconds', 'float1', 'Call-out length'],
   ['map_comm_talk_over_teammates', 'percent', 'Talking over teammates'],
@@ -162,16 +168,17 @@ const val = (name, subjectKey, value) => ({ metricId: idOf(name), subjectKey, di
 // call-out length (no call-out); Bravo has no row at all (no data).
 const MATCH_VALUES = {
   7: [
-    val('match_comm_talk_seconds', ALPHA, 12.5), val('match_comm_talk_per_round', ALPHA, 0.9), val('match_comm_talk_per_round_ct', ALPHA, 1.0),
+    val('match_comm_talk_seconds', ALPHA, 12.5), val('match_comm_freeze_talk_seconds', ALPHA, 1.5), val('match_comm_after_death_talk_seconds', ALPHA, 0.7), val('match_comm_talk_per_round', ALPHA, 0.9), val('match_comm_talk_per_round_ct', ALPHA, 1.0),
     val('match_comm_talk_per_round_t', ALPHA, 0.8), val('match_comm_share_of_team_talk', ALPHA, 0.4), val('match_comm_callouts', ALPHA, 6),
     val('match_comm_callouts_per_round', ALPHA, 0.4), val('match_comm_callout_seconds', ALPHA, 2.1), val('match_comm_talk_over_teammates', ALPHA, 0.5),
-    val('match_comm_talk_seconds', CHARLIE, 0), val('match_comm_talk_per_round', CHARLIE, 0), val('match_comm_talk_per_round_t', CHARLIE, 0),
+    val('match_comm_talk_seconds', CHARLIE, 0), val('match_comm_freeze_talk_seconds', CHARLIE, 0), val('match_comm_after_death_talk_seconds', CHARLIE, 0), val('match_comm_talk_per_round', CHARLIE, 0), val('match_comm_talk_per_round_t', CHARLIE, 0),
     val('match_comm_share_of_team_talk', CHARLIE, 0), val('match_comm_callouts', CHARLIE, 0), val('match_comm_callouts_per_round', CHARLIE, 0),
   ],
 };
 const PLAYER_VALUES = {
   [ALPHA]: [
     val('career_comm_talk_per_round', ALPHA, 0.9), val('career_comm_talk_per_round_ct', ALPHA, 1.0), val('career_comm_talk_per_round_t', ALPHA, 0.8),
+    val('career_comm_freeze_talk_per_round', ALPHA, 0.2), val('career_comm_after_death_talk_per_round', ALPHA, 0.1),
     val('career_comm_share_of_team_talk', ALPHA, 0.4), val('career_comm_callouts_per_round', ALPHA, 0.4), val('career_comm_callout_seconds', ALPHA, 2.1),
     val('career_comm_talk_over_teammates', ALPHA, 0.5), val('career_comm_readable_matches', ALPHA, 2), val('career_matches', ALPHA, 3),
   ],
@@ -179,6 +186,7 @@ const PLAYER_VALUES = {
 const MAP_VALUES = {
   [MAP]: [
     val('map_comm_talk_per_round', '', 0.7), val('map_comm_talk_per_round_ct', '', 0.8), val('map_comm_talk_per_round_t', '', 0.6),
+    val('map_comm_freeze_talk_per_round', '', 0.25), val('map_comm_after_death_talk_per_round', '', 0.15),
     val('map_comm_callouts_per_round', '', 0.3), val('map_comm_callout_seconds', '', 2.4), val('map_comm_talk_over_teammates', '', 0.33),
     val('map_comm_readable_matches', '', 3), val('map_matches', '', 5),
   ],
@@ -285,7 +293,8 @@ const charlie = tRows[0] ? cellsOf(tRows[0]) : [];
 check('a true 0 shows as 0, not as no data (talk time 0.0)', charlie[1] === '0.0', JSON.stringify(charlie));
 check('a player with no stored row is no data (an empty cell, the no-data dot)', !!ctRows[1] && cellsOf(ctRows[1])[1] === '' && !!ctRows[1].querySelectorAll('td')[1]?.querySelector('*'),
   ctRows[1] ? JSON.stringify(cellsOf(ctRows[1])) : 'no row');
-check('Charlie has no call-out length (no call-outs): an empty cell, not a zero', charlie[8] === '', JSON.stringify(charlie));
+check('Charlie has no call-out length (no call-outs): an empty cell, not a zero', charlie[10] === '', JSON.stringify(charlie));
+check('the freeze-time and after-death columns show the stored seconds (Alpha 1.5 and 0.7, Charlie a true 0.0)', alpha[2] === '1.5' && alpha[3] === '0.7' && charlie[2] === '0.0' && charlie[3] === '0.0', JSON.stringify([alpha, charlie]));
 
 root = await mountSurface({ which: 'match', context: { matchId: 8, steamId: null, round: null }, props: { tab: 'Communication' } });
 check('an absent match has no table and says that no voice was recorded',
@@ -316,7 +325,7 @@ const SCOPE_ALL = { window: '30', map: 'all', side: 'all', baseline: 'all_other'
 root = await mountSurface({ which: 'profile', context: { matchId: null, steamId: ALPHA, round: null }, props: { tab: 'communication', scope: SCOPE_ALL } });
 const cardsOf = (r) => [...r.querySelectorAll('.prof-comms-cards > *')].map((c) => text(c));
 let cards = cardsOf(root);
-check('the Communication card pile holds the seven career cards', cards.length === 7, String(cards.length));
+check('the Communication card pile holds the nine career cards', cards.length === 9, String(cards.length));
 check('the basis line reads N of M matches with readable voice', text(root.querySelector('.prof-comms')).startsWith('2 of 3 matches with readable voice'),
   text(root.querySelector('.prof-comms')).slice(0, 80));
 const cardOf = (prefix) => cards.find((c) => c.startsWith(prefix)) ?? '';
@@ -337,7 +346,7 @@ root = await mountSurface({ which: 'map', context: { mapName: MAP } });
 check('the Map tab is not pre-mounted: its Communication panel is absent until it is picked', !root.querySelector('.map-comms'));
 vs.remember(vs.mapKey('tabs', MAP), { tab: 'communication' });
 root = await mountSurface({ which: 'map', context: { mapName: MAP } });
-check('the Communication tab shows the map card pile (six cards)', root.querySelectorAll('.map-comms-cards > *').length === 6,
+check('the Communication tab shows the map card pile (eight cards)', root.querySelectorAll('.map-comms-cards > *').length === 8,
   String(root.querySelectorAll('.map-comms-cards > *').length));
 check('the map basis reads N of M matches on this map with readable voice',
   text(root.querySelector('.map-comms')).startsWith('3 of 5 matches on this map with readable voice'), text(root.querySelector('.map-comms')).slice(0, 80));

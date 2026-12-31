@@ -16,6 +16,8 @@
   // title, and its doc); the format is the catalog's too.
   const COLUMNS = [
     'match_comm_talk_seconds',
+    'match_comm_freeze_talk_seconds',
+    'match_comm_after_death_talk_seconds',
     'match_comm_talk_per_round',
     'match_comm_talk_per_round_ct',
     'match_comm_talk_per_round_t',

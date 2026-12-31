@@ -467,7 +467,8 @@ func TestCommUnreadableMatchesHaveNoRows(t *testing.T) {
 	for _, mid := range []int64{2, 3} {
 		rs := store.RawScope{MatchID: mid}
 		for _, name := range []string{"match_comm_talk_seconds", "match_comm_callouts", "match_comm_rounds", "match_comm_talk_over_teammates",
-			"match_comm_zone_talk_seconds", "match_comm_zone_callouts", "match_comm_event_talk_seconds"} {
+			"match_comm_zone_talk_seconds", "match_comm_zone_callouts", "match_comm_event_talk_seconds",
+			"match_comm_freeze_talk_seconds", "match_comm_after_death_talk_seconds"} {
 			if got := commPreview(t, st, name, rs); len(got) != 0 {
 				t.Errorf("%s match %d: %d rows, want none", name, mid, len(got))
 			}
@@ -520,6 +521,32 @@ func TestCommMapPooling(t *testing.T) {
 	commWant(t, "map_comm_readable_matches", other, "", cf(1), commPreview(t, st, "map_comm_readable_matches", other))
 }
 
+// TestCommFreezeAndAfterDeathTalk pins match 6: F dies at 2500 in round 1 and at 4900 in round 2;
+// G dies at 2000 in round 1 and never in round 2. F's freeze-time talk is the 500 segment (.08),
+// F's after-death talk is the 2600 and 2800 segments (.10): the 1800 segment starts before the
+// death, and G has no death in round 2, so G reads a true 0 on both measures (a row, not no data).
+// Per round, the map pools its four player-rounds: freeze .08 / 4, after-death .10 / 4.
+func TestCommFreezeAndAfterDeathTalk(t *testing.T) {
+	st := commFixtureStore(t)
+	rs := store.RawScope{MatchID: 6}
+	freeze := commPreview(t, st, "match_comm_freeze_talk_seconds", rs)
+	dead := commPreview(t, st, "match_comm_after_death_talk_seconds", rs)
+	commWant(t, "freeze talk", rs, commF, cf(0.08), freeze)
+	commWant(t, "freeze talk", rs, commG, cf(0), freeze)
+	commWant(t, "after-death talk", rs, commF, cf(0.10), dead)
+	commWant(t, "after-death talk", rs, commG, cf(0), dead)
+
+	career := store.RawScope{SteamID: commF}
+	commWant(t, "career freeze per round", career, commF, cf(0.08/2), commPreview(t, st, "career_comm_freeze_talk_per_round", career))
+	commWant(t, "career after-death per round", career, commF, cf(0.10/2), commPreview(t, st, "career_comm_after_death_talk_per_round", career))
+	gCareer := store.RawScope{SteamID: commG}
+	commWant(t, "career freeze per round", gCareer, commG, cf(0), commPreview(t, st, "career_comm_freeze_talk_per_round", gCareer))
+
+	mapRS := store.RawScope{Map: "de_events"}
+	commWant(t, "map freeze per round", mapRS, "", cf(0.08/4), commPreview(t, st, "map_comm_freeze_talk_per_round", mapRS))
+	commWant(t, "map after-death per round", mapRS, "", cf(0.10/4), commPreview(t, st, "map_comm_after_death_talk_per_round", mapRS))
+}
+
 // TestCommTalkOverStartRules pins the talk-over rule on the fixture's call-outs, one by one:
 // A in R1 starts inside S's call-out (over); A in R2 starts exactly at S's end (not over);
 // A in R4 starts at the same tick as S (not over); E in R3 starts while S and A both talk
@@ -555,12 +582,15 @@ var commBuiltinNames = []string{
 	"match_comm_talk_per_round", "match_comm_talk_per_round_ct", "match_comm_talk_per_round_t",
 	"match_comm_share_of_team_talk", "match_comm_callouts_per_round", "match_comm_callout_seconds",
 	"match_comm_talk_over_teammates",
+	"match_comm_freeze_talk_seconds", "match_comm_after_death_talk_seconds",
 	"career_comm_talk_per_round", "career_comm_talk_per_round_ct", "career_comm_talk_per_round_t",
 	"career_comm_share_of_team_talk", "career_comm_callouts_per_round", "career_comm_callout_seconds",
 	"career_comm_talk_over_teammates", "career_comm_readable_matches",
+	"career_comm_freeze_talk_per_round", "career_comm_after_death_talk_per_round",
 	"map_comm_talk_per_round", "map_comm_talk_per_round_ct", "map_comm_talk_per_round_t",
 	"map_comm_callouts_per_round", "map_comm_callout_seconds", "map_comm_talk_over_teammates",
 	"map_comm_readable_matches",
+	"map_comm_freeze_talk_per_round", "map_comm_after_death_talk_per_round",
 	"match_comm_zone_talk_seconds", "match_comm_zone_callouts", "match_comm_event_talk_seconds",
 	"career_comm_zone_talk_seconds", "career_comm_zone_callouts", "career_comm_event_talk_seconds",
 	"map_comm_zone_talk_seconds", "map_comm_zone_callouts", "map_comm_event_talk_seconds",
