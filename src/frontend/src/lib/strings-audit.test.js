@@ -823,6 +823,28 @@ SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP B
       why: 'the built-in zone value statement presence (HEAT_BUILTIN_ZONE_SQL): read-only SQL a zones view reads, never rendered as copy',
     },
   ],
+  'frontend/src/lib/utilitysource.svelte.js': [
+    {
+      text: "FROM utility_events u ",
+      kind: "sql-code",
+      why: "read-only SQL the Utility reads run (utilitySource), never rendered as copy",
+    },
+    {
+      text: "LEFT JOIN event_zones tz ON tz.match_id = u.match_id AND tz.src = 'utility' AND tz.seq = u.seq AND tz.role = 'throw' ",
+      kind: "sql-code",
+      why: "read-only SQL the Utility reads run (utilitySource), never rendered as copy",
+    },
+    {
+      text: "LEFT JOIN event_zones dz ON dz.match_id = u.match_id AND dz.src = 'utility' AND dz.seq = u.seq AND dz.role = 'det' ",
+      kind: "sql-code",
+      why: "read-only SQL the Utility reads run (utilitySource), never rendered as copy",
+    },
+    {
+      text: "SELECT e.tick, e.attacker, e.weapon, CASE WHEN f.seq IS NULL OR NOT json_valid(e.detail_json) THEN e.detail_json ELSE json_patch(e.detail_json, json_object('strength', f.strength, 'dir', f.dir, 'speed', f.speed)) END FROM events e LEFT JOIN throw_facts f ON f.match_id = e.match_id AND f.seq = e.seq WHERE e.match_id = :match_id AND e.kind = 'grenade_throw'",
+      kind: "sql-code",
+      why: "read-only SQL the Utility reads run (utilitySource), never rendered as copy",
+    },
+  ],
   'frontend/src/lib/builtins/match/panelhelpers.js': [
     {
       text: 'SELECT side, equip_value FROM round_economy ',

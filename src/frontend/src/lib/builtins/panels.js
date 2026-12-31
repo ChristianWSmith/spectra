@@ -50,11 +50,13 @@ import RoundGrid from './match/RoundGrid.svelte';
 import MatchTabs from './match/MatchTabs.svelte';
 // The Economy and Utility tabs: a composer and the panels it mounts. The
 // helpers they import are on the spectra/helpers surface.
-import EconomyView from './econ/Economy.svelte';
+import EconOverview from './econ/EconOverview.svelte';
+import EconRoundsView from './econ/EconRoundsView.svelte';
 import EconCurve from './econ/EconCurve.svelte';
 import EconCards from './econ/EconCards.svelte';
 import EconRounds from './econ/EconRounds.svelte';
-import UtilityView from './util/Utility.svelte';
+import UtilCharts from './util/UtilCharts.svelte';
+import UtilLogView from './util/UtilLogView.svelte';
 import UtilLog from './util/UtilLog.svelte';
 // The M8 summary table: one row per player and the team footer, over the match's utility metrics.
 import UtilSummary from './util/UtilSummary.svelte';
@@ -97,11 +99,13 @@ const MATCH_COMMS_ID = 'match-comms';
 const MATCH_ROUND_GRID_ID = 'match-round-grid';
 
 // The Economy and Utility tabs' ids (the Match view mounts the composers).
-const ECONOMY_ID = 'match-economy';
+const ECONOMY_OVERVIEW_ID = 'match-economy-overview';
+const ECONOMY_ROUNDS_ID = 'match-economy-rounds-view';
 const ECON_CURVE_ID = 'match-economy-curve';
 const ECON_CARDS_ID = 'match-economy-cards';
 const ECON_ROUNDS_ID = 'match-economy-rounds';
-const UTILITY_ID = 'match-utility';
+const UTIL_CHARTS_VIEW_ID = 'match-utility-charts-view';
+const UTIL_LOG_VIEW_ID = 'match-utility-log-view';
 const UTIL_LOG_ID = 'match-utility-log';
 const UTIL_SUMMARY_ID = 'match-utility-summary';
 const UTIL_DAMAGE_ID = 'match-utility-damage';
@@ -163,11 +167,13 @@ export const BUILTIN_PANELS = Object.freeze({
   [MATCH_AIM_ID]: MatchAim,
   [MATCH_COMMS_ID]: MatchComms,
   [MATCH_ROUND_GRID_ID]: RoundGrid,
-  [ECONOMY_ID]: EconomyView,
+  [ECONOMY_OVERVIEW_ID]: EconOverview,
+  [ECONOMY_ROUNDS_ID]: EconRoundsView,
   [ECON_CURVE_ID]: EconCurve,
   [ECON_CARDS_ID]: EconCards,
   [ECON_ROUNDS_ID]: EconRounds,
-  [UTILITY_ID]: UtilityView,
+  [UTIL_CHARTS_VIEW_ID]: UtilCharts,
+  [UTIL_LOG_VIEW_ID]: UtilLogView,
   [UTIL_LOG_ID]: UtilLog,
   [UTIL_SUMMARY_ID]: UtilSummary,
   [UTIL_DAMAGE_ID]: UtilBars,

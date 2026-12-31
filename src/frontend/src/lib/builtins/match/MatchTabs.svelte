@@ -203,7 +203,11 @@
         <spectra.Child name="match-rounds" props={roundsProps} />
       {/if}
     {:else if t === TAB.economy}
-      <spectra.Child name="match-economy" props={{ ...panelProps, sub: id, expandRound: expandEconRound }} />
+      {#if id === 'rounds'}
+        <spectra.Child name="match-economy-rounds-view" props={{ ...panelProps, expandRound: expandEconRound }} />
+      {:else}
+        <spectra.Child name="match-economy-overview" props={panelProps} />
+      {/if}
     {:else if t === TAB.combat}
       <div class="tab-root">
         {#if id === 'killTags'}
@@ -219,7 +223,13 @@
         {/if}
       </div>
     {:else if t === TAB.utility}
-      <spectra.Child name="match-utility" props={{ ...utilityProps, sub: id }} />
+      {#if id === 'summary'}
+        <spectra.Child name="match-utility-summary" props={panelProps} />
+      {:else if id === 'charts'}
+        <spectra.Child name="match-utility-charts-view" props={panelProps} />
+      {:else}
+        <spectra.Child name="match-utility-log-view" props={utilityProps} />
+      {/if}
     {:else if t === TAB.positioning}
       <div class="tab-root">
         {#if id === 'heatmaps'}

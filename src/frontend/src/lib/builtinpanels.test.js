@@ -66,7 +66,8 @@ test('the registry names the Profile, Reports, Match-tab, Economy and Utility co
   assert.deepEqual(
     [...new Set(ids)].sort(),
     [
-      'match-economy',
+      'match-economy-overview',
+      'match-economy-rounds-view',
       'match-economy-cards',
       'match-economy-curve',
       'match-economy-rounds',
@@ -105,7 +106,8 @@ test('the registry names the Profile, Reports, Match-tab, Economy and Utility co
       'profile',
       'profile-weapons',
       'match-reports',
-      'match-utility',
+      'match-utility-charts-view',
+      'match-utility-log-view',
       'match-utility-blind',
       'match-utility-damage',
       'match-utility-smokes',

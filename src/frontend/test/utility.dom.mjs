@@ -138,7 +138,16 @@ function bundle(absPath) {
 const harnessBundle = bundle(resolve('test/match-panels.harness.svelte'));
 const { mount, unmount, flushSync } = await import('svelte');
 // The Utility composer is a Svelte builtin: its source is the .svelte file.
-const utilpanels = { UTILITY_SOURCE: readFileSync(resolve('src/lib/builtins/util/Utility.svelte'), 'utf8') };
+// The Utility tab as the Match tab draws it: the summary panel, the Charts content group and the Log content
+// group, each a child by its builtin id (MatchTabs' utility pane).
+const utilpanels = {
+  TABS_SOURCE: `<script>
+  let { spectra, back = '', filters = null, onfilters = null, expandRound = null, kinds = null } = $props();
+</script>
+<spectra.Child name="match-utility-summary" props={{ back }} />
+<spectra.Child name="match-utility-charts-view" props={{ back }} />
+<spectra.Child name="match-utility-log-view" props={{ back, filters, onfilters, expandRound, kinds }} />`,
+};
 const Harness = (await import(pathToFileURL(harnessBundle).href)).default;
 const viewstate = await import(pathToFileURL(bundle(resolve('src/lib/viewstate.svelte.js'))).href); // the panels' copy: one instance
 
@@ -351,6 +360,7 @@ async function settle(n = 12) {
 }
 let inst = null;
 async function show(extra = {}) {
+  // The Charts subtab is its own content group (UtilCharts); the Log is UtilLogView, the default.
   if (inst) {
     unmount(inst);
     inst = null;
@@ -362,7 +372,7 @@ async function show(extra = {}) {
   inst = mount(Harness, {
     target,
     props: {
-      source: utilpanels.UTILITY_SOURCE,
+      source: utilpanels.TABS_SOURCE,
       builtinDir: 'src/lib/builtins/util',
       context: { matchId: match.id, steamId: null, round: null },
       props: { back: 'match/3/utility', ...extra },

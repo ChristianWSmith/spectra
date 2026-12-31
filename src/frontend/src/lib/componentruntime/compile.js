@@ -230,6 +230,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     metricStateWord: 'from metricstate.js',
     liveMetrics: 'from metricslive.svelte.js',
     economySource: 'from economysource.svelte.js',
+    utilitySource: 'the Utility tab’s reads for one match as progressive slots (rows, rounds, names, side switches, round scores, players, tick rate, pending): a subtab composer calls it once at its top level',
     liveIconManifest: 'the equipment and map icon manifest as reactive state: read .value in the template or a $derived (null until the first load, then the manifest; the empty one when icons are not extracted). It re-reads after each CS2 extraction',
     iconURL: 'the icon URL for a canonical equipment name from a loaded manifest, or null (show the text instead)',
     fmtBytes: 'from fmt.js',
