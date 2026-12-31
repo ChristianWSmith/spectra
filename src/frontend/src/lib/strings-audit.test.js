@@ -171,6 +171,7 @@ const DENYLIST_EXEMPT = {
     WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
       AND json_extract(sr.value, '$[2]') = p.subject_key))
   AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
     OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
@@ -214,6 +215,7 @@ SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP B
     WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
       AND json_extract(sr.value, '$[2]') = p.subject_key))
   AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
     OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
@@ -255,6 +257,7 @@ SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP B
     WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
       AND json_extract(sr.value, '$[2]') = p.subject_key))
   AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
     OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
@@ -295,6 +298,7 @@ SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP B
     WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
       AND json_extract(sr.value, '$[2]') = p.subject_key))
   AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
     OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
@@ -335,6 +339,7 @@ SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP B
     WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
       AND json_extract(sr.value, '$[2]') = p.subject_key))
   AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
     OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
@@ -375,6 +380,7 @@ SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP B
     WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
       AND json_extract(sr.value, '$[2]') = p.subject_key))
   AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
     OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
@@ -415,6 +421,7 @@ SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP B
     WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
       AND json_extract(sr.value, '$[2]') = p.subject_key))
   AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
     OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
@@ -455,6 +462,7 @@ SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP B
     WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
       AND json_extract(sr.value, '$[2]') = p.subject_key))
   AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
     OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
@@ -495,6 +503,7 @@ SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP B
     WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
       AND json_extract(sr.value, '$[2]') = p.subject_key))
   AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
     OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
@@ -535,6 +544,7 @@ SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP B
     WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
       AND json_extract(sr.value, '$[2]') = p.subject_key))
   AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
     OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
@@ -575,6 +585,7 @@ SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP B
     WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
       AND json_extract(sr.value, '$[2]') = p.subject_key))
   AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
     OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
@@ -615,6 +626,7 @@ SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP B
     WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
       AND json_extract(sr.value, '$[2]') = p.subject_key))
   AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
     OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
@@ -655,6 +667,7 @@ SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP B
     WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
       AND json_extract(sr.value, '$[2]') = p.subject_key))
   AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
     OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
@@ -695,6 +708,7 @@ SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP B
     WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
       AND json_extract(sr.value, '$[2]') = p.subject_key))
   AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
     OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
 ),
 k AS (
@@ -730,6 +744,7 @@ hd AS (
     WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
       AND json_extract(sr.value, '$[2]') = p.subject_key))
   AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
     OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
 ),
 d AS (
@@ -794,6 +809,7 @@ LEFT JOIN d ON d.subject_key = dims.subject_key AND d.dim = dims.dim
     WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
       AND json_extract(sr.value, '$[2]') = p.subject_key))
   AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
     OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
