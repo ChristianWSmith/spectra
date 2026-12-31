@@ -1823,7 +1823,13 @@ export function createRenderer(
   // NOT cached: the grid is a few dozen strokes with no resample to save.
   // prevKey — the previous draw's key (every draw, hit or miss): a miss is
   // snapshotted only when the key held still since the frame before it.
-  const radarCache = { key: null, prevKey: null, canvas: null, ctx: null, residue: null, dead: false };
+  // TWO slots, most-recently-used first: the stage at its expanded size and at its docked size
+  // each keep their layer, so a dock flip back to a size the cache holds is a blit, not a radar
+  // pass. A miss writes into the cold slot and that slot becomes hot; a hit on the cold slot swaps
+  // the two. Each slot's canvas is resized in place, and the cache is key-checked, so a slot never
+  // paints a layer for another size.
+  const radarSlot = () => ({ key: null, canvas: null, ctx: null, residue: null });
+  const radarCache = { prevKey: null, dead: false, hot: radarSlot(), cold: radarSlot() };
   // packEpoch — bumped by reproject() (THE panel rebuild: setPack, resize
   // and setData all funnel through fit() → reproject), the cache's
   // "which pack / images / panel geometry" identity component.
@@ -2801,8 +2807,10 @@ export function createRenderer(
   // feed fills the stage. The budget rule is killfeed.js feedRowBudget.
   let feedFloor = null;
   function setFeedFloor(v) {
-    if (typeof v === 'function') feedFloor = v;
-    else feedFloor = Number.isFinite(v) ? v : null;
+    const next = typeof v === 'function' ? v : Number.isFinite(v) ? v : null;
+    // A measured number that did not move paints nothing new; a function floor may change per frame.
+    if (typeof next !== 'function' && next === feedFloor) return;
+    feedFloor = next;
     draw();
   }
 
@@ -2813,8 +2821,9 @@ export function createRenderer(
   // upward. Separate from the feed floor. The budget rule is killfeed.js chatRowBudget.
   let chatFloor = null;
   function setChatFloor(v) {
-    if (typeof v === 'function') chatFloor = v;
-    else chatFloor = Number.isFinite(v) ? v : null;
+    const next = typeof v === 'function' ? v : Number.isFinite(v) ? v : null;
+    if (typeof next !== 'function' && next === chatFloor) return;
+    chatFloor = next;
     draw();
   }
 
@@ -3329,11 +3338,11 @@ export function createRenderer(
   // under the dpr transform, so drawing it in user space would resample
   // by the sub-pixel rounding remainder and blur the copy. save/restore
   // scopes the transform swap to exactly this blit.
-  function blitRadarCache() {
+  function blitRadarCache(slot) {
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, radarCache.canvas.width, radarCache.canvas.height);
-    ctx.drawImage(radarCache.canvas, 0, 0);
+    ctx.clearRect(0, 0, slot.canvas.width, slot.canvas.height);
+    ctx.drawImage(slot.canvas, 0, 0);
     ctx.restore();
     // …then replay the context residue the skipped path would have left —
     // drawRadar's smoothing state plus any context state a radar pass
@@ -3345,7 +3354,7 @@ export function createRenderer(
     // blit runs FIRST: today's radar drawImage happens before any dynamic
     // layer paints anything, and a replayed shadowBlur could otherwise
     // shadow it.
-    const r = radarCache.residue;
+    const r = slot.residue;
     ctx.imageSmoothingEnabled = r.imageSmoothingEnabled;
     ctx.imageSmoothingQuality = r.imageSmoothingQuality;
     ctx.font = r.font;
@@ -3373,15 +3382,16 @@ export function createRenderer(
   // would diverge from a miss.
   function snapshotRadarCache(key) {
     if (radarCache.dead) return; // disarmed below: every draw misses (today's path)
-    if (!radarCache.ctx) {
+    const slot = radarCache.cold; // the least recently used slot gives way
+    if (!slot.ctx) {
       try {
         const cv = document.createElement('canvas');
-        radarCache.ctx = cv.getContext('2d');
-        if (radarCache.ctx) radarCache.canvas = cv;
+        slot.ctx = cv.getContext('2d');
+        if (slot.ctx) slot.canvas = cv;
       } catch {
         // no document / factory here (exotic host) — fall through to disarm
       }
-      if (!radarCache.ctx) {
+      if (!slot.ctx) {
         // Fail SOFT like tintedIcon: without an offscreen the cache simply
         // never stores — every draw takes the miss path (byte-for-byte
         // today's behavior) instead of throwing mid-frame.
@@ -3389,13 +3399,13 @@ export function createRenderer(
         return;
       }
     }
-    if (radarCache.canvas.width !== canvas.width || radarCache.canvas.height !== canvas.height) {
-      radarCache.canvas.width = canvas.width; // assigning a size CLEARS it
-      radarCache.canvas.height = canvas.height;
+    if (slot.canvas.width !== canvas.width || slot.canvas.height !== canvas.height) {
+      slot.canvas.width = canvas.width; // assigning a size CLEARS it
+      slot.canvas.height = canvas.height;
     }
-    radarCache.ctx.clearRect(0, 0, canvas.width, canvas.height);
-    radarCache.ctx.drawImage(canvas, 0, 0);
-    radarCache.residue = {
+    slot.ctx.clearRect(0, 0, canvas.width, canvas.height);
+    slot.ctx.drawImage(canvas, 0, 0);
+    slot.residue = {
       imageSmoothingEnabled: ctx.imageSmoothingEnabled,
       imageSmoothingQuality: ctx.imageSmoothingQuality,
       font: ctx.font,
@@ -3405,7 +3415,22 @@ export function createRenderer(
       shadowColor: ctx.shadowColor,
       shadowBlur: ctx.shadowBlur,
     };
-    radarCache.key = key;
+    slot.key = key;
+    radarCache.cold = radarCache.hot;
+    radarCache.hot = slot;
+  }
+
+  // radarSlotFor(key) — the slot holding the layer for this key (a hit), or null. A hit on the
+  // cold slot makes it hot.
+  function radarSlotFor(key) {
+    if (radarCache.hot.key === key) return radarCache.hot;
+    if (radarCache.cold.key === key) {
+      const slot = radarCache.cold;
+      radarCache.cold = radarCache.hot;
+      radarCache.hot = slot;
+      return slot;
+    }
+    return null;
   }
 
   // drawRadar — every panel's map at its side-by-side offset. Returns whether
@@ -6601,7 +6626,30 @@ export function createRenderer(
 
   // draw() paints one frame under the pinned theme when one was given (R4), else reads the
   // document as before. The scope is restored even if a paint throws.
+  // holdPaint(fn) — runs fn with synchronous draws deferred, then paints ONCE if any was asked
+  // for. A layout transition (the keep-alive flip) calls the setters and resize() in a row; each
+  // would paint the whole frame, and each paint at a new size is a radar miss. The held paint
+  // shows the same final state.
+  let paintHold = 0;
+  let paintHeld = false;
+  function holdPaint(fn) {
+    paintHold++;
+    try {
+      fn();
+    } finally {
+      paintHold--;
+      if (paintHold === 0 && paintHeld) {
+        paintHeld = false;
+        draw();
+      }
+    }
+  }
+
   function draw() {
+    if (paintHold > 0) {
+      paintHeld = true;
+      return false;
+    }
     let drew;
     if (!themeSnapshot) drew = paintFrame();
     else {
@@ -6751,10 +6799,11 @@ export function createRenderer(
     // pack swap). Read before drawRadar, which records camSeen.
     const movingNow = radarMoving();
     let tS = probeStart(); // frameprobe: per-section timers (no-op when off)
-    if (radarCache.key === rkey) {
+    const hitSlot = radarSlotFor(rkey);
+    if (hitSlot) {
       frameProbe.mark('radar.hit');
       const tb = probeStart();
-      blitRadarCache();
+      blitRadarCache(hitSlot);
       probeEnd('radar.blit', tb);
     } else {
       frameProbe.mark(movingNow ? 'radar.missMoving' : 'radar.miss');
@@ -6933,6 +6982,7 @@ export function createRenderer(
 
   return {
     draw,
+    holdPaint,
     settleSnapshot,
     sharpSnapshot,
     renderFrame,

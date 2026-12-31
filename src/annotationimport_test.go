@@ -186,3 +186,29 @@ func TestBundleImportTicksAreCheckedAgainstALocalCopy(t *testing.T) {
 	}
 	svc.CancelBundleImport()
 }
+
+// TestBundleImportCountsVoiceNotesApart: a voice note in the bundle is counted as a voice note, not a
+// picture, and the picture stays a picture.
+func TestBundleImportCountsVoiceNotesApart(t *testing.T) {
+	svc, media, id, _ := bundleTestNotes(t, "import-voice")
+	voice, err := media.IngestAudio(bytes.NewReader(voiceTestWAV(320)))
+	if err != nil {
+		t.Fatalf("IngestAudio: %v", err)
+	}
+	if _, err := svc.SaveAnnotationRecord(id, "", 300, "spoken", "[]", nil, []string{voice.SHA256}); err != nil {
+		t.Fatalf("save voice note: %v", err)
+	}
+	dest := filepath.Join(t.TempDir(), "notes.spectra-annot")
+	if err := svc.ExportBundle(id, dest); err != nil {
+		t.Fatalf("ExportBundle: %v", err)
+	}
+
+	preview, err := svc.PreviewBundleImport(dest)
+	if err != nil {
+		t.Fatalf("PreviewBundleImport: %v", err)
+	}
+	defer svc.CancelBundleImport()
+	if preview.PictureCount != 1 || preview.VoiceCount != 1 {
+		t.Fatalf("preview pictures = %d, voices = %d; want 1 and 1", preview.PictureCount, preview.VoiceCount)
+	}
+}

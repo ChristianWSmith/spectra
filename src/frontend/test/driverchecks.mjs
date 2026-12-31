@@ -1112,7 +1112,10 @@ export const EXPECTED = {
   // record with the clock and meter, Stop and Discard, a lost device's message and a lost take kept, a
   // platform without recording, the fallback notice, the saved voice notes in order, the play button and
   // its failure beside the list, another annotator's voice note read only). Measured by a plain run: 176, ALL PASS.
-  'annotation-sidebar.dom.mjs': 176,
+  // annotation-sidebar 176 → 175 (2026-12-31, the export's empty-state line removed with its
+  // pin; the full-screen picture now uses PreviewOverlay, its checks re-pointed in place).
+  // Measured by a plain run: 175, ALL PASS.
+  'annotation-sidebar.dom.mjs': 175,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

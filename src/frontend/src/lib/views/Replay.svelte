@@ -1983,9 +1983,13 @@
   let lastActive = null;
   $effect(() => {
     const on = active;
-    untrack(() => {
+    untrack(() => holdPaint(() => {
       if (on === lastActive) return;
       lastActive = on;
+      // The side insets and floors follow the mounted cards: measured here, after the DOM flip,
+      // inside the same paint hold, so the transition paints once (the sync effect below re-measures
+      // with nothing to change).
+      syncSideInsets();
       if (on) {
         const resume = wasPlaying;
         wasPlaying = false;
@@ -2002,7 +2006,7 @@
       wasPlaying = shouldResumeOnReturn(!!engine, engine?.state.playing === true);
       renderer?.setOverlaysVisible(false, false); // the dock shows the world only; resize() paints once
       renderer?.resize();
-    });
+    }));
   });
 
   // --- Keep-alive entry seed (entry-once PER DISTINCT SEED) -----------------
@@ -3504,12 +3508,20 @@
     if (!left || !left.offsetWidth) return null; // not rendered (display: none)
     return left.getBoundingClientRect().bottom - canvasEl.getBoundingClientRect().top;
   }
+  // holdPaint — the renderer's paint hold (renderer.holdPaint): the transition's setters and
+  // resize() paint the frame once, not once per call. Without a renderer, fn runs alone.
+  function holdPaint(fn) {
+    if (renderer) renderer.holdPaint(fn);
+    else fn();
+  }
   function syncSideInsets() {
     if (!renderer) return;
     const [insetL, insetR] = measureSideInsets();
-    renderer.setSideInsets(insetL, insetR);
-    renderer.setFeedFloor(measureFeedFloor());
-    renderer.setChatFloor(measureChatFloor());
+    holdPaint(() => {
+      renderer.setSideInsets(insetL, insetR);
+      renderer.setFeedFloor(measureFeedFloor());
+      renderer.setChatFloor(measureChatFloor());
+    });
   }
   // Re-measure whenever theater, the card mount (active) or the columns'
   // own widths change; the observer only exists while theater is on.
