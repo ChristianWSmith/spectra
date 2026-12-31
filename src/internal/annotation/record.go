@@ -35,6 +35,7 @@ const (
 	CodeAudioNotFound     = "audio_not_found"
 	CodeNoNotes           = "no_notes"
 	CodeImportNotNewer    = "import_not_newer"
+	CodeBundleOtherMatch  = "bundle_other_match"
 )
 
 // Refusal is a refused annotation write or read. Its text is the stable code.

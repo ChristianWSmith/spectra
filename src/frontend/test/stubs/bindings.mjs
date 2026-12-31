@@ -52,6 +52,9 @@ export const AnnotationService = {
   DeleteAnnotationDocument: rec('DeleteAnnotationDocument'),
   DeleteOtherAnnotationDocument: rec('DeleteOtherAnnotationDocument'),
   ExportBundle: rec('ExportBundle'),
+  PreviewBundleImport: rec('PreviewBundleImport'),
+  CommitBundleImport: rec('CommitBundleImport'),
+  CancelBundleImport: rec('CancelBundleImport'),
 };
 // The voice notes' service (voicenoteservice.go): the input device, the recorder's commands and
 // its status. The notes panel and Settings drive it.
@@ -282,7 +285,7 @@ export const UserKindService = {
   UserZoneFilters: rec('UserZoneFilters'),
   CancelUserKindRuns: rec('CancelUserKindRuns'),
 };
-export const DialogService = {};
+export const DialogService = { OpenBundle: rec('OpenBundle') };
 // The export session control (services.js startExport/finishExport/cancelExport).
 export const ExportService = {};
 export const KVStoreService = { Get: rec('GetPref'), Set: rec('SetPref'), Delete: rec('Delete') };
