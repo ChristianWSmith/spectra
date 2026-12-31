@@ -13,7 +13,7 @@ import { createOwner, OwnerGoneError, OWNER_GONE_MESSAGE } from './owner.js';
 const NAMES = [
   'getMatch', 'getMatches', 'getScoreboard', 'getRounds', 'getClutches', 'getKillTags', 'getHeatmap', 'getHeatmapKD',
   'getPlayerRefs', 'getProfile', 'getProfileClutches', 'getCareerTrend', 'getCareerHeatmap', 'getMapHeatmap',
-  'getZoneValues', 'getCareerZoneValues', 'getMapZoneValues',
+  'getUserHeatmap', 'getUserZoneValues', 'getZoneValues', 'getCareerZoneValues', 'getMapZoneValues',
   'listMetrics', 'listPlayers', 'listMapNames',
 ];
 

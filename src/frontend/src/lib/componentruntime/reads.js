@@ -22,6 +22,9 @@ import {
   getKillTags,
   getHeatmap,
   getHeatmapKD,
+  getUserHeatmap,
+  getUserZoneValues,
+  cancelUserKindRuns,
   getCareerHeatmap,
   getMapHeatmap,
   getZoneValues,
@@ -59,6 +62,8 @@ export const serviceReads = Object.freeze({
   getKillTags,
   getHeatmap,
   getHeatmapKD,
+  getUserHeatmap,
+  getUserZoneValues,
   getCareerHeatmap,
   getMapHeatmap,
   getZoneValues,
@@ -79,6 +84,7 @@ export const serviceReads = Object.freeze({
 // reaches it, and no component can import it.
 export const serviceWrites = Object.freeze({
   freeDemoCopy: (matchId) => evictDemoCopy(matchId),
+  cancelUserKindRuns: () => cancelUserKindRuns(),
   saveText: (filename, mime, text) => downloadText(filename, mime, text),
   saveCanvasPNG: (canvas, filename) => downloadCanvasPNG(canvas, filename),
 });
