@@ -97,6 +97,7 @@ type Job struct {
 	placeholder int64  // bytes counted in expected until Release
 	peak        int64  // the largest memory seen while it held a token
 	overlapped  bool   // another job held a token while this one did
+	clean       bool   // granted from a clean baseline (no release since idle was sampled)
 	released    bool
 }
 
@@ -111,6 +112,11 @@ func (j *Job) Release() {
 	b := j.b
 	b.mu.Lock()
 	others := len(b.running) > 1
+	if others {
+		// A release while others run leaves the survivors carrying this job's
+		// live caches: their readings are contaminated until idle is resampled.
+		b.dirty = true
+	}
 	b.mu.Unlock()
 	if others {
 		// The finished job's garbage must not be charged to the jobs still
@@ -127,7 +133,7 @@ func (j *Job) Release() {
 	if v := b.read(); v > j.peak {
 		j.peak = v
 	}
-	if !j.overlapped {
+	if !j.overlapped && j.clean {
 		b.measureLocked(j.kind, j.peak-b.idle, "alone")
 	}
 	delete(b.running, j)
@@ -157,6 +163,7 @@ func (j *Job) Release() {
 // sampler runs while anything does.
 func (b *Budget) startLocked(j *Job, ph int64) {
 	j.placeholder = ph
+	j.clean = !b.dirty
 	if len(b.running) == 0 {
 		b.idle = b.idleNowLocked()
 		b.stopSampler = make(chan struct{})
@@ -200,6 +207,7 @@ func (b *Budget) settleIdle() {
 	if len(b.running) == 0 {
 		b.idleSample = b.read()
 		b.haveIdle = true
+		b.dirty = false // idle is fresh again: readings may be recorded
 	}
 	b.mu.Unlock()
 }
@@ -232,6 +240,9 @@ func (b *Budget) observeLocked(v int64) {
 	}
 	if len(b.perKind) != 1 {
 		return // mixed types record nothing
+	}
+	if b.dirty {
+		return // a survivor of a release: its reading carries finished jobs' caches
 	}
 	var kind string
 	for k := range b.perKind {

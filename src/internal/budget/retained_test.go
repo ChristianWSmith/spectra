@@ -61,11 +61,10 @@ func TestFinishedJobsFreeHeapNotChargedToSurvivors(t *testing.T) {
 	b.observeLocked(b.read()) // the survivor's sample, as the sampler takes it
 	b.mu.Unlock()
 	c.Release()
+	// The survivor's reading is after a release, so it is not recorded at all
+	// (the contaminated window); a recorded value must still not carry the leftovers.
 	p, ok := b.peakOf(kindX)
-	if !ok {
-		t.Fatal("no peak recorded")
-	}
-	if p > gib {
+	if ok && p > gib {
 		t.Fatalf("peak of %s = %d bytes: the finished job's free heap was charged to the survivor", kindX, p)
 	}
 }
@@ -82,4 +81,35 @@ func TestCleanMeasurementReplacesAnOverlappedReading(t *testing.T) {
 	mem.v.Store(uint64(gib + gib))
 	j.Release()
 	waitPeak(t, b, kindX, gib)
+}
+
+// TestNoSampleRecordedAfterARelease: a survivor of a release carries the
+// finished job's live caches, so its readings are not recorded until idle is
+// resampled. The clean window before the release is kept; a job that then runs
+// alone from the fresh baseline records its own growth.
+func TestNoSampleRecordedAfterARelease(t *testing.T) {
+	b, mem, _, _ := retainedSetup(t, 4, 12*gib, uint64(gib))
+	a, _ := b.Acquire(nil, kindX, "")
+	mem.v.Store(uint64(gib + gib)) // clean window: 1 GiB growth alone
+	b.mu.Lock()
+	b.observeLocked(b.read())
+	b.mu.Unlock()
+	if p, _ := b.peakOf(kindX); p != gib {
+		t.Fatalf("clean window peak = %d, want 1 GiB", p)
+	}
+	c, _ := b.Acquire(nil, kindX, "")
+	a.Release() // dirty: the survivor now carries a's caches
+	mem.v.Store(uint64(gib + 3*gib))
+	b.mu.Lock()
+	b.observeLocked(b.read())
+	b.mu.Unlock()
+	if p, _ := b.peakOf(kindX); p != gib {
+		t.Fatalf("contaminated reading recorded: peak = %d, want 1 GiB kept", p)
+	}
+	mem.v.Store(uint64(gib)) // idle back to baseline before the last release samples it
+	c.Release()
+	d, _ := b.Acquire(nil, kindX, "") // fresh baseline: alone again
+	mem.v.Store(uint64(gib + gib/2))
+	d.Release()
+	waitPeak(t, b, kindX, gib/2)
 }

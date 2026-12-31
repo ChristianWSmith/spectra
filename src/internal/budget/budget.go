@@ -219,6 +219,7 @@ type Budget struct {
 	retained    func() uint64 // the free-heap seam (nil = processRetained; 0 when memory is injected)
 	stopSampler chan struct{}
 	blockedLog  bool // the head's memory hold has been logged (reset when it starts)
+	dirty       bool // a job released while others ran since idle was last sampled: sampled readings are not recorded
 
 	// The running named set (SetHeavyNotify, job.go): heavyNotify by mu;
 	// heavyPublished by heavyNotifyMu, which serializes each delivery.
