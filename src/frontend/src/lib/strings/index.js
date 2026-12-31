@@ -42,7 +42,7 @@ export { sqlconsole } from './sqlconsole.js';
 export { update } from './update.js';
 export { zoneEditor } from './zoneeditor.js';
 export { exportVideo } from './export.js';
-export { annotations } from './annotations.js';
+export { annotations, annotationBundles } from './annotations.js';
 
 // fill() — the ONE composition helper: substitutes `{arg}` placeholders at
 // the call site so catalog values stay plain strings. Lives here beside the

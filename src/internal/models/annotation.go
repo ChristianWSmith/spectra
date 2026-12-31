@@ -31,3 +31,14 @@ type AnnotationImage struct {
 	Width  int    `json:"width"`
 	Height int    `json:"height"`
 }
+
+// OrphanAnnotationDocument is a document whose match content no local match has (an imported
+// bundle waiting for its demo). RecordCount is its number of records.
+type OrphanAnnotationDocument struct {
+	MatchHash         string    `json:"matchHash"`
+	AnnotatorUUID     string    `json:"annotatorUuid"`
+	AnnotatorNickname string    `json:"annotatorNickname"`
+	RecordCount       int       `json:"recordCount"`
+	CreatedAt         time.Time `json:"createdAt"`
+	UpdatedAt         time.Time `json:"updatedAt"`
+}

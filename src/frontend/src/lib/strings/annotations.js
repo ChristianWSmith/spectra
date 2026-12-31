@@ -96,10 +96,49 @@ export const annotations = {
   exporting: 'Exporting…',
   exportDone: 'Notes exported.',
 
+  // import refusals (the bundle import in Settings, lib/components/AnnotationBundles.svelte)
+  importNotNewer: 'Those notes are no newer than the ones already here, so nothing was imported.',
+
   // delete
   deleteTitle: 'Delete this note?',
   deleteMessage: 'The note and its marks are removed. This cannot be undone.',
   deleteConfirm: 'Delete',
+};
+
+// The bundle import and the notes without a demo (Settings). {name} is the annotator's nickname,
+// {when} a local date and time, {records} and {pictures} counts, {hash} a short demo id.
+export const annotationBundles = {
+  heading: 'Notes files',
+  hint: 'Import a notes file exported from a copy of the demo. Notes whose demo is not on this install wait below until it is imported.',
+  importButton: 'Import notes file…',
+  checking: 'Checking the file…',
+  unnamed: 'an unnamed annotator',
+  previewSummary: 'From {name}, exported {when}: {records} notes and {pictures} pictures.',
+  previewOwn: 'These notes are from this install.',
+  previewOther: 'These notes are from another annotator. The replay shows the notes of the annotator signed in on this install, so these show there only after this annotator is used here.',
+  previewMatched: 'The demo is in this library, so the notes show on its match.',
+  previewOrphan: 'The demo is not in this library. The notes wait below until it is imported.',
+  decisionNew: 'Nothing from this annotator is stored for this demo yet, so the file will be imported as new notes.',
+  decisionReplace: 'The file is newer than the notes already stored (changed {when}). Importing replaces them.',
+  decisionOlder: 'The notes already stored (changed {when}) are as new as this file or newer, so nothing will be imported.',
+  decisionEqual: 'The notes already stored (changed {when}) are as new as this file, so nothing will be imported.',
+  commit: 'Import',
+  cancel: 'Cancel',
+  close: 'Close',
+  imported: 'Notes imported.',
+  importFailed: "Couldn't import the notes.",
+  orphanHeading: 'Notes without a demo',
+  orphanHint: 'These notes belong to demos this install does not have. They show on the match once its demo is imported. Deleting one removes its notes; its pictures are removed a day later.',
+  orphanNone: 'No notes are waiting for a demo.',
+  orphanRow: '{name}, {records} notes, changed {when}, demo {hash}',
+  orphanDelete: 'Delete',
+  orphanDeleteAll: 'Delete all',
+  orphanDeleted: 'Notes deleted.',
+  orphanDeleteTitle: 'Delete these notes?',
+  orphanDeleteMessage: 'The notes and their marks are removed. Their pictures stay for a day, then are removed. This cannot be undone.',
+  orphanDeleteAllTitle: 'Delete all notes without a demo?',
+  orphanDeleteAllMessage: 'Every note whose demo is not on this install is removed. Their pictures stay for a day, then are removed. This cannot be undone.',
+  orphanDeleteAllConfirm: 'Delete all',
 };
 
 // The copy with placeholders, filled with S.fill at the call site: {n} a number, {clock} a round

@@ -32,6 +32,7 @@ const (
 	CodeImageAnimated     = "image_animated"
 	CodeImageNotFound     = "image_not_found"
 	CodeNoNotes           = "no_notes"
+	CodeImportNotNewer    = "import_not_newer"
 )
 
 // Refusal is a refused annotation write or read. Its text is the stable code.

@@ -2203,5 +2203,14 @@ export function saveAnnotationRecord(matchId, recordId, tick, commentary, marksJ
 export function deleteAnnotationRecord(matchId, recordId) { return AnnotationService.DeleteAnnotationRecord(matchId, recordId); }
 export function deleteAnnotationDocument(matchId) { return AnnotationService.DeleteAnnotationDocument(matchId); }
 export function exportAnnotationBundle(matchId, path) { return AnnotationService.ExportBundle(matchId, path); }
+// The bundle import: the file picker, then a preview (stage and validate, no write), then the commit or
+// the cancel. Orphans are the notes whose demo is not on this install.
+export function chooseNotesFile() { return DialogService.OpenBundle(); }
+export function previewAnnotationBundle(path) { return AnnotationService.PreviewBundleImport(path); }
+export function commitAnnotationBundle() { return AnnotationService.CommitBundleImport(); }
+export function cancelAnnotationBundle() { return AnnotationService.CancelBundleImport(); }
+export function listOrphanAnnotationDocuments() { return AnnotationService.ListOrphanDocuments(); }
+export function deleteOrphanAnnotationDocument(matchHash, annotatorUuid) { return AnnotationService.DeleteOrphanDocument(matchHash, annotatorUuid); }
+export function deleteOrphanAnnotationDocuments() { return AnnotationService.DeleteOrphanDocuments(); }
 export function getAnnotatorIdentity() { return AppService.GetAnnotatorIdentity(); }
 export function setAnnotatorNickname(name) { return AppService.SetAnnotatorNickname(name); }

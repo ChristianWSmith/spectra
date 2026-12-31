@@ -461,6 +461,18 @@ settSrc = rewrite(settSrc, '../components/SourceEditor.svelte', './sourceeditor.
 settSrc = rewrite(settSrc, '../components/ConfirmDialog.svelte', './confirmdialog.js');
 settSrc = rewrite(settSrc, '../components/HelpButton.svelte', './helpbutton.js');
 settSrc = rewrite(settSrc, '../components/PluginBuildDialog.svelte', './plugindialog.js');
+// The notes files panel (Settings' bundle import and orphan list): its imports resolve to the real
+// modules, its ConfirmDialog to the local bundle above.
+svelteCompile(
+  readFileSync('src/lib/components/AnnotationBundles.svelte', 'utf8')
+    .replace("from './ConfirmDialog.svelte'", "from './confirmdialog.js'")
+    .replace("from '../strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`)
+    .replace("from '../annotations/records.js'", `from '${fileURL('src/lib/annotations/records.js')}'`)
+    .replace("from '../annotations/api.js'", `from '${fileURL('src/lib/annotations/api.js')}'`),
+  'AnnotationBundles.svelte',
+  join(dir, 'annotationbundles.js'),
+);
+settSrc = rewrite(settSrc, '../components/AnnotationBundles.svelte', './annotationbundles.js');
 // The map list reads through the real services (the generic component bundle stubs them).
 svelteCompile(
   readFileSync('src/lib/components/MapChoices.svelte', 'utf8')
