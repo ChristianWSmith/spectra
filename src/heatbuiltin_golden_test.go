@@ -2,9 +2,8 @@ package main
 
 import (
 	"context"
-	"os"
+	"io/fs"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -13,27 +12,22 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
-// builtinHeatBlockRe is the HEAT_BUILTIN_SQL object in frontend/src/lib/heatkinds.js, the one place the
-// built-in kinds' statements are written; builtinHeatStmtRe reads each name-and-statement entry of it.
-var (
-	builtinHeatBlockRe = regexp.MustCompile(`(?s)HEAT_BUILTIN_SQL = \{(.*?)\n\};`)
-	builtinHeatStmtRe  = regexp.MustCompile("(?s)(\\w+): `([^`]*)`")
-)
-
-// builtinHeatStatements returns the built-in statements by kind name, read from heatkinds.js.
+// builtinHeatStatements returns the built-in statements by kind name, from the heatsql files the
+// frontend's HEAT_BUILTIN_SQL is generated from.
 func builtinHeatStatements(t *testing.T) map[string]string {
 	t.Helper()
-	src, err := os.ReadFile(filepath.Join("frontend", "src", "lib", "heatkinds.js"))
+	entries, err := fs.ReadDir(heatSQLFS, "heatsql")
 	if err != nil {
-		t.Fatalf("read heatkinds.js: %v", err)
-	}
-	m := builtinHeatBlockRe.FindSubmatch(src)
-	if m == nil {
-		t.Fatal("heatkinds.js declares no HEAT_BUILTIN_SQL object")
+		t.Fatalf("read heatsql: %v", err)
 	}
 	out := map[string]string{}
-	for _, s := range builtinHeatStmtRe.FindAllSubmatch(m[1], -1) {
-		out[string(s[1])] = strings.TrimSpace(string(s[2]))
+	for _, e := range entries {
+		kind := strings.TrimSuffix(e.Name(), ".sql")
+		stmt, err := builtinHeatSQL(kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[kind] = stmt
 	}
 	return out
 }

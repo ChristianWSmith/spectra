@@ -30,7 +30,6 @@ export const annotations = {
   saveFailed: "Couldn't save the note.",
   deleteFailed: "Couldn't delete the note.",
   loadFailed: "Couldn't load the notes.",
-  noNotes: 'There are no notes to export yet.',
   exportFailed: "Couldn't export the notes.",
 
   // the panel
@@ -51,7 +50,6 @@ export const annotations = {
   imageRemove: 'Remove image',
   imageOpen: 'Open image',
   imageLarge: 'Image',
-  imageClose: 'Close picture',
 
   // voice notes: recording in the editor and playback on a note
   voiceNote: 'Voice note',
