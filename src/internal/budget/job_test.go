@@ -295,8 +295,8 @@ func TestStartingValues(t *testing.T) {
 	if got := b.reserveLocked0(render); got != FirstJobReserve {
 		t.Errorf("render start = %d, want FirstJobReserve %d", got, FirstJobReserve)
 	}
-	if got := b.reserveLocked0(KindDemoImport); got != 2362232012 {
-		t.Errorf("import start = %d, want 2.2 GiB", got)
+	if got := b.reserveLocked0(KindDemoImport); got != 2*gib {
+		t.Errorf("import start = %d, want 2 GiB", got)
 	}
 	if got := b.reserveLocked0(KindVisibility); got != 1717986918 {
 		t.Errorf("visibility start = %d, want 1.6 GiB", got)

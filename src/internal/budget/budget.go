@@ -215,8 +215,10 @@ type Budget struct {
 	idleSample  int64
 	haveIdle    bool
 	peaks       map[string]int64
-	memory      func() uint64 // the sampling seam (nil = processMemory)
+	memory      func() uint64 // the in-use sampling seam (nil = processMemory)
+	retained    func() uint64 // the free-heap seam (nil = processRetained; 0 when memory is injected)
 	stopSampler chan struct{}
+	blockedLog  bool // the head's memory hold has been logged (reset when it starts)
 
 	// The running named set (SetHeavyNotify, job.go): heavyNotify by mu;
 	// heavyPublished by heavyNotifyMu, which serializes each delivery.
@@ -432,8 +434,14 @@ func (b *Budget) grant() {
 		w := b.waiters[0]
 		ph := b.reserveLocked(w.job.kind)
 		if !b.admitLocked(ph) {
+			if !b.blockedLog {
+				b.blockedLog = true
+				b.logAdmitLocked("hold", w.job, ph)
+			}
 			break
 		}
+		b.blockedLog = false
+		b.logAdmitLocked("start", w.job, ph)
 		b.waiters = b.waiters[1:]
 		w.granted = true
 		b.held++

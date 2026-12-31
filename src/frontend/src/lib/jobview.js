@@ -22,6 +22,7 @@ export function isTerminalJob(status) {
 // point overlays the stage and progress but the status stays the list's.
 // A live, unfinished job that the list still shows queued reads running once
 // its live stage is past queued: the stored status lags until the next read.
+// A job parked on memory (stage memory) is still queued: it has not started.
 export function liveJobView(j, live, finished = false) {
   if (!live) return j;
   const out = {
@@ -30,7 +31,8 @@ export function liveJobView(j, live, finished = false) {
     progress: live.progress ?? j.progress,
     stagePoint: live.stagePoint,
   };
-  if (!finished && (j.status === 'queued' || j.status === 'running') && live.stage && live.stage !== 'queued') {
+  const started = live.stage && live.stage !== 'queued' && live.stage !== 'memory';
+  if (!finished && (j.status === 'queued' || j.status === 'running') && started) {
     out.status = 'running';
   }
   return out;

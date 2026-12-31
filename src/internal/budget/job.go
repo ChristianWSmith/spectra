@@ -1,6 +1,8 @@
 package budget
 
 import (
+	"log"
+	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
 	"sort"
@@ -12,11 +14,14 @@ import (
 // the memory its type is known to need when it is granted: the type's peak.
 // Admission is by the allowance of the whole machine:
 //
-//	actual      = Spectra's memory now (processMemory)
-//	idle        = Spectra's memory with no job running
+//	actual      = Spectra's memory in use now (processMemory): committed memory minus
+//	              the released heap minus the free heap Go still holds for reuse
+//	idle        = Spectra's memory in use with no job running
 //	expected    = idle + the placeholders of the running jobs
 //	outstanding = max(0, expected - actual)   (what the running jobs still have to take)
-//	allowance   = available - outstanding      (available: the platform's free memory)
+//	available   = the platform's free memory (MemAvailable) plus Spectra's free heap,
+//	              which a job reuses without asking the OS for anything
+//	allowance   = available - outstanding
 //
 // A job starts when allowance > headroom + its placeholder and a token is free.
 // The double count is avoided by construction: a running job's memory is in
@@ -32,12 +37,15 @@ import (
 //   - Sampling: while any job runs, Spectra's memory is read every
 //     sampleInterval (100 ms), for the whole life of the job.
 //   - A job that held a token alone, from grant to release, records its peak
-//     over idle for its type (the largest is kept).
+//     over idle for its type. That clean reading replaces the recorded peak.
 //   - When ALL running jobs are of one type and (actual - idle) is above the sum
 //     of their placeholders, that type's peak is raised to (actual - idle) divided
-//     by the number of running jobs: at least one of them needed that much.
+//     by the number of running jobs: at least one of them needed that much. Such
+//     a reading only raises the peak; it is an estimate while jobs overlap.
 //   - Mixed types record nothing. A measurement replaces the starting value, and
 //     a placeholder already granted is never changed by a later measurement.
+//   - Before a non-final release, the finished job's garbage is collected, so the
+//     memory it leaves is free heap and not charged to the jobs still running.
 //
 // Starting values before any measurement: renders (KindMapDrawing) use the
 // first-job reserve setting (FirstJobReserve by default); demo imports and
@@ -59,9 +67,11 @@ const (
 	KindVisibility = "visibility"
 )
 
-// ImportReserve is the starting placeholder of a demo import: 2.2 GiB, the
-// highest measured import growth (a demo import 0.9 to 2.2 GiB, 2026-12-28).
-const ImportReserve int64 = 11 << 30 / 5
+// ImportReserve is the starting placeholder of a demo import: 2 GiB. It applies
+// until the first import is measured. The seven golden demos, each alone on the
+// after-fix accounting (2026-12-31): 0.78 to 1.83 GiB peak, the largest de_ancient.
+// 2 GiB is above that peak; the measured peak replaces it at the first recording.
+const ImportReserve int64 = 2 << 30
 
 // VisibilityReserve is the starting placeholder of a visibility rebuild: 1.6
 // GiB, the measured rebuild growth (2026-12-28).
@@ -100,6 +110,15 @@ func (j *Job) Release() {
 	}
 	b := j.b
 	b.mu.Lock()
+	others := len(b.running) > 1
+	b.mu.Unlock()
+	if others {
+		// The finished job's garbage must not be charged to the jobs still
+		// running: collect it now, so its memory is free heap (reusable,
+		// counted as available) rather than in use.
+		runtime.GC()
+	}
+	b.mu.Lock()
 	if j.released {
 		b.mu.Unlock()
 		return
@@ -109,7 +128,7 @@ func (j *Job) Release() {
 		j.peak = v
 	}
 	if !j.overlapped {
-		b.measureLocked(j.kind, j.peak-b.idle)
+		b.measureLocked(j.kind, j.peak-b.idle, "alone")
 	}
 	delete(b.running, j)
 	b.perKind[j.kind]--
@@ -152,6 +171,15 @@ func (b *Budget) startLocked(j *Job, ph int64) {
 			r.overlapped = true
 		}
 	}
+}
+
+// logAdmitLocked logs one admission decision with the figures it was made on
+// (b.mu held): the free memory, what the running jobs still have to take, and
+// the in-use, free and idle memory behind them.
+func (b *Budget) logAdmitLocked(what string, j *Job, ph int64) {
+	avail, _ := b.availableLocked()
+	log.Printf("budget: %s kind=%s name=%q placeholder=%d available=%d outstanding=%d in-use=%d free-heap=%d idle=%d placed=%d running=%d headroom=%d",
+		what, j.kind, j.name, ph, avail, b.outstandingLocked(), b.read(), b.retainedNow(), b.idle, b.placed, len(b.running), b.headroom)
 }
 
 // idleNowLocked is the idle figure at a first start (b.mu held): the lower of
@@ -211,19 +239,30 @@ func (b *Budget) observeLocked(v int64) {
 	}
 	n := int64(len(b.running))
 	if g := v - b.idle; g > b.placed {
-		b.measureLocked(kind, g/n)
+		b.measureLocked(kind, g/n, "sampled")
 	}
 }
 
-// measureLocked records a measured growth for a kind (b.mu held): the first
-// measurement replaces the starting value, later ones keep the largest.
-func (b *Budget) measureLocked(kind string, g int64) {
+// measureLocked records a measured growth for a kind (b.mu held) and logs
+// each change. via says how it was measured. A job that held the machine alone
+// ("alone") is the cleanest reading and replaces the recorded peak, so a bad
+// earlier reading is corrected. A reading taken while other jobs ran
+// ("sampled") only raises it: its share of the growth is an estimate.
+func (b *Budget) measureLocked(kind string, g int64, via string) {
 	if g <= 0 {
 		return
 	}
-	if p, ok := b.peaks[kind]; !ok || g > p {
-		b.peaks[kind] = g
+	p, ok := b.peaks[kind]
+	if via == "alone" {
+		if ok && g == p {
+			return
+		}
+	} else if ok && g <= p {
+		return
 	}
+	b.peaks[kind] = g
+	log.Printf("budget: peak recorded kind=%s bytes=%d via=%s (was %d, in use %d, idle %d)",
+		kind, g, via, p, b.read(), b.idle)
 }
 
 // reserveLocked is the placeholder a job of kind gets when granted (b.mu held):
@@ -264,7 +303,7 @@ func (b *Budget) admitLocked(ph int64) bool {
 	if b.headroom <= 0 {
 		return true
 	}
-	avail, ok := availableRAM()
+	avail, ok := b.availableLocked()
 	if !ok || len(b.running) == 0 {
 		return true
 	}
@@ -294,7 +333,7 @@ func (b *Budget) MemoryShort(kind string) bool {
 	if b.headroom <= 0 {
 		return false
 	}
-	avail, ok := availableRAM()
+	avail, ok := b.availableLocked()
 	if !ok {
 		return false
 	}
@@ -347,23 +386,66 @@ func (b *Budget) read() int64 {
 	return int64(processMemory())
 }
 
-// processMemory is the default sampling seam: the process's committed memory
-// that is not returned to the OS (total classes minus the released heap), from
-// runtime/metrics. It never blocks on the Budget.
+// processMemory is the default sampling seam: Spectra's memory in use. That is
+// the committed memory that is not returned to the OS (total classes minus the
+// released heap) minus the free heap that is still held for reuse. Free heap is
+// not in use: a new allocation takes it without asking the OS for anything, and
+// availableLocked counts it as available. Read from runtime/metrics, which never
+// takes a Budget lock.
 func processMemory() uint64 {
+	total, released, free := goMemory()
+	if released+free > total {
+		return 0
+	}
+	return total - released - free
+}
+
+// processRetained is the default free-memory seam: heap that Go holds free but
+// has not returned to the OS. It is still resident (so MemAvailable does not
+// count it) and it is reusable by any job without growing the process.
+func processRetained() uint64 {
+	_, _, free := goMemory()
+	return free
+}
+
+// goMemory reads the three runtime figures the accounting uses: committed
+// memory, the released heap and the free heap that is not yet released.
+func goMemory() (total, released, free uint64) {
 	s := []metrics.Sample{
 		{Name: "/memory/classes/total:bytes"},
 		{Name: "/memory/classes/heap/released:bytes"},
+		{Name: "/memory/classes/heap/free:bytes"},
 	}
 	metrics.Read(s)
-	if s[0].Value.Kind() != metrics.KindUint64 || s[1].Value.Kind() != metrics.KindUint64 {
+	for _, x := range s {
+		if x.Value.Kind() != metrics.KindUint64 {
+			return 0, 0, 0
+		}
+	}
+	return s[0].Value.Uint64(), s[1].Value.Uint64(), s[2].Value.Uint64()
+}
+
+// availableLocked is the memory a new job can take (b.mu held): the platform's
+// MemAvailable plus Spectra's free heap, which Go reuses before it needs more
+// from the OS. ok = false when the platform query fails (the gate fails off).
+func (b *Budget) availableLocked() (int64, bool) {
+	avail, ok := availableRAM()
+	if !ok {
+		return 0, false
+	}
+	return avail + int64(b.retainedNow()), true
+}
+
+// retainedNow reads the free heap seam (0 when a test injects only the memory
+// seam, so its figures stay exact).
+func (b *Budget) retainedNow() uint64 {
+	if b.retained != nil {
+		return b.retained()
+	}
+	if b.memory != nil {
 		return 0
 	}
-	total, released := s[0].Value.Uint64(), s[1].Value.Uint64()
-	if released > total {
-		return 0
-	}
-	return total - released
+	return processRetained()
 }
 
 // SetHeavyNotify registers the callback for CHANGES of the running set: the

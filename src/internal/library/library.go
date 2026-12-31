@@ -886,13 +886,6 @@ func (im *Importer) worker() {
 			im.restoreMatch(item.matchID)
 			continue
 		}
-		if err := im.st.UpdateJob(item.jobID, models.JobRunning, models.StageQueued, 0, ""); err != nil {
-			delete(im.cancelled, item.jobID)
-			delete(im.queued, item.jobID)
-			im.mu.Unlock()
-			im.restoreMatch(item.matchID)
-			continue
-		}
 		// The job owns the row from here: its own transitions (parsing →
 		// ready/failed) replace the queued flip, so drop the remembered state.
 		delete(im.pending, item.matchID)
@@ -900,15 +893,30 @@ func (im *Importer) worker() {
 		im.cancels[item.jobID] = cancel
 		delete(im.queued, item.jobID)
 		im.running++
+		others := im.running > 1
 		im.mu.Unlock()
 
 		// Token BEFORE the compute lock (see the worker doc above): the
 		// job body runs only while it holds one machine work token; a
-		// nil Budget (tests) reports true and holds nothing.
-		if job, ok := im.budget.Acquire(ctx.Done(), budget.KindDemoImport, ""); ok {
-			im.process(item, ctx, cancel)
+		// nil Budget (tests) reports true and holds nothing. The row stays
+		// queued until the budget admits the job: a job parked on memory
+		// says so (StageMemory), and is marked running only when it starts,
+		// so started_at means the work began.
+		if others && im.budget.MemoryShort(budget.KindDemoImport) {
+			im.emitEvent(EventJobProgress, JobProgressEvent{JobID: item.jobID, Stage: models.StageMemory, MatchID: item.matchID})
+			if err := im.st.UpdateJob(item.jobID, models.JobQueued, models.StageMemory, 0, ""); err != nil {
+				slog.Warn("library: waiting-for-memory stage", "job", item.jobID, "error", err)
+			}
+		}
+		if job, ok := im.budget.Acquire(ctx.Done(), budget.KindDemoImport, ""); ok && ctx.Err() == nil {
+			if err := im.st.UpdateJob(item.jobID, models.JobRunning, models.StageQueued, 0, ""); err != nil {
+				im.failJob(item.jobID, item.matchID, models.StageQueued, err.Error(), false)
+			} else {
+				im.process(item, ctx, cancel)
+			}
 			job.Release()
 		} else {
+			job.Release() // a granted token whose context ended in the same instant (nil-safe)
 			// done fired while parked for a token: terminate through the
 			// existing running-cancel path (failJob "cancelled" — for a
 			// user Cancel the row is already cancelled, and these are the
