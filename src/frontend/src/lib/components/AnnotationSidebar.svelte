@@ -8,7 +8,8 @@
   // The editor is bound to the moment it opened on and to its draft (drafts.js), which the session
   // keeps per match: a save clears the draft it wrote, whichever panel is showing it.
   import ConfirmDialog from './ConfirmDialog.svelte';
-  import PreviewOverlay from './PreviewOverlay.svelte';
+  import ImageLightbox from './ImageLightbox.svelte';
+  import MarkIcon from './MarkIcon.svelte';
   import { annotations as A, fill } from '../strings/index.js';
   import * as S from '../strings/index.js';
   import { annotationTemplates as T, annotationBundles as B } from '../strings/annotations.js';
@@ -53,7 +54,7 @@
   // adding: an image is being uploaded for the editor (Save is locked meanwhile)
   let adding = $state(false);
   let fileEl = $state(null);
-  // large: the image open in the full-size view, { sha256, n, total }, or null
+  // large: the picture open in the full-screen view, { sha256, n, total }, or null
   let large = $state(null);
   // choice: the moment already has notes and Add was pressed
   let choice = $state(false);
@@ -68,8 +69,6 @@
   const TOOL_TEXT = {
     line: A.toolLine,
     arrow: A.toolArrow,
-    curve: A.toolCurve,
-    curvedArrow: A.toolCurvedArrow,
     circle: A.toolCircle,
     cross: A.toolCross,
     square: A.toolSquare,
@@ -78,6 +77,8 @@
     letter: A.toolLetter,
     delete: A.toolDelete,
   };
+  // The tool grid, in order: each button shows the mark it makes (MarkIcon). Delete has its own button.
+  const SHAPE_TOOLS = ['line', 'arrow', 'number', 'letter', 'cross', 'triangle', 'square', 'circle'];
   const COLOUR_TEXT = { c1: A.colourC1, c2: A.colourC2, c3: A.colourC3, c4: A.colourC4, c5: A.colourC5, c6: A.colourC6 };
 
   // records: every annotator's notes in order. own: this install's, the only ones the editor, the
@@ -264,18 +265,9 @@
     return marksCount(r) ? A.marksOnly : A.imagesOnly;
   }
 
-  function openLarge(r, i) {
-    const list = imagesOf(r);
+  // openLarge opens one picture of a note (or of the editor) full screen: ImageLightbox shows only it.
+  function openLarge(list, i) {
     if (list[i]) large = { sha256: list[i].sha256, n: i + 1, total: list.length };
-  }
-
-  // Escape closes the large view only: a capture listener takes it before the editor or the replay.
-  function onLargeKey(e) {
-    if (large && e.key === S.common.keyEscape) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      large = null;
-    }
   }
 
   function cancelEditor() {
@@ -421,8 +413,6 @@
   }
 </script>
 
-<svelte:window onkeydowncapture={onLargeKey} />
-
 <aside class="replay-notes" id="rp-notes" aria-label={A.panelAria}>
   <header class="notes-head">
     <h2>{A.panelAria}</h2>
@@ -492,19 +482,29 @@
         </div>
         {#if drawOn}
           <div class="draw-bar" role="toolbar" aria-label={A.drawToolbar}>
-            <div class="draw-row" role="group" aria-label={A.toolGroup}>
-              {#each TOOLS as t (t)}
+            <div class="draw-grid" role="group" aria-label={A.toolGroup}>
+              {#each SHAPE_TOOLS as t (t)}
                 <button
                   class={["btn small draw-tool", { selected: session.tool === t }]}
                   aria-pressed={session.tool === t}
+                  aria-label={TOOL_TEXT[t]}
+                  title={TOOL_TEXT[t]}
                   onclick={() => session.setTool(t)}
                 >
-                  {#if session.tool === t}<span class="codicon codicon-check" aria-hidden="true"></span>{/if}
-                  {TOOL_TEXT[t]}
+                  <MarkIcon tool={t} colour={PALETTE[session.colour]} />
                 </button>
               {/each}
             </div>
-            <div class="draw-row" role="group" aria-label={A.colourGroup}>
+            <button
+              class={["btn small draw-delete", { selected: session.tool === 'delete' }]}
+              aria-pressed={session.tool === 'delete'}
+              title={A.toolDelete}
+              onclick={() => session.setTool('delete')}
+            >
+              <span class="codicon codicon-eraser" aria-hidden="true"></span>
+              {A.toolDelete}
+            </button>
+            <div class="draw-row draw-row-centre" role="group" aria-label={A.colourGroup}>
               {#each COLOR_KEYS as c (c)}
                 <button
                   class={["swatch", { selected: session.colour === c }]}
@@ -518,10 +518,16 @@
                 </button>
               {/each}
             </div>
-            <div class="draw-row">
-              <button class="btn small" onclick={() => session.undo()} disabled={!session.canUndo}>{A.undo}</button>
-              <button class="btn small" onclick={() => session.redo()} disabled={!session.canRedo}>{A.redo}</button>
-              <button class="btn small" onclick={() => session.clear()} disabled={!drawMarks.length}>{A.clearMarks}</button>
+            <div class="draw-row draw-row-centre">
+              <button class="btn small draw-icon" aria-label={A.undo} title={A.undo} onclick={() => session.undo()} disabled={!session.canUndo}>
+                <span class="codicon codicon-reply" aria-hidden="true"></span>
+              </button>
+              <button class="btn small draw-icon" aria-label={A.redo} title={A.redo} onclick={() => session.redo()} disabled={!session.canRedo}>
+                <span class="codicon codicon-redo" aria-hidden="true"></span>
+              </button>
+              <button class="btn small draw-icon" aria-label={A.clearMarks} title={A.clearMarks} onclick={() => session.clear()} disabled={!drawMarks.length}>
+                <span class="codicon codicon-clear-all" aria-hidden="true"></span>
+              </button>
             </div>
             <p class="muted draw-note">{A.drawHint}</p>
           </div>
@@ -541,15 +547,17 @@
         <ul class="note-pictures-edit" aria-label={A.imageLarge}>
           {#each editor.images as im, i (im.sha256 + ':' + i)}
             <li class="note-thumb-edit">
-              <img
-                src={imageUrl(im.sha256)}
-                alt={imageAltText(i + 1, editor.images.length)}
-                width={im.width}
-                height={im.height}
-                loading="lazy"
-              />
+              <button class="note-thumb" aria-label={A.imageOpen} title={A.imageOpen} onclick={() => openLarge(editor.images, i)}>
+                <img
+                  src={imageUrl(im.sha256)}
+                  alt={imageAltText(i + 1, editor.images.length)}
+                  width={im.width}
+                  height={im.height}
+                  loading="lazy"
+                />
+              </button>
               <button
-                class="btn small ghost"
+                class="btn small ghost note-thumb-x"
                 aria-label={A.imageRemove}
                 title={A.imageRemove}
                 onclick={() => removeImage(i)}
@@ -644,7 +652,7 @@
             {#if restingIds.has(r.id) && imagesOf(r).length}
               <span class="note-pictures">
                 {#each imagesOf(r) as im, i (im.sha256 + ':' + i)}
-                  <button class="note-thumb" aria-label={A.imageOpen} title={A.imageOpen} onclick={() => openLarge(r, i)}>
+                  <button class="note-thumb" aria-label={A.imageOpen} title={A.imageOpen} onclick={() => openLarge(imagesOf(r), i)}>
                     <img
                       src={imageUrl(im.sha256)}
                       alt={imageAltText(i + 1, imagesOf(r).length)}
@@ -684,8 +692,10 @@
   <ConfirmDialog bind:this={confirmDlg} />
 </aside>
 
-<PreviewOverlay open={!!large} title={A.imageLarge} onClose={() => (large = null)}>
-  {#if large}
-    <img class="note-large" src={imageUrl(large.sha256)} alt={imageAltText(large.n, large.total)} />
-  {/if}
-</PreviewOverlay>
+<ImageLightbox
+  open={!!large}
+  src={large ? imageUrl(large.sha256) : ''}
+  alt={large ? imageAltText(large.n, large.total) : ''}
+  closeLabel={A.imageClose}
+  onClose={() => (large = null)}
+/>

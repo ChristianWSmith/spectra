@@ -11,8 +11,6 @@ import { COLOR_KEYS } from './palette.js';
 export const TOOLS = Object.freeze([
   'line',
   'arrow',
-  'curve',
-  'curvedArrow',
   'circle',
   'cross',
   'square',
@@ -25,8 +23,6 @@ export const TOOLS = Object.freeze([
 // A tool that places a single label with one click (no drag).
 export const LABEL_TOOLS = Object.freeze(['number', 'letter']);
 
-// The curve's bend: the control point sits this far off the chord, as a share of its length.
-export const CURVE_BEND = 0.25;
 // The history keeps this many steps back; older steps are dropped.
 export const HISTORY_LIMIT = 100;
 
@@ -62,16 +58,8 @@ export function buildMark({ tool, colour, layer, a, b, text, id }) {
   switch (tool) {
     case 'line':
     case 'arrow':
-      raw = { ...base, kind: 'line', curved: false, arrow: tool === 'arrow', points: [a, b] };
+      raw = { ...base, kind: 'line', arrow: tool === 'arrow', points: [a, b] };
       break;
-    case 'curve':
-    case 'curvedArrow': {
-      // The control point is the chord's midpoint pushed to one side, so the curve bends.
-      const mx = a[0] + dx / 2 - dy * CURVE_BEND;
-      const my = a[1] + dy / 2 + dx * CURVE_BEND;
-      raw = { ...base, kind: 'line', curved: true, arrow: tool === 'curvedArrow', points: [a, [mx, my], b] };
-      break;
-    }
     case 'circle':
       raw = { ...base, kind: 'circle', center: a, radius: len };
       break;

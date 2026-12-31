@@ -90,7 +90,7 @@ func TestCS2DataImportRefusesAnIncompleteMap(t *testing.T) {
 			seedDataMap(t, "de_nuke", "mine")
 			seedDataRows(t, st, []string{"de_nuke"}, 100)
 			before := dataFiles(t)
-			if _, err := importCS2Data(st, zip, nil); err == nil {
+			if _, err := importCS2Data(st, zip, nil, transferProgress{}); err == nil {
 				t.Fatal("an incomplete map must be refused")
 			}
 			if !equalDigests(dataFiles(t), before) {
@@ -118,7 +118,7 @@ func TestCS2DataImportAcceptsTilesUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := openMemStore(t)
-	if _, err := importCS2Data(st, zip, nil); err != nil {
+	if _, err := importCS2Data(st, zip, nil, transferProgress{}); err != nil {
 		t.Fatalf("a map with the tiles marker must import: %v", err)
 	}
 }
@@ -137,7 +137,7 @@ func TestCS2DataExportNamesAFileItCannotCarry(t *testing.T) {
 	stray := filepath.Join(data.MapsDir(), "de_dust2", "Stray File.txt")
 	writeFile(t, stray, "x")
 	zip := filepath.Join(t.TempDir(), "a.zip")
-	_, err := exportCS2Data(st, zip)
+	_, err := exportCS2Data(st, zip, transferProgress{})
 	if err == nil || !strings.Contains(err.Error(), "Stray File.txt") {
 		t.Fatalf("export error = %v, want it to name the stray file", err)
 	}
@@ -149,7 +149,7 @@ func TestCS2DataExportNamesAFileItCannotCarry(t *testing.T) {
 	}
 	// A leftover is skipped, not an error.
 	writeFile(t, filepath.Join(data.MapsDir(), "de_dust2", "leftover.tmp"), "x")
-	if _, err := exportCS2Data(st, zip); err != nil {
+	if _, err := exportCS2Data(st, zip, transferProgress{}); err != nil {
 		t.Fatalf("a leftover must not fail the export: %v", err)
 	}
 }
@@ -167,7 +167,7 @@ func TestCS2DataExportRefusesAMapWithoutFloors(t *testing.T) {
 	if err := os.Remove(filepath.Join(data.RenderGeometryDir(), "de_dust2.floors")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := exportCS2Data(st, filepath.Join(t.TempDir(), "a.zip")); err == nil {
+	if _, err := exportCS2Data(st, filepath.Join(t.TempDir(), "a.zip"), transferProgress{}); err == nil {
 		t.Fatal("a map without its floor map must not export")
 	}
 }
@@ -183,7 +183,7 @@ func TestCS2DataFloorsRoundTrip(t *testing.T) {
 	seedDataMap(t, "de_dust2", "a")
 	seedDataRows(t, st, []string{"de_dust2"}, 2700)
 	zip := filepath.Join(t.TempDir(), "a.zip")
-	if _, err := exportCS2Data(st, zip); err != nil {
+	if _, err := exportCS2Data(st, zip, transferProgress{}); err != nil {
 		t.Fatal(err)
 	}
 	want := readFileString(t, filepath.Join(data.RenderGeometryDir(), "de_dust2.floors"))
@@ -192,7 +192,7 @@ func TestCS2DataFloorsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	st2 := openMemStore(t)
-	if _, err := importCS2Data(st2, zip, nil); err != nil {
+	if _, err := importCS2Data(st2, zip, nil, transferProgress{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFileString(t, filepath.Join(data.RenderGeometryDir(), "de_dust2.floors")); got != want {

@@ -80,6 +80,67 @@ type Item struct {
 	Local string
 }
 
+// Progress reports the bytes one phase has moved: done of total, cumulative. done never falls and never
+// exceeds total, and a phase that completes ends at (total, total). A nil Progress is silent.
+type Progress func(done, total int64)
+
+// meter counts the bytes of one phase against its total and reports them to fn.
+type meter struct {
+	fn    Progress
+	total int64
+	done  int64
+}
+
+func newMeter(fn Progress, total int64) *meter {
+	return &meter{fn: fn, total: total}
+}
+
+// add counts n more bytes, never past the total.
+func (m *meter) add(n int64) {
+	if m == nil || n <= 0 {
+		return
+	}
+	if m.done+n > m.total {
+		n = m.total - m.done
+	}
+	m.done += n
+	m.report()
+}
+
+// end is the phase's last report: every byte of the total is done.
+func (m *meter) end() {
+	if m == nil {
+		return
+	}
+	m.done = m.total
+	m.report()
+}
+
+func (m *meter) report() {
+	if m.fn != nil {
+		m.fn(m.done, m.total)
+	}
+}
+
+// reader returns r with its bytes counted by m.
+func (m *meter) reader(r io.Reader) io.Reader {
+	if m == nil || m.fn == nil {
+		return r
+	}
+	return &meteredReader{r: r, m: m}
+}
+
+type meteredReader struct {
+	r io.Reader
+	m *meter
+}
+
+func (mr *meteredReader) Read(b []byte) (int, error) {
+	n, err := mr.r.Read(b)
+	mr.m.add(int64(n))
+	return n, err
+}
+
 // Contents is what Write puts in an archive. Database is database.json's bytes (see Database).
 type Contents struct {
 	Maps       []string
@@ -87,20 +148,24 @@ type Contents struct {
 	Database   []byte
 	AppVersion string
 	Now        time.Time
+	// Hashed and Written report the two passes over the data files: the digests the manifest needs
+	// (the first pass), then the zip entries (the second). Both total the items' bytes.
+	Hashed  Progress
+	Written Progress
 }
 
 // storedExts are the already-compressed kinds: they are stored, not deflated.
 var storedExts = map[string]bool{".webp": true, ".png": true, ".mp3": true, ".zst": true}
 
-// digestFile returns the size and SHA-256 of the file at local.
-func digestFile(local string) (int64, string, error) {
+// digestFile returns the size and SHA-256 of the file at local, counting its bytes on m.
+func digestFile(local string, m *meter) (int64, string, error) {
 	f, err := os.Open(local)
 	if err != nil {
 		return 0, "", err
 	}
 	defer func() { _ = f.Close() }()
 	h := sha256.New()
-	n, err := io.Copy(h, f)
+	n, err := io.Copy(h, m.reader(f))
 	if err != nil {
 		return 0, "", err
 	}
@@ -114,15 +179,25 @@ func Write(dest string, c Contents) error {
 	if err := validateContents(c); err != nil {
 		return err
 	}
+	var total int64
+	for _, it := range c.Items {
+		fi, err := os.Stat(it.Local)
+		if err != nil {
+			return fmt.Errorf("export: %s: %w", it.Name, err)
+		}
+		total += fi.Size()
+	}
 	// The manifest comes first, so every digest is taken before anything is written (a read pass).
+	hashed := newMeter(c.Hashed, total)
 	files := make([]FileEntry, 0, len(c.Items))
 	for _, it := range c.Items {
-		size, sum, err := digestFile(it.Local)
+		size, sum, err := digestFile(it.Local, hashed)
 		if err != nil {
 			return fmt.Errorf("export: %s: %w", it.Name, err)
 		}
 		files = append(files, FileEntry{Path: it.Name, Size: size, SHA256: sum})
 	}
+	hashed.end()
 	created := c.Now
 	if created.IsZero() {
 		created = time.Now().UTC()
@@ -155,11 +230,13 @@ func Write(dest string, c Contents) error {
 	if err := addBytes(zw, DatabaseName, c.Database, zip.Deflate); err != nil {
 		return fmt.Errorf("export: %w", err)
 	}
+	written := newMeter(c.Written, total)
 	for _, it := range c.Items {
-		if err := addFile(zw, it); err != nil {
+		if err := addFile(zw, it, written); err != nil {
 			return fmt.Errorf("export: %s: %w", it.Name, err)
 		}
 	}
+	written.end()
 	if err := zw.Close(); err != nil {
 		return fmt.Errorf("export: %w", err)
 	}
@@ -212,7 +289,7 @@ func addBytes(zw *zip.Writer, name string, data []byte, method uint16) error {
 	return err
 }
 
-func addFile(zw *zip.Writer, it Item) error {
+func addFile(zw *zip.Writer, it Item, m *meter) error {
 	in, err := os.Open(it.Local)
 	if err != nil {
 		return err
@@ -226,7 +303,7 @@ func addFile(zw *zip.Writer, it Item) error {
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(w, in)
+	_, err = io.Copy(w, m.reader(in))
 	return err
 }
 
@@ -373,30 +450,45 @@ func (a *Archive) Database() ([]byte, error) {
 	return readLimited(a.byName[DatabaseName], MaxManifest)
 }
 
+// Size is the total of the data files' declared sizes: the bytes Check and Unpack walk.
+func (a *Archive) Size() int64 {
+	var total int64
+	for _, f := range a.Manifest.Files {
+		total += f.Size
+	}
+	return total
+}
+
 // Check reads every data file and verifies its real size and SHA-256 against the manifest. It writes
 // nothing. A cut-off or damaged entry, or one that decompresses past its declared size, is an error.
-func (a *Archive) Check() error {
+// progress reports the bytes read against Size (nil is silent).
+func (a *Archive) Check(progress Progress) error {
+	m := newMeter(progress, a.Size())
 	for _, f := range a.Manifest.Files {
-		if err := verifyEntry(a.byName[f.Path], f); err != nil {
+		if err := verifyEntry(a.byName[f.Path], f, m); err != nil {
 			return err
 		}
 	}
+	m.end()
 	return nil
 }
 
 // Unpack writes every data file under root, at its entry name (root/maps/de_dust2/...). Each file is
 // verified while it is written; a mismatch is an error and the caller discards root. The caller passes
-// a fresh staging root; Unpack never touches a live directory.
-func (a *Archive) Unpack(root string) error {
+// a fresh staging root; Unpack never touches a live directory. progress reports the bytes written
+// against Size (nil is silent).
+func (a *Archive) Unpack(root string, progress Progress) error {
+	m := newMeter(progress, a.Size())
 	for _, f := range a.Manifest.Files {
-		if err := unpackEntry(a.byName[f.Path], f, filepath.Join(root, filepath.FromSlash(f.Path))); err != nil {
+		if err := unpackEntry(a.byName[f.Path], f, filepath.Join(root, filepath.FromSlash(f.Path)), m); err != nil {
 			return err
 		}
 	}
+	m.end()
 	return nil
 }
 
-func unpackEntry(zf *zip.File, want FileEntry, dst string) error {
+func unpackEntry(zf *zip.File, want FileEntry, dst string, m *meter) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
@@ -410,7 +502,7 @@ func unpackEntry(zf *zip.File, want FileEntry, dst string) error {
 		return err
 	}
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(rc, want.Size+1))
+	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(m.reader(rc), want.Size+1))
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
@@ -423,14 +515,14 @@ func unpackEntry(zf *zip.File, want FileEntry, dst string) error {
 	return nil
 }
 
-func verifyEntry(zf *zip.File, want FileEntry) error {
+func verifyEntry(zf *zip.File, want FileEntry, m *meter) error {
 	rc, err := zf.Open()
 	if err != nil {
 		return fmt.Errorf("%s: %w", want.Path, err)
 	}
 	defer func() { _ = rc.Close() }()
 	h := sha256.New()
-	n, err := io.Copy(h, io.LimitReader(rc, want.Size+1))
+	n, err := io.Copy(h, io.LimitReader(m.reader(rc), want.Size+1))
 	if err != nil {
 		return fmt.Errorf("%s: the archive is damaged: %w", want.Path, err)
 	}

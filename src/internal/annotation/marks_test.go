@@ -153,7 +153,7 @@ func TestEncodeOmitsFieldsOfOtherKinds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, field := range []string{"radius", "points", "at", "text", "curved", "arrow", "start_tick", "end_tick"} {
+	for _, field := range []string{"radius", "points", "at", "text", "arrow", "start_tick", "end_tick"} {
 		if strings.Contains(string(enc), `"`+field+`"`) {
 			t.Fatalf("encoded cross carries %q: %s", field, enc)
 		}
@@ -162,7 +162,7 @@ func TestEncodeOmitsFieldsOfOtherKinds(t *testing.T) {
 
 func TestDecodeEncodeRoundTrip(t *testing.T) {
 	in := []byte(`[
-	  {"id":"0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e50","kind":"line","layer":"lower","color":"c4","curved":true,"arrow":true,"points":[[0,0],[10,40],[20,0]]},
+	  {"id":"0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e50","kind":"line","layer":"lower","color":"c4","arrow":true,"points":[[0,0],[10,40]]},
 	  {"id":"0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e51","kind":"label","layer":"default","color":"c6","at":[-3.5,7.25],"text":"A"}
 	]`)
 	marks, err := Decode(in)

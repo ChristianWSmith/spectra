@@ -62,6 +62,14 @@ export function stepText(item, t) {
       return t.runStepWeapons;
     case 'promote':
       return t.runStepPromote;
+    case 'verify':
+      return t.runStepVerify;
+    case 'unpack':
+      return t.runStepUnpack;
+    case 'hash':
+      return t.runStepHash;
+    case 'write':
+      return t.runStepWrite;
     default:
       return '';
   }

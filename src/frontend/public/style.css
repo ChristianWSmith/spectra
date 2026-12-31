@@ -2572,12 +2572,7 @@ button.rcut.rcut-side-hidden {
   display: block;
   width: 100%;
   height: 100%;
-  cursor: grab;
   touch-action: none;
-}
-
-.replay-stage canvas:active {
-  cursor: grabbing;
 }
 
 /* --- Stage overlays: the control group + the theater-exit button are the
@@ -3649,9 +3644,33 @@ button.rcut.rcut-side-hidden {
   align-items: center;
   gap: 4px;
 }
-.draw-tool.selected {
-  font-weight: 600;
-  text-decoration: underline;
+.draw-row-centre {
+  justify-content: center;
+}
+/* The tool grid: four square buttons a row, each showing the mark it makes (MarkIcon). */
+.draw-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 36px);
+  gap: 4px;
+  justify-content: center;
+}
+.btn.draw-tool,
+.btn.draw-icon {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.draw-delete {
+  width: 100%;
+  justify-content: center;
+}
+.draw-tool.selected,
+.draw-delete.selected {
+  border-color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text);
 }
 .draw-note {
   margin: 0;
@@ -3806,8 +3825,7 @@ button.rcut.rcut-side-hidden {
   padding: 0 6px 6px;
 }
 
-.note-thumb,
-.note-thumb-edit img {
+.note-thumb {
   width: 56px;
   height: 56px;
   object-fit: cover;
@@ -3834,18 +3852,10 @@ button.rcut.rcut-side-hidden {
   position: relative;
 }
 
-.note-thumb-edit button {
+.note-thumb-x {
   position: absolute;
   top: 0;
   right: 0;
-}
-
-.note-large {
-  display: block;
-  max-width: 100%;
-  max-height: 80vh;
-  margin: 0 auto;
-  object-fit: contain;
 }
 
 /* A note on the scrubber: a diamond on the top edge, amber. Its shape keeps it apart from the

@@ -980,7 +980,9 @@ export const EXPECTED = {
   // 16 under `node --test` (the liveness probe's mode); both modes agree.
   // progress-presentation 16 → 12 (2026-12-30): the feed empty-state, payload-pending
   // and Load-more checks went with the event viewer.
-  'progress-presentation.dom.mjs': 12,
+  // progress-presentation 12 → 13 (2026-12-30, transfer progress): +1 pin, the export
+  // and import card draws the run list.
+  'progress-presentation.dom.mjs': 13,
   // replay 450 → 452 (2026-11-15, help-buttons): +2 section A (the
   // header `?` rides the top bar right of the ribbon — immediately
   // left of the rail toggle — with the shared labels + glyph, and
@@ -1101,11 +1103,12 @@ export const EXPECTED = {
   // annotation-sidebar 100 → 129 (2026-12-30, draw mode: sections Q, Q2 and Q3 — the toolbar's tools,
   // colours, undo and redo, delete, the save with its marks, Escape, play and leaving the moment,
   // Draw pausing and seeking while playing, and a note taking many marks). Measured by a plain run:
-  // 129 checks, ALL PASS. The note text counter's checks left with the limit.
-  // annotation-sidebar 129 → 148 (2026-12-30, another annotator's notes: section Y — the row label,
+  // 129 checks, ALL PASS. The note text counter's checks left with the limit. The tool grid, its icon-only
+  // actions and the full-screen picture (ImageLightbox) took the count to 139.
+  // annotation-sidebar 139 → 150 (2026-12-30, another annotator's notes: section Y — the row label,
   // no edit or delete on theirs, one tick order, a head per set, the set delete with its confirm).
-  // Measured by a plain run: 148 checks, ALL PASS.
-  'annotation-sidebar.dom.mjs': 148,
+  // Measured by a plain run: 150 checks, ALL PASS.
+  'annotation-sidebar.dom.mjs': 150,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

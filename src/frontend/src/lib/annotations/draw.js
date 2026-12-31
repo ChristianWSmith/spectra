@@ -10,7 +10,7 @@
 // Every mark is drawn through the panel whose id is its layer. A mark whose layer the pack does not
 // have draws nothing: it is never drawn on another floor.
 
-import { arrowhead, crossSegments, linePolyline, projectOnPanel, squareCorners, triangleCorners } from './geometry.js';
+import { arrowhead, crossSegments, projectOnPanel, squareCorners, triangleCorners } from './geometry.js';
 import { colorFor } from './palette.js';
 import { isLightTone, outlineStroke } from '../replay/outline.js';
 
@@ -19,6 +19,7 @@ export const ARROW_PX = 14; // an arrowhead's length
 export const LABEL_PX = 10; // a label badge's radius
 export const LABEL_FONT_PX = 13; // the character on a badge
 export const LABEL_TEXT = '#000000'; // the character: black on every palette colour
+export const LABEL_SAMPLE = Object.freeze({ number: '1', letter: 'A' }); // the character a toolbar icon shows
 export const DRAFT_ALPHA = 0.6; // the draft mark, drawn translucent so it reads as not yet placed
 
 // A panel's screen projection of a world point, as [x, y].
@@ -35,9 +36,8 @@ function screenGeometry(mark, p, cam, cssW, cssH) {
   const at = (wx, wy) => projectPt(p, cam, cssW, cssH, wx, wy);
   switch (mark.kind) {
     case 'line': {
-      const poly = linePolyline(mark).map(([x, y]) => at(x, y));
-      const ctrl = mark.points.map(([x, y]) => at(x, y));
-      const head = mark.arrow ? arrowhead({ kind: 'line', arrow: true, curved: mark.curved, points: ctrl }, ARROW_PX) : null;
+      const poly = mark.points.map(([x, y]) => at(x, y));
+      const head = mark.arrow ? arrowhead({ kind: 'line', arrow: true, points: poly }, ARROW_PX) : null;
       return { poly, head };
     }
     case 'circle':
