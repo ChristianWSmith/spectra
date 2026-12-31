@@ -68,7 +68,7 @@ func (s *UserKindService) GetUserHeatmapEvents(sc metrics.UserScope, def UserKin
 	if err != nil {
 		return UserEventList{}, err
 	}
-	ids, err := s.scopeMatchIDs(sc, true)
+	ids, err := s.scopeSet(sc, def, true)
 	if err != nil {
 		return UserEventList{}, err
 	}
@@ -131,7 +131,7 @@ func (s *UserKindService) GetUserZoneEvents(sc metrics.UserScope, def UserKindDe
 	if err != nil {
 		return UserEventList{}, err
 	}
-	ids, err := s.scopeMatchIDs(sc, false)
+	ids, err := s.scopeSet(sc, def, false)
 	if err != nil {
 		return UserEventList{}, err
 	}

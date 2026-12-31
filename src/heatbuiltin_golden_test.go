@@ -10,6 +10,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 // builtinHeatBlockRe is the HEAT_BUILTIN_SQL object in frontend/src/lib/heatkinds.js, the one place the
@@ -46,8 +47,8 @@ func builtinHeatStatements(t *testing.T) map[string]string {
 func TestBuiltinHeatSQLGoldenGrids(t *testing.T) {
 	stmts := builtinHeatStatements(t)
 	kills, deaths, damage := stmts["kills"], stmts["deaths"], stmts["damage"]
-	if kills == "" || deaths == "" || damage == "" {
-		t.Fatalf("HEAT_BUILTIN_SQL lacks a statement (kills %t, deaths %t, damage %t)", kills != "", deaths != "", damage != "")
+	if kills == "" || deaths == "" || damage == "" || len(stmts) != 13 {
+		t.Fatalf("HEAT_BUILTIN_SQL has %d statements, want 13 (kills, deaths, damage and the ten grenade kinds; kd reuses kills and deaths)", len(stmts))
 	}
 	defs := map[string]UserKindDef{
 		"kills":  {Kind: UserKindHeatmap, Positive: kills},
@@ -69,7 +70,15 @@ func TestBuiltinHeatSQLGoldenGrids(t *testing.T) {
 	sc := metrics.UserScope{Kind: metrics.UserScopeMatch, MatchID: first}
 	mapSc := metrics.UserScope{Kind: metrics.UserScopeMap, Map: "de_test"}
 	careerSc := metrics.UserScope{Kind: metrics.UserScopeCareer, SteamID: "100", Window: "all", Map: "de_test", Side: "all"}
-	for _, kind := range []string{"kills", "deaths", "damage", "kd"} {
+	kinds := []string{"kills", "deaths", "damage", "kd"}
+	for _, util := range []string{"he", "flash", "smoke", "molotov", "decoy"} {
+		for _, flavor := range []string{"thrown", "det"} {
+			kind := util + "_" + flavor
+			defs[kind] = UserKindDef{Kind: UserKindHeatmap, Positive: stmts[kind], RequiresCurrent: requiresCurrentGrenade}
+			kinds = append(kinds, kind)
+		}
+	}
+	for _, kind := range kinds {
 		def := defs[kind]
 		for _, fc := range goldenFilters {
 			g, err := us.GetUserHeatmap(sc, def, fc.f)
@@ -93,7 +102,7 @@ func TestBuiltinHeatSQLGoldenGrids(t *testing.T) {
 			if err != nil {
 				t.Fatalf("built-in %s map %s: %v", kind, fc.name, err)
 			}
-			if fc.name == "none" && mapBuilt.Samples == 0 {
+			if fc.name == "none" && mapBuilt.Samples == 0 && !strings.Contains(kind, "_") {
 				t.Fatalf("the scope parity fixture plotted no %s on the map", kind)
 			}
 			if goldenHash(relabel(mapUser, kind)) != goldenHash(mapBuilt) {
@@ -130,4 +139,34 @@ func TestBuiltinHeatSQLGoldenGrids(t *testing.T) {
 func relabel(g HeatmapGrid, kind string) HeatmapGrid {
 	g.Kind = kind
 	return g
+}
+
+// TestUserKindGrenadeCurrencyGate: a user grenade kind with requiresCurrent "grenade" drops a
+// stale match (its grenade derivations are not current) in the match scope, as the built-in
+// grenade reads do, and the same statement without the flag still reads the match. A current
+// match is read either way.
+func TestUserKindGrenadeCurrencyGate(t *testing.T) {
+	stmts := builtinHeatStatements(t)
+	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+	st, id := flashPairingFixture(t, "ug-current")
+	us := &UserKindService{st: st}
+	storetest.StampAnalyzed(t, st, id)
+	sc := metrics.UserScope{Kind: metrics.UserScopeMatch, MatchID: id}
+	gated := UserKindDef{Kind: UserKindHeatmap, Positive: stmts["flash_thrown"], RequiresCurrent: requiresCurrentGrenade}
+	plain := UserKindDef{Kind: UserKindHeatmap, Positive: stmts["flash_thrown"]}
+	cur, err := us.GetUserHeatmap(sc, gated, filter)
+	if err != nil || cur.Samples == 0 {
+		t.Fatalf("current match, gated: samples=%d err=%v", cur.Samples, err)
+	}
+	if err := st.WriteDerivation(id, "GrenadeLinks", "stale", struct{}{}, store.Stamped[struct{}](nil)); err != nil {
+		t.Fatalf("stale stamp: %v", err)
+	}
+	stale, err := us.GetUserHeatmap(sc, gated, filter)
+	if err != nil || stale.Samples != 0 {
+		t.Fatalf("stale match, gated: samples=%d err=%v, want none", stale.Samples, err)
+	}
+	ungated, err := us.GetUserHeatmap(sc, plain, filter)
+	if err != nil || ungated.Samples == 0 {
+		t.Fatalf("stale match, ungated: samples=%d err=%v, want the rows", ungated.Samples, err)
+	}
 }

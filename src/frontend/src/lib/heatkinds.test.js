@@ -154,28 +154,32 @@ test('sideloadId namespaces a sideloaded kind away from the built-in ids', () =>
 
 test('sideloadDef: a single-source heatmap carries its SQL and no labels', () => {
   assert.deepEqual(sideloadDef({ id: 'd', label: 'D', kind: 'heatmap', sql: 'SELECT 1' }), {
-    kind: 'heatmap', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '', params: {},
+    kind: 'heatmap', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '', requiresCurrent: '', params: {},
   });
 });
 
 test('sideloadDef: a polar heatmap carries both statements, both labels and the params', () => {
   assert.deepEqual(
     sideloadDef({ id: 'kd', label: 'K/D', kind: 'heatmap', sql: 'SELECT 1', negativeSql: 'SELECT 2', positiveLabel: 'Kills', negativeLabel: 'Deaths' }, { kind: 'kill' }),
-    { kind: 'heatmap', polar: true, positive: 'SELECT 1', negative: 'SELECT 2', positiveLabel: 'Kills', negativeLabel: 'Deaths', params: { kind: 'kill' } },
+    { kind: 'heatmap', polar: true, positive: 'SELECT 1', negative: 'SELECT 2', positiveLabel: 'Kills', negativeLabel: 'Deaths', requiresCurrent: '', params: { kind: 'kill' } },
   );
 });
 
 test('sideloadDef: a zones kind is the same config shape, one statement', () => {
   assert.deepEqual(sideloadDef({ id: 'z', label: 'Z', kind: 'zones', sql: 'SELECT 1' }), {
-    kind: 'zones', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '', events: '', params: {},
+    kind: 'zones', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '', events: '', requiresCurrent: '', params: {},
   });
 });
 
 test('sideloadDef: a zones kind carries its events statement when it declares one', () => {
   assert.deepEqual(sideloadDef({ id: 'z', label: 'Z', kind: 'zones', sql: 'SELECT 1', events: 'SELECT 2' }, { kind: 'x' }), {
     kind: 'zones', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '', events: 'SELECT 2',
-    params: { kind: 'x' },
+    requiresCurrent: '', params: { kind: 'x' },
   });
+});
+
+test('sideloadDef: a kind that declares requiresCurrent carries it to the read', () => {
+  assert.equal(sideloadDef({ id: 'g', label: 'G', kind: 'heatmap', sql: 'SELECT 1', requiresCurrent: 'grenade' }).requiresCurrent, 'grenade');
 });
 
 test('a sideloaded kind id is named by isSideloadId, and its region drill is always offered', () => {

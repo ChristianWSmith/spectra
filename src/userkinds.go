@@ -42,12 +42,19 @@ type UserKindDef struct {
 	// Events is a zones kind's optional events statement: the rows a zone's list shows, read
 	// with the zones' filter binds. Empty for a heatmap kind and for a zones kind without a list.
 	Events string `json:"events"`
+	// RequiresCurrent names a derivation the scope's matches must have current: "grenade" drops every
+	// match whose grenade derivations (GrenadeLinks, Utility) are stale, as the built-in grenade reads do.
+	// It removes matches only and grants no table access. Empty for no gate.
+	RequiresCurrent string `json:"requiresCurrent"`
 }
 
 // validUserKind refuses a definition the runs cannot take, before any statement runs.
 func validUserKind(def UserKindDef) error {
 	if def.Positive == "" {
 		return errors.New("a user kind needs a SQL statement")
+	}
+	if def.RequiresCurrent != "" && def.RequiresCurrent != requiresCurrentGrenade {
+		return fmt.Errorf("unknown requiresCurrent %q", def.RequiresCurrent)
 	}
 	switch def.Kind {
 	case UserKindZones:
@@ -105,7 +112,7 @@ func (s *UserKindService) GetUserHeatmap(sc metrics.UserScope, def UserKindDef, 
 	if err != nil {
 		return HeatmapGrid{}, err
 	}
-	ids, err := s.scopeMatchIDs(sc, true)
+	ids, err := s.scopeSet(sc, def, true)
 	if err != nil {
 		return HeatmapGrid{}, err
 	}
@@ -145,7 +152,7 @@ func (s *UserKindService) GetUserZoneValues(sc metrics.UserScope, def UserKindDe
 	if err != nil {
 		return nil, err
 	}
-	ids, err := s.scopeMatchIDs(sc, false)
+	ids, err := s.scopeSet(sc, def, false)
 	if err != nil {
 		return nil, err
 	}
@@ -188,6 +195,23 @@ func normalUserScope(sc metrics.UserScope) (metrics.UserScope, error) {
 		return sc, nil
 	}
 	return sc, fmt.Errorf("unknown view scope %q (a match, career or map)", sc.Kind)
+}
+
+// requiresCurrentGrenade is the requiresCurrent value that gates a definition on its scope's
+// grenade derivations being current.
+const requiresCurrentGrenade = "grenade"
+
+// scopeSet is a scope's match set as the definition reads it: scopeMatchIDs, then the
+// definition's currency gate, which drops the matches whose derivations are stale.
+func (s *UserKindService) scopeSet(sc metrics.UserScope, def UserKindDef, heat bool) ([]int64, error) {
+	ids, err := s.scopeMatchIDs(sc, heat)
+	if err != nil {
+		return nil, err
+	}
+	if def.RequiresCurrent == requiresCurrentGrenade {
+		return heatGrenadeCurrent(s.st, ids)
+	}
+	return ids, nil
 }
 
 // scopeMatchIDs resolves a scope's match set the way the built-in read of that scope does: a

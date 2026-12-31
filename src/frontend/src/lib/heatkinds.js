@@ -150,11 +150,21 @@ export function sideloadDef(k, params = {}) {
       positiveLabel: '',
       negativeLabel: '',
       events: k.events ?? '',
+      requiresCurrent: k.requiresCurrent ?? '',
       params,
     };
   }
   if (!k.negativeSql) {
-    return { kind: 'heatmap', polar: false, positive: k.sql, negative: '', positiveLabel: '', negativeLabel: '', params };
+    return {
+      kind: 'heatmap',
+      polar: false,
+      positive: k.sql,
+      negative: '',
+      positiveLabel: '',
+      negativeLabel: '',
+      requiresCurrent: k.requiresCurrent ?? '',
+      params,
+    };
   }
   return {
     kind: 'heatmap',
@@ -163,6 +173,7 @@ export function sideloadDef(k, params = {}) {
     negative: k.negativeSql,
     positiveLabel: k.positiveLabel ?? '',
     negativeLabel: k.negativeLabel ?? '',
+    requiresCurrent: k.requiresCurrent ?? '',
     params,
   };
 }
@@ -211,6 +222,126 @@ SELECT e.match_id,
 FROM events e
 WHERE e.match_id = :match_id AND e.kind = 'damage'
 ORDER BY e.seq`,
+  he_thrown: `-- HE grenade thrown: where the grenade was thrown from (the thrower's position at the throw), the grenade event's pos_x/pos_y/pos_z. A row with no
+-- position is not plotted. The subject is the thrower. Only matches whose grenade derivations are
+-- current are read (the requiresCurrent gate).
+SELECT e.match_id,
+  e.round,
+  e.pos_x AS x,
+  e.pos_y AS y,
+  e.pos_z AS z,
+  e.attacker AS subject_key
+FROM events e
+WHERE e.match_id = :match_id AND e.kind = 'grenade_throw' AND e.weapon IN ('HE Grenade')
+ORDER BY e.seq`,
+  he_det: `-- HE grenade detonated: where the grenade detonated, the grenade event's pos_x/pos_y/pos_z. A row with no
+-- position is not plotted. The subject is the thrower. Only matches whose grenade derivations are
+-- current are read (the requiresCurrent gate).
+SELECT e.match_id,
+  e.round,
+  e.pos_x AS x,
+  e.pos_y AS y,
+  e.pos_z AS z,
+  e.attacker AS subject_key
+FROM events e
+WHERE e.match_id = :match_id AND e.kind = 'grenade' AND e.weapon IN ('HE Grenade')
+ORDER BY e.seq`,
+  flash_thrown: `-- Flashbang thrown: where the grenade was thrown from (the thrower's position at the throw), the grenade event's pos_x/pos_y/pos_z. A row with no
+-- position is not plotted. The subject is the thrower. Only matches whose grenade derivations are
+-- current are read (the requiresCurrent gate).
+SELECT e.match_id,
+  e.round,
+  e.pos_x AS x,
+  e.pos_y AS y,
+  e.pos_z AS z,
+  e.attacker AS subject_key
+FROM events e
+WHERE e.match_id = :match_id AND e.kind = 'grenade_throw' AND e.weapon IN ('Flashbang')
+ORDER BY e.seq`,
+  flash_det: `-- Flashbang detonated: where the grenade detonated, the grenade event's pos_x/pos_y/pos_z. A row with no
+-- position is not plotted. The subject is the thrower. Only matches whose grenade derivations are
+-- current are read (the requiresCurrent gate).
+SELECT e.match_id,
+  e.round,
+  e.pos_x AS x,
+  e.pos_y AS y,
+  e.pos_z AS z,
+  e.attacker AS subject_key
+FROM events e
+WHERE e.match_id = :match_id AND e.kind = 'grenade' AND e.weapon IN ('Flashbang')
+ORDER BY e.seq`,
+  smoke_thrown: `-- Smoke grenade thrown: where the grenade was thrown from (the thrower's position at the throw), the grenade event's pos_x/pos_y/pos_z. A row with no
+-- position is not plotted. The subject is the thrower. Only matches whose grenade derivations are
+-- current are read (the requiresCurrent gate).
+SELECT e.match_id,
+  e.round,
+  e.pos_x AS x,
+  e.pos_y AS y,
+  e.pos_z AS z,
+  e.attacker AS subject_key
+FROM events e
+WHERE e.match_id = :match_id AND e.kind = 'grenade_throw' AND e.weapon IN ('Smoke Grenade')
+ORDER BY e.seq`,
+  smoke_det: `-- Smoke grenade detonated: where the grenade detonated, the grenade event's pos_x/pos_y/pos_z. A row with no
+-- position is not plotted. The subject is the thrower. Only matches whose grenade derivations are
+-- current are read (the requiresCurrent gate).
+SELECT e.match_id,
+  e.round,
+  e.pos_x AS x,
+  e.pos_y AS y,
+  e.pos_z AS z,
+  e.attacker AS subject_key
+FROM events e
+WHERE e.match_id = :match_id AND e.kind = 'grenade' AND e.weapon IN ('Smoke Grenade')
+ORDER BY e.seq`,
+  molotov_thrown: `-- Molotov or incendiary grenade thrown: where the grenade was thrown from (the thrower's position at the throw), the grenade event's pos_x/pos_y/pos_z. A row with no
+-- position is not plotted. The subject is the thrower. Only matches whose grenade derivations are
+-- current are read (the requiresCurrent gate).
+SELECT e.match_id,
+  e.round,
+  e.pos_x AS x,
+  e.pos_y AS y,
+  e.pos_z AS z,
+  e.attacker AS subject_key
+FROM events e
+WHERE e.match_id = :match_id AND e.kind = 'grenade_throw' AND e.weapon IN ('Molotov', 'Incendiary Grenade')
+ORDER BY e.seq`,
+  molotov_det: `-- Molotov or incendiary grenade detonated: where the grenade detonated, the grenade event's pos_x/pos_y/pos_z. A row with no
+-- position is not plotted. The subject is the thrower. Only matches whose grenade derivations are
+-- current are read (the requiresCurrent gate).
+SELECT e.match_id,
+  e.round,
+  e.pos_x AS x,
+  e.pos_y AS y,
+  e.pos_z AS z,
+  e.attacker AS subject_key
+FROM events e
+WHERE e.match_id = :match_id AND e.kind = 'grenade' AND e.weapon IN ('Molotov', 'Incendiary Grenade')
+ORDER BY e.seq`,
+  decoy_thrown: `-- Decoy grenade thrown: where the grenade was thrown from (the thrower's position at the throw), the grenade event's pos_x/pos_y/pos_z. A row with no
+-- position is not plotted. The subject is the thrower. Only matches whose grenade derivations are
+-- current are read (the requiresCurrent gate).
+SELECT e.match_id,
+  e.round,
+  e.pos_x AS x,
+  e.pos_y AS y,
+  e.pos_z AS z,
+  e.attacker AS subject_key
+FROM events e
+WHERE e.match_id = :match_id AND e.kind = 'grenade_throw' AND e.weapon IN ('Decoy Grenade')
+ORDER BY e.seq`,
+  decoy_det: `-- Decoy grenade detonated: where the grenade detonated, the grenade event's pos_x/pos_y/pos_z. A row with no
+-- position is not plotted. The subject is the thrower. Only matches whose grenade derivations are
+-- current are read (the requiresCurrent gate).
+SELECT e.match_id,
+  e.round,
+  e.pos_x AS x,
+  e.pos_y AS y,
+  e.pos_z AS z,
+  e.attacker AS subject_key
+FROM events e
+WHERE e.match_id = :match_id AND e.kind = 'grenade' AND e.weapon IN ('Decoy Grenade')
+ORDER BY e.seq`,
 };
 
 // The built-in kinds' definitions as the sideloaded read takes them.
@@ -218,6 +349,16 @@ const HEAT_BUILTIN_CONFIG = {
   kills: { sql: HEAT_BUILTIN_SQL.kills },
   deaths: { sql: HEAT_BUILTIN_SQL.deaths },
   damage: { sql: HEAT_BUILTIN_SQL.damage },
+  he_thrown: { sql: HEAT_BUILTIN_SQL.he_thrown, requiresCurrent: 'grenade' },
+  he_det: { sql: HEAT_BUILTIN_SQL.he_det, requiresCurrent: 'grenade' },
+  flash_thrown: { sql: HEAT_BUILTIN_SQL.flash_thrown, requiresCurrent: 'grenade' },
+  flash_det: { sql: HEAT_BUILTIN_SQL.flash_det, requiresCurrent: 'grenade' },
+  smoke_thrown: { sql: HEAT_BUILTIN_SQL.smoke_thrown, requiresCurrent: 'grenade' },
+  smoke_det: { sql: HEAT_BUILTIN_SQL.smoke_det, requiresCurrent: 'grenade' },
+  molotov_thrown: { sql: HEAT_BUILTIN_SQL.molotov_thrown, requiresCurrent: 'grenade' },
+  molotov_det: { sql: HEAT_BUILTIN_SQL.molotov_det, requiresCurrent: 'grenade' },
+  decoy_thrown: { sql: HEAT_BUILTIN_SQL.decoy_thrown, requiresCurrent: 'grenade' },
+  decoy_det: { sql: HEAT_BUILTIN_SQL.decoy_det, requiresCurrent: 'grenade' },
   kd: {
     sql: HEAT_BUILTIN_SQL.kills,
     negativeSql: HEAT_BUILTIN_SQL.deaths,
