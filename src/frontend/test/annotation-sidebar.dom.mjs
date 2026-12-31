@@ -976,6 +976,7 @@ console.log('X. export the notes to one bundle');
   const none = await mountPanel();
   const off = buttonByText('Export notes');
   check('export is disabled with no notes', off?.disabled === true);
+  check('export sits in the foot of the panel, which lays it out to the bottom right', !!off?.closest('.notes-foot') && /justify-content:\s*flex-end/.test(cssRule('.notes-foot')));
   check('export is outlined like Import and Add note (btn small, not ghost)', !!off && off.classList.contains('btn') && off.classList.contains('small') && !off.classList.contains('ghost'), off?.className);
   await unmountPanel(none);
 
