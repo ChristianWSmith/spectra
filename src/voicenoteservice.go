@@ -146,9 +146,10 @@ func (v *VoiceNoteService) Status() RecordingStatus {
 // VoiceNoteStop is a stored voice note. Lost is set when the microphone went away during the take:
 // what was captured before the loss is stored all the same.
 type VoiceNoteStop struct {
-	SHA256 string `json:"sha256"`
-	Mime   string `json:"mime"`
-	Lost   bool   `json:"lost"`
+	SHA256  string  `json:"sha256"`
+	Mime    string  `json:"mime"`
+	Lost    bool    `json:"lost"`
+	Seconds float64 `json:"seconds"`
 }
 
 // StopVoiceNote ends the voice note's recording and stores it as an annotation media file. The
@@ -169,7 +170,7 @@ func (v *VoiceNoteService) StopVoiceNote() (VoiceNoteStop, error) {
 	if err != nil {
 		return VoiceNoteStop{}, err
 	}
-	return VoiceNoteStop{SHA256: info.SHA256, Mime: info.Mime, Lost: lost}, nil
+	return VoiceNoteStop{SHA256: info.SHA256, Mime: info.Mime, Lost: lost, Seconds: info.Seconds}, nil
 }
 
 // StopTestRecording ends the settings test's recording and returns its WAV bytes for playback. The

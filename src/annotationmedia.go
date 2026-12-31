@@ -38,10 +38,11 @@ type AnnotationMediaService struct {
 
 // mediaInfo is an ingested picture as the frontend shows it.
 type mediaInfo struct {
-	SHA256 string `json:"sha256"`
-	Mime   string `json:"mime"`
-	Width  int    `json:"width"`
-	Height int    `json:"height"`
+	SHA256  string  `json:"sha256"`
+	Mime    string  `json:"mime"`
+	Width   int     `json:"width"`
+	Height  int     `json:"height"`
+	Seconds float64 `json:"seconds"`
 }
 
 // Ingest normalises one picture and stores it. The bytes are checked and re-encoded by
@@ -114,7 +115,7 @@ func (m *AnnotationMediaService) IngestAudio(r io.Reader) (mediaInfo, error) {
 		Size: int(n)}, time.Now()); err != nil {
 		return mediaInfo{}, err
 	}
-	return mediaInfo{SHA256: sha, Mime: annotation.AudioMime}, nil
+	return mediaInfo{SHA256: sha, Mime: annotation.AudioMime, Seconds: annotation.AudioSeconds(n)}, nil
 }
 
 // writeFileAtomic copies r to a temp file in dir, fsyncs it, renames it to path and fsyncs dir.
