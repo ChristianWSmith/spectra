@@ -1116,8 +1116,8 @@ export const EXPECTED = {
   // pin; the full-screen picture now uses PreviewOverlay, its checks re-pointed in place).
   // annotation-sidebar 175 → 192 (2026-12-31, the notes file import from the panel: section I, the
   // preview, confirm, an older file and a file of another match; section L, the editor's stacked order).
-  // Measured by a plain run: 192, ALL PASS.
-  'annotation-sidebar.dom.mjs': 192,
+  // Measured by a plain run: 195, ALL PASS (section S: a failed save shows its sentence and raw text).
+  'annotation-sidebar.dom.mjs': 195,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

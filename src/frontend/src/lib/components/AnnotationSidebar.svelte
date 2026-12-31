@@ -454,25 +454,37 @@
   // (even when this panel is gone); a failure keeps the draft and unlocks it.
   async function save() {
     const e = editor;
-    if (!e || e.busy || adding || rec.recording) return;
-    // The marks are read at the save and must not change while it is in flight: draw mode ends here.
-    session?.exit();
-    const text = normaliseCommentary(e.text);
-    editor = { ...e, busy: true, error: '' };
-    persist({ saving: true });
+    if (!e || e.busy || adding) return;
+    // A recording in progress is a refusal the owner can see, never a silent no-op.
+    if (rec.recording) {
+      voiceError = A.voiceStillRecording;
+      return;
+    }
+    // Everything that can throw sits inside the try, so a failure always reaches the editor.
     try {
+      // The marks are read at the save and must not change while it is in flight: draw mode ends here.
+      session?.exit();
+      const text = normaliseCommentary(e.text);
+      editor = { ...e, busy: true, error: '', errorDetail: '' };
+      persist({ saving: true });
       const marks = draftOf(matchId)?.marks ?? [];
       await saveRecord(matchId, { id: e.id, tick: e.tick, commentary: text, marks, images: e.images.map((im) => im.sha256), audio: e.audio.map((a) => a.sha256) });
       if (draftOf(matchId)?.key === e.key) setDraft(matchId, null);
       notes.reload();
     } catch (err) {
+      console.error('save note failed', err);
       const cur = draftOf(matchId);
       if (cur?.key === e.key) setDraft(matchId, { ...cur, saving: false });
       if (editor?.key === e.key) {
-        if (isNicknameRequired(err)) editor = { ...editor, busy: false, askNick: true, error: '' };
-        else editor = { ...editor, busy: false, error: refusalText(err, A.saveFailed) };
+        if (isNicknameRequired(err)) editor = { ...editor, busy: false, askNick: true, error: '', errorDetail: '' };
+        else editor = { ...editor, busy: false, error: refusalText(err, A.saveFailed), errorDetail: rawErrorText(err) };
       }
     }
+  }
+
+  // rawErrorText is the error's own text, shown in small print under the plain sentence.
+  function rawErrorText(err) {
+    return String(err?.message ?? err ?? '').slice(0, 300);
   }
 
   // nicknameErrorText: the nickname's refusals are our sentences. The one the store names
@@ -858,6 +870,7 @@
       {#if voiceError}<p class="error" role="alert">{voiceError}</p>{/if}
       </div>
       {#if editor.error}<p class="error" role="alert">{editor.error}</p>{/if}
+      {#if editor.errorDetail}<small class="muted note-error-detail">{editor.errorDetail}</small>{/if}
       <div class="notes-editor-foot">
         <span class="spacer"></span>
         <button class="btn small" onclick={cancelEditor} disabled={editor.busy}>

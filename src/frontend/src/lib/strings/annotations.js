@@ -55,6 +55,7 @@ export const annotations = {
   voiceNote: 'Voice note',
   voiceRecording: 'Recording',
   voiceStop: 'Stop recording',
+  voiceStillRecording: 'Stop the recording before you save.',
   voiceDiscard: 'Discard recording',
   voiceLevel: 'Input level',
   voicePlay: 'Play voice note',
@@ -133,7 +134,7 @@ export const annotations = {
 // {when} a local date and time, {records} and {pictures} counts, {hash} a short demo id.
 export const annotationBundles = {
   heading: 'Notes files',
-  hint: 'Notes for demos not in this library. Import a notes file from the replay\'s notes panel.',
+  hint: 'Notes for demos not in this library. Import more in a replay.',
   importButton: 'Import',
   checking: 'Checking the file…',
   unnamed: 'an unnamed annotator',

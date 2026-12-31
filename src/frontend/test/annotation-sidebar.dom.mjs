@@ -944,6 +944,25 @@ console.log('L. the editor stacks: text, drawing, add buttons, attachments, then
   records = [];
 }
 
+console.log('S. a save that fails shows its sentence and the raw text; Save stays usable');
+{
+  records = [];
+  nickname = 'Ann';
+  const base = bindings.handlers.SaveAnnotationRecord;
+  bindings.handlers.SaveAnnotationRecord = () => { throw new Error('boom: disk full'); };
+  const failing = await mountPanel();
+  click(buttonByText('Add note'));
+  await flush();
+  click($('.notes-editor-foot button').find((b) => b.textContent.trim() === 'Save'));
+  await flush();
+  check('a failed save says so in plain words', $('[role="alert"]').some((el) => el.textContent === "Couldn't save the note."), $('[role="alert"]').map((el) => el.textContent).join(' | '));
+  check('the raw error text is shown in small print', $('.note-error-detail')[0]?.textContent === 'boom: disk full');
+  check('Save is usable again after the failure', $('.notes-editor-foot button').find((b) => b.textContent.trim() === 'Save')?.disabled === false);
+  bindings.handlers.SaveAnnotationRecord = base;
+  await unmountPanel(failing);
+  records = [];
+}
+
 console.log('X. export the notes to one bundle');
 {
   records = [];
