@@ -30,7 +30,12 @@
   const map = $derived(mapPick === 'all' ? '' : mapPick);
   // The viewstate key carries the map, so a raster drawn on one map never restores under another.
   const key = $derived(`profile:${steamId}:positioning:${map}`);
-  const generate = (kind, filter) => settledValue(spectra.stateful.getCareerHeatmap(steamId, 'all', map, 'all', kind, filter));
+  const generate = (kind, filter, def) =>
+    settledValue(
+      def
+        ? spectra.stateful.getUserHeatmap({ kind: 'career', steamId, window: 'all', map, side: 'all' }, def, filter)
+        : spectra.stateful.getCareerHeatmap(steamId, 'all', map, 'all', kind, filter),
+    );
 
 </script>
 

@@ -1351,7 +1351,7 @@ console.log('Q. positioning: no zone table (zones on the radar), the map select 
   // The Profile card lists the events of a region (listScope): with a raster on screen, a drag draws
   // the box and opens the list popup, which reads GetCareerHeatmapEvents for the box.
   const realRect = dom.window.HTMLCanvasElement.prototype.getBoundingClientRect;
-  bindings.ProfileService.GetCareerHeatmap = () =>
+  bindings.UserKindService.GetUserHeatmap = () =>
     Promise.resolve({ kind: 'kd', w: 4, h: 4, max: 5, samples: 100, pad: 450, minX: -50, maxX: 50, minY: -50, maxY: 50, cells: Array.from({ length: 16 }, (_, i) => (i === 5 ? 5 : 0)) });
   dom.window.HTMLCanvasElement.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200, x: 0, y: 0 });
   m.target.querySelector('.heat-generate').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));

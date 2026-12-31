@@ -1759,11 +1759,14 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
   check('Positioning: Generate is enabled once a map is picked', posGenerate()?.disabled === false);
   posGenerate().click();
   await sleep(60);
-  const careerReads = bindings.calls.filter((c) => c.method === 'GetCareerHeatmap');
+  // K/D is read by its statement pair through the sideloaded read, in the career scope.
+  const careerReads = bindings.calls.filter((c) => c.method === 'GetUserHeatmap');
   check(
     'Positioning: Generate reads the career raster on the picked map, window and side all',
-    careerReads.length === 1 && careerReads[0].args[0] === '76561198000000001' && careerReads[0].args[1] === 'all' && careerReads[0].args[2] === 'de_mirage' && careerReads[0].args[3] === 'all' && careerReads[0].args[4] === 'kd',
-    JSON.stringify(careerReads.map((c) => c.args.slice(0, 5))),
+    careerReads.length === 1 && careerReads[0].args[0].kind === 'career' && careerReads[0].args[0].steamId === '76561198000000001'
+      && careerReads[0].args[0].window === 'all' && careerReads[0].args[0].map === 'de_mirage' && careerReads[0].args[0].side === 'all'
+      && careerReads[0].args[1].polar === true,
+    JSON.stringify(careerReads.map((c) => c.args.slice(0, 2))),
   );
   document.body.removeChild(posHost);
 

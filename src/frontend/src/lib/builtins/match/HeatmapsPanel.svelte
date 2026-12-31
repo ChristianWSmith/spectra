@@ -4,7 +4,7 @@
 
   // The Heatmaps tab: the match's heatmap card. This wrapper reads the match
   // (map, roster, rounds, players), supplies the fetch
-  // (getHeatmap, or the signed kd raster on its own Go entry point getHeatmapKD)
+  // (the sideloaded read for the built-in kinds' statements, else getHeatmap)
   // and the region drill's event list. The card (components/HeatmapCard.svelte)
   // holds the controls, the raster, the radar and the drill. It reads its match
   // from the read-only `context` the Heatmaps builtin passes down (`matchId`), and
@@ -55,12 +55,19 @@
     }),
   );
 
-  // The generate run's fetch. The signed kd raster has its own Go entry point
-  // (heatmap.go GetHeatmapKD), called on the binding directly; every other kind
-  // shares getHeatmap. One runWork around the whole fetch marks the heatmap source
-  // busy on EITHER path (lib/workstate.svelte.js).
-  const generate = (kind, filter) =>
-    runWork('heatmap', settledValue(kind === 'kd' ? spectra.stateful.getHeatmapKD(id, filter) : spectra.stateful.getHeatmap(id, kind, filter)));
+  // The generate run's fetch. A kind with a definition (the built-in statements of
+  // HEAT_BUILTIN_SQL, and any sideloaded kind) is read by its statement; the rest share
+  // getHeatmap. One runWork around the whole fetch marks the heatmap source busy
+  // (lib/workstate.svelte.js).
+  const generate = (kind, filter, def) =>
+    runWork(
+      'heatmap',
+      settledValue(
+        def
+          ? spectra.stateful.getUserHeatmap({ kind: 'match', matchId: id }, def, filter)
+          : spectra.stateful.getHeatmap(id, kind, filter),
+      ),
+    );
 
   // Region drill: a drag or click lists the region's events in the full-screen popup
   // (listScope: GetMatchHeatmapEvents for this match), the same as Maps and Profile. Rows in the

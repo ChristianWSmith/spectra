@@ -388,12 +388,13 @@ console.log('B. Generate fires one heatmap read for the context match and draws 
     await sleep(10);
     flushSync();
   }
-  // K/D has its OWN Go entry point (HeatmapsPanel generate: kind === 'kd' →
-  // getHeatmapKD), so the default read is pinned by WHICH binding fired — the
-  // kd raster takes no kind argument — with getHeatmap silent beside it.
-  const reads = globalThis.__calls.filter((c) => c.name === 'getHeatmapKD');
-  check('exactly one heatmap read, for match 7, through the K/D entry point',
-    reads.length === 1 && reads[0].args[0] === 7 && globalThis.__calls.filter((c) => c.name === 'getHeatmap').length === 0,
+  // K/D is a built-in kind read by its statement pair (HEAT_BUILTIN_SQL.kd): the default read is
+  // pinned by WHICH binding fired — getUserHeatmap with the polar definition for match 7 — with
+  // getHeatmap and the retired getHeatmapKD silent beside it.
+  const reads = globalThis.__calls.filter((c) => c.name === 'getUserHeatmap');
+  check('exactly one heatmap read, for match 7, the K/D statement pair',
+    reads.length === 1 && reads[0].args[0].matchId === 7 && reads[0].args[1].polar === true
+      && globalThis.__calls.filter((c) => c.name === 'getHeatmap' || c.name === 'getHeatmapKD').length === 0,
     JSON.stringify(globalThis.__calls.map((c) => [c.name, ...(c.args || []).slice(0, 2)])));
   const legend = text(target.querySelector('.heat-legend'));
   // T31: the "N plotted points · WxH grid · scale" summary is gone from the legend.
@@ -435,7 +436,7 @@ console.log('E. the team filter: final-side teams, independent of Side and Playe
       await sleep(10);
       flushSync();
     }
-    return globalThis.__calls.filter((c) => c.name === 'getHeatmap').map((c) => c.args[2]);
+    return globalThis.__calls.filter((c) => c.name === 'getHeatmap' || c.name === 'getUserHeatmap').map((c) => c.args[2]);
   };
   // CT team: the final-side CT roster (Alpha); Side stays at Both and the
   // generate payload keeps the side key empty.

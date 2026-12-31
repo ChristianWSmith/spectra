@@ -11,8 +11,12 @@
   // list the match and profile heatmaps show.
 
   // The card's side-at-round value is the side ('' for both); the raster takes all|ct|t.
-  const generate = (kind, filter) =>
-    settledValue(spectra.stateful.getMapHeatmap(mapName, filter?.team || 'all', kind, filter || {}));
+  const generate = (kind, filter, def) =>
+    settledValue(
+      def
+        ? spectra.stateful.getUserHeatmap({ kind: 'map', map: mapName }, def, filter || {})
+        : spectra.stateful.getMapHeatmap(mapName, filter?.team || 'all', kind, filter || {}),
+    );
   const key = $derived(`map:${mapName}:heatmaps`);
 </script>
 
