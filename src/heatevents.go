@@ -560,15 +560,6 @@ func (p grenadePairs) enrich(st *store.Store, r *HeatmapEventRow) error {
 	return nil
 }
 
-// pointZ is the Z of the point eventSample plots for a row under kind: the
-// attacker's Z on a kill whose attacker position is set, else the row's own.
-func pointZ(row models.EventRow, kind string) *float64 {
-	if kind == "kills" && row.AttackerPosX != nil && row.AttackerPosY != nil {
-		return row.AttackerPosZ
-	}
-	return row.PosZ
-}
-
 // heatZoneRole is the event_zones role the row's plotted point was stored
 // under — the role naming the SAME position admitEventPoint picked: a kill
 // plots the attacker's position (falling back to the event's own, the raster's
