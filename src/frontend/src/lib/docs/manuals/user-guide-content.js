@@ -374,7 +374,10 @@ The **Communication** tab shows the voice talk of each player, one row per playe
 the seconds a player spoke, and talk time per round divides it by the rounds the player was in, with the CT and T
 rounds apart. Share of team talk is the player's talk as a share of their own team's talk. Call-outs are the separate
 stretches of speech, and call-out length is their average length. Talking over teammates is the share of call-outs that
-started while a teammate was already talking in the same round. No measure here is better or worse when it is higher.
+started while a teammate was already talking in the same round. Freeze-time talk is the seconds a player spoke in
+segments that start before the round's freeze time ends; after-death talk is the seconds spoken once the player was
+dead in the round, to the end of the round. Neither is shown on the Positioning heatmaps or zones. No measure here is
+better or worse when it is higher.
 
 A demo with no voice, or with encrypted voice and no key, shows one sentence in place of the table. A demo with no
 voice does not prove that nobody spoke, so no talk is shown for it.`,
@@ -541,7 +544,7 @@ Click a row to open that player's profile. Each row shows the player's profile p
 
 A profile opens with a back button, the player's name and Steam ID, and a search box to jump to someone else. A row
 of tabs sits below the header: **Overview · Aim · Utility · Positioning · Combat · Economy · Others · Communication · Matches · Reports**.
-**Communication** is a card pile of the player's talk across the matches with readable voice, all time: talk per round (in all rounds, and on CT and on T), share of team talk, call-outs per round, call-out length and talking over teammates. A line above it reads how many of the player's matches had readable voice.
+**Communication** is a card pile of the player's talk across the matches with readable voice, all time: talk per round (in all rounds, and on CT and on T), freeze-time talk per round, after-death talk per round, share of team talk, call-outs per round, call-out length and talking over teammates. A line above it reads how many of the player's matches had readable voice.
 Each tab shows its own panels, and the address records the tab you are on. Tabs with more than one panel have
 sub-tabs in a row under the tab; each tab remembers its own sub-tab for the player while the app is open.
 
@@ -645,7 +648,7 @@ A map page opens with a back button to the list, then the map's logo and name, a
 card shows the rounds (or plants) it is drawn from beside its value. A percent ring draws its share on the 0 to 100
 scale, and the CT and T rings are coloured in the CT and T colours.
 
-**Communication** is a card pile of the map's talk across its ready matches with readable voice: talk per round (in all rounds, on CT and on T), call-outs per round, call-out length and talking over teammates. A map has no single player or team to take a share of, so it has no share-of-team-talk card. A line above it reads how many of the map's matches had readable voice.
+**Communication** is a card pile of the map's talk across its ready matches with readable voice: talk per round (in all rounds, on CT and on T), freeze-time talk per round, after-death talk per round, call-outs per round, call-out length and talking over teammates. A map has no single player or team to take a share of, so it has no share-of-team-talk card. A line above it reads how many of the map's matches had readable voice.
 
 The page remembers the tab you are on while the app is open.`,
   },
