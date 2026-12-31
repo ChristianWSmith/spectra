@@ -1335,7 +1335,7 @@ buy_loadouts precedent). The mechanism, end to end:
   twin. A host panel loads what the scope needs (the match's scoreboard, rounds
   and players, bots included) and passes it in; it holds no read of its own.
   A pooled scope (map, career) shows no team, player or round controls and
-  reserves its radar while no map is picked. The map control is `MapPicker`,
+  reserves its radar while no map is picked. The map control is `HeatMapPicker`,
   passed as `extraControls`. A user component uses the same two components
   from `spectra/helpers`, which is the model a user copies. A heatmap or zones
   scope is a content group: it holds no tab group and no sub-tab group. The Match, Map and Profile heatmaps and zones panels are the only

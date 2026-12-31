@@ -4,7 +4,7 @@
   // The composition is the shared zones scope (components/ZonesScope.svelte). The panel owns only
   // its map control, remembered under the player (the pick record): a remount reopens on the map
   // the user left, and the scope's key carries the map, so a map change applies that map's record.
-  import { ZonesScope, MapPicker, seed, remember, loadThen, whileCurrent, settledValue } from 'spectra/helpers';
+  import { ZonesScope, HeatMapPicker, seed, remember, loadThen, whileCurrent, settledValue } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -42,7 +42,7 @@
 </script>
 
 {#snippet mapSelect()}
-  <MapPicker id="zone-map" bind:value={mapPick} {maps} />
+  <HeatMapPicker id="zone-map" bind:value={mapPick} {maps} />
 {/snippet}
 
 <ZonesScope {spectra} scope={{ kind: 'career', steamId, map }} extraControls={mapSelect} />
