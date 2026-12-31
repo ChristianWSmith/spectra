@@ -120,6 +120,21 @@ func (s *Store) ImportAnnotationDocument(in AnnotationImport) error {
 		default:
 			return writeback.Op{}, fmt.Errorf("couldn't read the annotations: %w", err)
 		}
+		// A local copy of the demo bounds the ticks; an orphan has no match to check against.
+		var last int
+		err = q.QueryRow(`SELECT m.duration_ticks FROM match_content_identity c JOIN matches m ON m.id = c.match_id
+			WHERE c.content_sha256 = ? ORDER BY c.match_id LIMIT 1`, in.MatchHash).Scan(&last)
+		switch {
+		case err == nil:
+			for _, r := range in.Records {
+				if err := annotation.CheckTick(r.Tick, last); err != nil {
+					return writeback.Op{}, err
+				}
+			}
+		case errors.Is(err, sql.ErrNoRows):
+		default:
+			return writeback.Op{}, fmt.Errorf("couldn't read the match: %w", err)
+		}
 		p := &annotationImportPayload{MatchHash: in.MatchHash, AnnotatorUUID: in.AnnotatorUUID, Nickname: in.Nickname,
 			CreatedAt: created, Now: time.Now(), Records: in.Records, Media: in.Media}
 		return writeback.Durable("annotation-import-document", "couldn't import the notes", "", annotationImportWrites, p, applyAnnotationImport), nil

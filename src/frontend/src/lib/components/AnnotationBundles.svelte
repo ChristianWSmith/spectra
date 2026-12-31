@@ -15,7 +15,7 @@
     listOrphanDocuments,
     deleteOrphanDocument,
     deleteOrphanDocuments,
-  } from '../annotations/api.js';
+  } from '../annotations/bundles.js';
 
   let preview = $state(null);
   let orphans = $state([]);
@@ -32,14 +32,13 @@
   const canCommit = $derived(!!preview && (preview.decision === 'new' || preview.decision === 'replace'));
   const decisionText = $derived.by(() => {
     if (!preview) return '';
-    const localWhen = when(preview.localUpdatedAt);
     switch (preview.decision) {
       case 'replace':
-        return fill(B.decisionReplace, { when: localWhen });
+        return B.decisionReplace;
       case 'older':
-        return fill(B.decisionOlder, { when: localWhen });
+        return B.decisionOlder;
       case 'equal':
-        return fill(B.decisionEqual, { when: localWhen });
+        return B.decisionEqual;
       default:
         return B.decisionNew;
     }
@@ -159,6 +158,7 @@
       </p>
       <p class="muted">{preview.ownAnnotator ? B.previewOwn : B.previewOther}</p>
       <p class="muted">{preview.matchCount > 0 ? B.previewMatched : B.previewOrphan}</p>
+      {#if preview.localUpdatedAt}<p class="muted">{fill(B.localWhen, { when: when(preview.localUpdatedAt) })}</p>{/if}
       <p>{decisionText}</p>
       <div class="row-between">
         <button class="btn ghost" onclick={onCancel} disabled={busy}>{canCommit ? B.cancel : B.close}</button>

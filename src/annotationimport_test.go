@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -149,4 +151,38 @@ func TestDeleteOrphanDocumentsRemovesOnlyOrphans(t *testing.T) {
 	if orphans, _ := svc2.ListOrphanDocuments(); len(orphans) != 0 {
 		t.Fatalf("orphans after delete-all = %d", len(orphans))
 	}
+}
+
+// TestBundleImportTicksAreCheckedAgainstALocalCopy: a bundle whose moments fall past the local copy
+// of its demo is refused as tick_out_of_range; the same bundle on an orphan has no match to check.
+func TestBundleImportTicksAreCheckedAgainstALocalCopy(t *testing.T) {
+	at := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	var buf bytes.Buffer
+	err := annotation.WriteBundle(&buf, annotation.BundleSource{
+		ProducerVersion: "test",
+		ExportedAt:      at,
+		MatchHash:       bundleTestHash,
+		Annotator:       annotation.BundleAnnotator{UUID: "11111111-2222-4333-8444-555555555555", Nickname: "Ann"},
+		Document:        annotation.BundleDocumentTimes{CreatedAt: at.Add(-time.Hour), UpdatedAt: at.Add(-time.Minute)},
+		Records: []annotation.BundleRecord{{ID: "11111111-2222-4333-8444-000000000001", Tick: 3000, Commentary: "late",
+			Marks: json.RawMessage("[]"), CreatedAt: at, UpdatedAt: at}},
+	})
+	if err != nil {
+		t.Fatalf("WriteBundle: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "late.spectra-annot")
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	svc, _, _, _ := bundleTestNotes(t, "import-ticks")
+	_, err = svc.PreviewBundleImport(path)
+	if err != nil {
+		t.Fatalf("PreviewBundleImport: %v", err)
+	}
+	err = svc.CommitBundleImport()
+	var ref *annotation.Refusal
+	if !errors.As(err, &ref) || ref.Code != annotation.CodeTickOutOfRange {
+		t.Fatalf("commit with a tick past the match = %v, want tick_out_of_range", err)
+	}
+	svc.CancelBundleImport()
 }

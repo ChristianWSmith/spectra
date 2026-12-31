@@ -360,13 +360,6 @@ export const onAnnotationsChanged = () => () => {};
 export const uploadImage = async () => { throw new Error('image_unreadable'); };
 export const imageUrl = (sha256) => '/api/annotation-media/' + sha256;
 export const exportBundle = async () => null;
-export const pickNotesFile = async () => '';
-export const previewBundleImport = async () => { throw new Error('couldn\'t import the notes'); };
-export const commitBundleImport = async () => {};
-export const cancelBundleImport = async () => {};
-export const listOrphanDocuments = async () => [];
-export const deleteOrphanDocument = async () => {};
-export const deleteOrphanDocuments = async () => {};
 `,
 );
 writeFileSync(

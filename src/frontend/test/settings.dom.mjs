@@ -468,7 +468,7 @@ svelteCompile(
     .replace("from './ConfirmDialog.svelte'", "from './confirmdialog.js'")
     .replace("from '../strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`)
     .replace("from '../annotations/records.js'", `from '${fileURL('src/lib/annotations/records.js')}'`)
-    .replace("from '../annotations/api.js'", `from '${fileURL('src/lib/annotations/api.js')}'`),
+    .replace("from '../annotations/bundles.js'", `from '${fileURL('src/lib/annotations/bundles.js')}'`),
   'AnnotationBundles.svelte',
   join(dir, 'annotationbundles.js'),
 );
@@ -714,7 +714,7 @@ console.log('G. the panel order, the two-wide pair, the About icon, and no repla
   const panelsNow = [...document.querySelectorAll('section.panel')];
   const headingOf = (sec) => sec.querySelector('h2')?.textContent.trim() ?? '';
   const order = panelsNow.map(headingOf);
-  const EXPECTED = ['About', 'Appearance', 'Audio & voice', 'Import dirs', 'Data', 'Background work', 'CS2 data', 'Plugins', 'Custom CSS'];
+  const EXPECTED = ['About', 'Appearance', 'Audio & voice', 'Import dirs', 'Data', 'Notes files', 'Background work', 'CS2 data', 'Plugins', 'Custom CSS'];
   check('the panels read in the planned order (DOM order = reading order)', JSON.stringify(order) === JSON.stringify(EXPECTED), JSON.stringify(order));
   check('no Updates panel: the update check lives in About', !panelsNow.some((p) => headingOf(p) === 'Updates'));
   const pairs = [...document.querySelectorAll('.sett-pair')].map((p) => [...p.children].map((c) => headingOf(c)));
