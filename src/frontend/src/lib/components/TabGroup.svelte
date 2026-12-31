@@ -15,12 +15,15 @@
   //
   // Warming, the same at both levels: a pane mounts on its first showing and then stays mounted, hidden
   // with warm-hidden (display: contents while shown). With `premount` (the default), every item and
-  // subtab not yet shown is mounted hidden after the shown one, in order, on the shared staggerWarm walk
-  // (lib/warm.js), each after the adaptive gap. The overview-like first item is included like any other.
-  // The walk restarts only when `walkKey` changes (a new match, map or player); a pick never restarts it.
+  // subtab not yet shown is mounted hidden after the shown one, in order, on this group's warm queue
+  // (lib/warm.js, createWarmQueue: one staggerWarm walk), each after the adaptive gap. The overview-like
+  // first item is included like any other. The walk restarts only when `walkKey` changes (a new match,
+  // map or player); a pick never restarts it. The queue is provided by context: a content group inside a
+  // pane pushes its row warms into it (enclosingWarmQueue), behind the tabs, and the walkKey change drops
+  // whatever is still queued.
   import { untrack } from 'svelte';
   import SubTabs from './SubTabs.svelte';
-  import { staggerWarm } from '../warm.js';
+  import { createWarmQueue, provideWarmQueue } from '../warm.js';
   import { subsOf, shownSubOf, subPaneKey, tabWarmQueue } from '../tabgroup.js';
 
   let {
@@ -63,23 +66,30 @@
     }
   });
 
-  // The walk's queue, built untracked (tabWarmQueue in lib/tabgroup.js).
-  const premountQueue = () => tabWarmQueue(items, { selected, seen, seenSub, pick: subOf });
+  // The group's warm queue: one walk drains it, and a content group inside a pane pushes its rows into it.
+  const warm = createWarmQueue();
+  provideWarmQueue(warm);
 
+  // One premount step: mount the tab or subtab pane it names.
+  const mountStep = (step) => {
+    if (step.sub === undefined) {
+      if (!seen[step.id]) seen = { ...seen, [step.id]: true };
+    } else {
+      const k = subKey(step.id, step.sub);
+      if (!seenSub[k]) seenSub = { ...seenSub, [k]: true };
+    }
+  };
+
+  // The premount steps, built untracked (tabWarmQueue in lib/tabgroup.js), are queued ahead of any row a
+  // content group pushes later. A walkKey change, or the unmount, drops what is still queued.
+  const premountQueue = () => tabWarmQueue(items, { selected, seen, seenSub, pick: subOf });
   $effect(() => {
     void walkKey;
-    if (!premount) return;
-    const queue = untrack(() => premountQueue());
-    return staggerWarm(queue, {
-      apply: (step) => {
-        if (step.sub === undefined) {
-          if (!seen[step.id]) seen = { ...seen, [step.id]: true };
-        } else {
-          const k = subKey(step.id, step.sub);
-          if (!seenSub[k]) seenSub = { ...seenSub, [k]: true };
-        }
-      },
-    });
+    if (premount) {
+      const steps = untrack(() => premountQueue());
+      for (const step of steps) warm.push(() => mountStep(step));
+    }
+    return () => warm.drop();
   });
 </script>
 

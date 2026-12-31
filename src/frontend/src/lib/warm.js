@@ -1,4 +1,4 @@
-import { flushSync } from 'svelte';
+import { flushSync, getContext, setContext } from 'svelte';
 
 // Pre-warming: every warmable view stays mounted (hidden) so its reads have run
 // before the user navigates there. App.svelte owns the reactive state (how many
@@ -172,40 +172,126 @@ export function inputPending() {
 }
 
 // staggerWarm: THE staggered warm walk (the tab, sub-tab and row pre-mounts all
-// run on it). items is the queue, built ONCE by the call site (untracked there, so
-// a write the walk makes never rebuilds it). apply runs one item per step on a
-// setTimeout chain; the gap before each next item is the adaptive gap
-// (nextWarmDelay over this walk's last measured cost and the shared frame), so a
-// heavy tab or row lengthens its own gap and a light one does not wait for a fixed
-// step. flush (flushSync by default) runs inside the timed section, so the
-// cost measured is the apply's render, not only its state write. The walk pauses
+// run on it). items is the queue: an array, or a pushable queue (createWarmQueue)
+// with next(). apply runs one item per step on a setTimeout chain; the gap before
+// each next item is the adaptive gap (nextWarmDelay over this walk's last measured
+// cost and the shared frame), so a heavy tab or row lengthens its own gap and a
+// light one does not wait for a fixed step. An item ends the queue only when it is
+// undefined (a falsy item is a real item). apply may return a promise: the next gap
+// then starts once it settles (one read at a time), and the cost measured is the
+// flush after that. flush (flushSync by default) runs inside the timed section, so
+// the cost measured is the apply's render, not only its state write. The walk pauses
 // while input is pending (runWhenInputIdle). isCurrent is the caller's currency
-// guard: false stops the walk where it stands. The return value is cancel(), which
-// the effect's cleanup calls: it clears the pending timer and stops the walk for
-// good.
-export function staggerWarm(items, { apply, isCurrent = () => true, flush = flushSync } = {}) {
+// guard: false stops the walk where it stands. onEnd runs when the queue is empty at
+// a step (not on cancel). The return value is cancel(), which the effect's cleanup
+// calls: it clears the pending timer and stops the walk for good.
+export function staggerWarm(items, { apply, isCurrent = () => true, flush = flushSync, onEnd = () => {} } = {}) {
   ensureWarmFrame();
+  const source = Array.isArray(items) ? arrayCursor(items) : items;
   let mountMs = 0;
-  let i = 0;
   let timer = 0;
   let stopped = false;
   const gap = () => nextWarmDelay({ frameMs: warmFrameMs(), mountMs });
-  const step = () => {
-    timer = 0;
-    if (stopped || !isCurrent()) return;
-    const item = items[i++];
-    if (item === undefined) return;
-    const t0 = performance.now();
-    apply(item);
+  const schedule = () => {
+    if (!stopped) timer = setTimeout(() => runWhenInputIdle(step), gap());
+  };
+  const finish = (t0) => {
     flush();
     mountMs = performance.now() - t0;
-    if (items[i]) timer = setTimeout(() => runWhenInputIdle(step), gap());
+    schedule();
   };
-  if (items[0]) timer = setTimeout(() => runWhenInputIdle(step), gap());
+  const step = () => {
+    timer = 0;
+    if (stopped) return;
+    if (!isCurrent()) {
+      stopped = true;
+      return;
+    }
+    const item = source.next();
+    if (item === undefined) {
+      stopped = true;
+      onEnd();
+      return;
+    }
+    const t0 = performance.now();
+    const ran = apply(item);
+    if (ran && typeof ran.then === 'function') {
+      const settled = () => {
+        if (!stopped) finish(performance.now());
+      };
+      ran.then(settled, settled);
+    } else {
+      finish(t0);
+    }
+  };
+  schedule();
   return () => {
     stopped = true;
     clearTimeout(timer);
   };
+}
+
+function arrayCursor(items) {
+  let i = 0;
+  return { next: () => items[i++] };
+}
+
+// createWarmQueue — the pushable queue one walk drains. The tab groups' walk and the
+// expandable-row tables push into the same queue (a row table reaches the queue of
+// its enclosing TabGroup through enclosingWarmQueue), so the rows wait behind the
+// tabs and nothing warms twice. push(step) appends a step (a function run one per
+// paced gap; it may return a promise, see staggerWarm) and starts the walk when none
+// is running; the walk ends when the queue empties, and a later push starts it again.
+// drop() empties the queue and stops the walk in flight (a walkKey change, an unmount).
+export function createWarmQueue({ flush = flushSync } = {}) {
+  let steps = [];
+  let head = 0;
+  let stop = null;
+  const cursor = {
+    next() {
+      if (head >= steps.length) return undefined;
+      return steps[head++];
+    },
+  };
+  const kick = () => {
+    if (stop) return;
+    stop = staggerWarm(cursor, {
+      apply: (step) => step(),
+      flush,
+      onEnd: () => {
+        stop = null;
+        steps = [];
+        head = 0;
+      },
+    });
+  };
+  return {
+    get pending() {
+      return steps.length - head;
+    },
+    push(step) {
+      steps.push(step);
+      kick();
+    },
+    drop() {
+      steps = [];
+      head = 0;
+      const cancel = stop;
+      stop = null;
+      if (cancel) cancel();
+    },
+  };
+}
+
+// The context key a TabGroup sets: the queue its walk drains.
+const WARM_QUEUE = Symbol('spectra.warmQueue');
+export function provideWarmQueue(queue) {
+  setContext(WARM_QUEUE, queue);
+}
+// enclosingWarmQueue — the nearest enclosing TabGroup's queue, or undefined (a placed
+// component with no TabGroup above it). Call it during component init.
+export function enclosingWarmQueue() {
+  return getContext(WARM_QUEUE);
 }
 
 // flushRender(fn?) — the render a built-in times as its mount cost. With fn, runs

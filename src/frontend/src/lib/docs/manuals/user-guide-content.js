@@ -930,7 +930,31 @@ and an edited built-in wears an **edited** chip.
   {
     id: 'component-builtins',
     title: 'Built-in components',
-    blocks: `**Built-in components are edited in place.** Open one, change its source, and **Save** keeps the edit: it replaces the shipped version wherever that component appears. **Restore to default** discards the edit and brings the shipped version back. It sits beside **Use as my…**. A built-in keeps its name and cannot be deleted.`,
+    blocks: `**Built-in components are edited in place.** Open one, change its source, and **Save** keeps the edit: it replaces the shipped version wherever that component appears. **Restore to default** discards the edit and brings the shipped version back. It sits beside **Use as my…**. A built-in keeps its name and cannot be deleted.
+
+The Match view's tabs are built from content groups. Each one is a built-in you can open, read and copy:
+
+- **Economy.** \`match-economy-overview\` (the Overview subtab: \`match-economy-curve\`, the economy curve, and \`match-economy-cards\`, the overview cards) and \`match-economy-rounds-view\` (the Rounds subtab: \`match-economy-rounds\`, one expandable row per round).
+- **Utility.** \`match-utility-summary\`, \`match-utility-charts-view\` (the damage, blind and smokes charts: \`match-utility-damage\`, \`match-utility-blind\`, \`match-utility-smokes\`) and \`match-utility-log-view\` (the grenade log, \`match-utility-log\`, with its filters).
+- **Combat.** \`match-duels-matrix\`, the Duels subtab: the kill matrix, killers against victims, with the stored kill and death totals.
+- **Aim.** \`match-aim-encounters\` (the Encounters subtab) and \`match-aim-weapons\` (the Weapons subtab), one row per player, with the stored aim metrics.
+
+Each reads its own data through the helpers it imports and holds no subtab state: the match's own tab group keeps the pick.`,
+  },
+  {
+    id: 'component-kinds',
+    title: 'Kinds of component',
+    blocks: `Every built-in component is one of three kinds, and it is never two at once. The kind decides what the component holds and how its panes warm.
+
+**Tab group.** A view's own tab strip. It draws the strip, one pane per tab, and a subtab strip inside a tab that has more than one subtab. The Match, Map and Profile views are tab groups. A tab group holds no record of its pick: the view keeps the selected tab and subtab where it stores them today, in the address or in its saved view state, and passes them in.
+
+**Subtab group.** The same strip one level down, drawn inside one tab's pane. A tab with a single panel draws no strip for it.
+
+**Content group.** Draws panels or rows and holds no tab and no subtab state. A subtab that shows one panel, such as the Economy tab's Rounds subtab or the Utility tab's Charts subtab, is a content group, and so is a row table such as the match's rounds.
+
+**Warming.** A tab group mounts every tab and subtab it does not show yet, one after another, each after an adaptive gap that follows the frame rate and the cost of the last mount. The walk starts again only when the view changes its match, map or player. A content group with rows queues each row's read on the walk of its enclosing tab group, behind the tabs, so an opened row is already there and no read runs twice. A content group with no tab group above it walks its own queue.
+
+A component builder draws a tab group with \`TabGroup\` from \`spectra/helpers\`. Its \`items\` are \`{ id, label, disabled?, subs? }\`, where \`subs\` are the item's own subtabs of the same shape. The caller passes \`selected\` and \`onselect\` for the tab, \`subOf\` and \`onsubselect\` for the subtab, and a \`pane\` snippet that draws each pane as \`pane(id, sub)\`, with \`sub\` null for a tab that has none. \`walkKey\` restarts the walk when it changes. \`premount={false}\` turns the walk off.`,
   },
   {
     id: 'component-editor',
@@ -1259,6 +1283,7 @@ A component imports named helpers from \`'spectra/helpers'\`. The helpers are gr
 - **Charts**: \`linePath\` draws a series as an SVG path on a chart box, and \`xOf\` and \`yOf\` give the position of a slot and of a value on that box. \`ringSlices\` gives the arcs of a ring, one per share. \`sqrtShade\` gives a cell's shade from 0 to 1 on a square-root scale. \`positiveMax\` gives an axis top: the largest value, or 1 when none is above zero. \`rollingMean\` gives the mean of each value and the ones before it, or null for a window with a missing value. \`zipLongest\` pairs two lists by position, to the longer one's length. \`runsBy\` splits a list into runs of the same key.
 - **Tables and metric cells**: \`sortRows\` sorts rows by a stack of columns, and \`toggleSortStack\` is a header click: the main column flips direction, and any other column becomes the main one. \`dimKey\` gives the key of a (subject, dimension) cell. \`sortedRoster\` gives a roster as player rows: CT, then T, then no side. \`metricTitle\` gives a cell's tooltip: its formula or name, and any error. \`cellFormat\` and \`cellValue\` give a cell's format and value. \`bestMarks\` marks the best value in each column, lowest where lower is better, and \`isBestMark\` tests one value. \`markBestFn\` and \`isBestDim\` do the same for a player list and for one (metric, dim) cell. \`bestDimMarks\` finds those best values. \`dimNumber\` and \`scalarOf\` give a stored number, and \`unitMax\` gives the largest value in a unit. \`pairDiff\` gives the difference of two values, or null. \`percentOfMax\` gives a value as a percent of a maximum.
 - **Match data and lists**: \`tickRateOf\` gives a match's stored tick rate, or null when none is stored (a dash, never a guessed 64). \`resultLetter\` gives W or L for a match result. \`roundEndTick\` gives the tick a round was won, and \`roundIndexLabel\` gives a round's number label. \`verdictOutcome\` gives a round's buy verdict: favorite, upset, even, unknown or noWinner. \`matchWinnerKey\` gives the team that won the most counted rounds. \`cutClassesOf\` gives a round's ribbon classes: the winning team and the side it played. \`throwsByKey\` and \`kindMix\` count a throw read by grenade kind. \`playerNames(() => spectra)\` gives the library's player list as names. \`matchReads(() => spectra)\` gives a match's roster and team names: call its \`add\` with your progressive set, and \`nameRead(side, fallback)\` is a team name's state for a \`Slot\`. \`teamBlocks\` splits a roster into its team blocks. \`toList\` and \`parseJsonArray\` make a list from a value or a JSON array. \`toggleIn\` adds or removes an item in a list. \`filterSummary\` gives a checkbox filter's closed wording.
+- **Tab groups and warm walks**: \`TabGroup\` draws a tab strip (\`level\` top) or a subtab strip (\`level\` sub) and the panes of its items, as described under Kinds of component. \`createWarmQueue\` makes a pushable warm queue that one walk drains (\`push(step)\`, \`drop()\`), and \`enclosingWarmQueue()\` returns the queue of the nearest enclosing tab group, or undefined outside one: a content group calls it during its setup and pushes its row reads into it. \`staggerWarm\`, \`warmGap\`, \`runWhenInputIdle\` and \`flushRender\` are the walk's parts.
 - **Other**: \`listedPlayers\`, \`errText\`, \`fill\`, and the strings catalog as \`S\`.
 
 A component can also import the public Svelte modules: \`svelte\`, \`svelte/store\`, \`svelte/motion\`, \`svelte/transition\`, \`svelte/easing\`, \`svelte/animate\`, \`svelte/events\` and \`svelte/reactivity\`. Nothing else can be imported. The save gate refuses any other import, and any name the helper list does not have.
