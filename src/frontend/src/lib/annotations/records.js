@@ -84,8 +84,6 @@ export function refusalText(err, fallback = annotations.saveFailed) {
       return annotations.audioUnreadable;
     case 'audio_not_found':
       return annotations.audioNotFound;
-    case 'no_notes':
-      return annotations.noNotes;
     case 'import_not_newer':
       return annotations.importNotNewer;
     default:
