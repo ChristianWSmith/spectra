@@ -68,7 +68,8 @@ const git = (repo, args) => sh('git', ['-C', repo, ...args])
 // The warning-gated frontend build (npm run build: gen-builtin-sources, then
 // no-warnings over `vite build`, the same gate `make build` puts on the Svelte
 // compile). It runs whenever the change set touches src/frontend, and it does not
-// take the heavy lock.
+// take the heavy lock. The Go bindings it imports are generated (untracked), so
+// they are regenerated first: a stale set fails the build on a missing export.
 const FE_BUILD = { cmd: process.platform === 'win32' ? 'npm.cmd' : 'npm', args: ['run', 'build'] }
 const touchesFrontend = (plan) => plan.changed.some((c) => c.path.startsWith('src/frontend/'))
 
@@ -508,7 +509,7 @@ function computePlan({ repo = DEFAULT_REPO, profile = 'fast', base, force = fals
     if (fe.mode === 'all' || fe.unit.length > 0) commands.push(`(cd frontend && node scripts/gen-builtin-sources.mjs && node --test ${unit})`)
     if (fe.mode === 'all' || fe.dom.length > 0) commands.push(`(cd frontend && node scripts/test-dom.mjs ${dom})`)
   }
-  if (touchesFrontend({ changed: classified })) commands.push('(cd frontend && npm run build)')
+  if (touchesFrontend({ changed: classified })) commands.push('make bindings', '(cd frontend && npm run build)')
 
   const fallbacks = []
   if (go.mode === 'all' && go.reason !== 'native-test-cache') fallbacks.push({ trigger: go.reason, effect: 'full-go-suite' })
@@ -645,7 +646,10 @@ function execute(plan, { repo }) {
       step(`frontend DOM harnesses${dom === null ? ' (full)' : ` (${dom.length} files)`}`, 'node', ['scripts/test-dom.mjs', ...files], { cwd: frontend })
     }
   }
-  if (touchesFrontend(plan)) step('frontend build (warning-gated)', FE_BUILD.cmd, FE_BUILD.args, { cwd: frontend })
+  if (touchesFrontend(plan)) {
+    step('bindings', 'make', ['bindings', ...MAKE_ARGS], { cwd: src, env: { ...process.env, MAKEFLAGS: '' } })
+    step('frontend build (warning-gated)', FE_BUILD.cmd, FE_BUILD.args, { cwd: frontend })
+  }
   console.log(status === 0 ? '\ntest-select: OK (reduced selection — make test-full runs the complete suite)' : '\ntest-select: FAILED')
   return status
 }
