@@ -16,7 +16,7 @@ import (
 // heatEventsFixture seeds two career matches with kills, deaths-by-kill,
 // damage and grenade rows at varied positions and heights. Player 100 is ct,
 // 200 is t in both matches.
-func heatEventsFixture(t *testing.T) (*store.Store, []int64) {
+func heatEventsFixture(t testing.TB) (*store.Store, []int64) {
 	t.Helper()
 	st, err := store.Open(t.TempDir() + "/heatevents.db")
 	if err != nil {

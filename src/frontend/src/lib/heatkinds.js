@@ -138,6 +138,16 @@ export function isSideloadId(kind) {
   return typeof kind === 'string' && kind.startsWith('user:');
 }
 
+// zonesKindFromEvents — a zones kind declared by its events statement alone: the zone values are counted
+// from that statement's rows (per player and zone, with the all-players fold), and a zone's list shows the
+// same rows. The config has the zones shape with an empty sql; a zones kind with an sql keeps its own values.
+export function zonesKindFromEvents({ id, label, events, requiresCurrent = '' }) {
+  if (typeof events !== 'string' || events.trim() === '') {
+    throw new Error(`zones kind ${id}: an events statement is required`);
+  }
+  return { id, label, kind: 'zones', sql: '', events, requiresCurrent };
+}
+
 // sideloadDef — the definition the sideloaded read takes for one config, with the params the
 // view's own selectors supply. Labels travel only with a polar heatmap (the Go run refuses a
 // single-source kind that names them).
