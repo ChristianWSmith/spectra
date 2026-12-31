@@ -29,6 +29,7 @@ export { default as HeatmapCard } from './components/HeatmapCard.svelte';
 export { default as HeatControls } from './components/HeatControls.svelte';
 export { default as HeatmapScope } from './components/HeatmapScope.svelte';
 export { default as MapPicker } from './components/MapPicker.svelte';
+export { default as ZonesScope } from './components/ZonesScope.svelte';
 export { default as ZonesRadar } from './components/ZonesRadar.svelte';
 // The heat/zones shared control vocabulary: the kind groups and the Generate
 // filter/dirty-gate helpers the heatmap card and the three Zones panels compose

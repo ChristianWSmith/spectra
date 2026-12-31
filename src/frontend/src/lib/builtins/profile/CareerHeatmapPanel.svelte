@@ -3,7 +3,7 @@
   // The composition is the shared heatmap scope; the panel owns only its map control (the profile
   // scope does not reach it). The map is required, so Generate waits until one is picked, and the
   // card's region drill lists the picked map's events.
-  import { reportSlot, settledValue, S, HeatmapScope, MapPicker, progressive, whileCurrent } from 'spectra/helpers';
+  import { reportSlot, settledValue, HeatmapScope, MapPicker, progressive, whileCurrent } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);

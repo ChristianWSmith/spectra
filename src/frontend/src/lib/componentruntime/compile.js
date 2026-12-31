@@ -399,6 +399,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     sideloadId: 'from heatkinds.js: the selector id of a sideloaded kind (user:<id>)',
     sideloadControls: 'from heatkinds.js: the selector groups and labels of a list of sideloaded kind configs, for HeatControls’ kinds and ZonesRadar',
     HeatmapScope: 'the heatmap scope: the one composition every heatmap built-in declares ({ kind: match|map|career, ... }); content only (a component)',
+    ZonesScope: 'the zones scope: the one composition every Zones built-in declares ({ kind: match|map|career, ... }); content only (a component)',
     MapPicker: 'the map picker of a pooled heatmap or zones view: all or one map, bound to the host (a component)',
     HeatControls: 'the ONE control group of a heat surface: kind, side at round, team, player, rounds from/to and floor fields, bound to the host (a component)',
     ZonesRadar: 'the Zones radar: the active zone set drawn over the map pack, each zone filled at its figure and labelled with its name and figure, plus its text list (a component)',
