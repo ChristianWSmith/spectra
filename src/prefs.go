@@ -112,6 +112,10 @@ const (
 	// Both are read and written only by annotator.go; annotation documents are keyed by the UUID.
 	prefsAnnotatorUUIDKey     = "annotator_uuid"
 	prefsAnnotatorNicknameKey = "annotator_nickname"
+
+	// prefsAudioInputKey is the capture device voice notes and the settings test record from ("" is
+	// the system default). Read and written only by voicenoteservice.go.
+	prefsAudioInputKey = "audio_input_device"
 )
 
 // prefsFilename returns the path of the on-disk prefs file, creating the

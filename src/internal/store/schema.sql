@@ -1602,10 +1602,10 @@ CREATE TABLE IF NOT EXISTS annotation_records (
 	FOREIGN KEY (match_hash, annotator_uuid) REFERENCES annotation_documents(match_hash, annotator_uuid) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_annotation_records_tick ON annotation_records(match_hash, tick);
--- Annotation media: the pictures a note carries, stored on disk under the annotations directory
--- and named by the SHA-256 of their normalised bytes (sha256 is that name). A row is one file; the
--- bytes are never in SQLite. kind is 'image' today; voice notes will use the same rows. A row with
--- no refs older than the grace period is swept (its file goes with it).
+-- Annotation media: the pictures and voice notes a note carries, stored on disk under the annotations
+-- directory and named by the SHA-256 of their bytes (sha256 is that name). A row is one file; the
+-- bytes are never in SQLite. kind is 'image' (normalised picture) or 'audio' (a 16 kHz mono WAV, the
+-- voice note). A row with no refs older than the grace period is swept (its file goes with it).
 CREATE TABLE IF NOT EXISTS annotation_media (
 	sha256 TEXT PRIMARY KEY,
 	kind TEXT NOT NULL,
@@ -1615,16 +1615,18 @@ CREATE TABLE IF NOT EXISTS annotation_media (
 	height INTEGER NOT NULL,
 	created_at DATETIME NOT NULL
 );
--- One row per image slot of a record: slot is the image's position in the note, from 0. The
--- refs go with their record (the record's FK cascades), so an edit that drops an image and a
--- delete of the note both remove the ref.
+-- One row per media slot of a record: kind is the file's kind ('image' or 'audio', the same as its
+-- annotation_media row) and slot its position among that kind in the note, from 0. The refs go with
+-- their record (the record's FK cascades), so an edit that drops a file and a delete of the note
+-- both remove the ref.
 CREATE TABLE IF NOT EXISTS annotation_media_refs (
 	sha256 TEXT NOT NULL REFERENCES annotation_media(sha256),
 	match_hash TEXT NOT NULL,
 	annotator_uuid TEXT NOT NULL,
 	record_id TEXT NOT NULL,
+	kind TEXT NOT NULL,
 	slot INTEGER NOT NULL,
-	PRIMARY KEY (match_hash, annotator_uuid, record_id, slot),
+	PRIMARY KEY (match_hash, annotator_uuid, record_id, kind, slot),
 	FOREIGN KEY (match_hash, annotator_uuid, record_id) REFERENCES annotation_records(match_hash, annotator_uuid, record_id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_annotation_media_refs_sha ON annotation_media_refs(sha256);

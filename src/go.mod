@@ -6,6 +6,7 @@ require (
 	github.com/adrg/xdg v0.5.3
 	github.com/gen2brain/webp v0.6.4
 	github.com/golang/geo v0.0.0-20261228182908-cd414c00e9d0
+	github.com/jfreymuth/pulse v0.1.3
 	github.com/klauspost/compress v1.21.0
 	github.com/markus-wa/demoinfocs-golang/v6 v6.0.0-rc.2
 	github.com/pierrec/lz4/v4 v4.2.0

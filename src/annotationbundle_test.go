@@ -28,10 +28,10 @@ func bundleTestNotes(t *testing.T, content string) (*AnnotationService, *Annotat
 		t.Fatalf("Ingest: %v", err)
 	}
 	svc := &AnnotationService{st: st, kvs: kvs, pics: media}
-	if _, err := svc.SaveAnnotationRecord(id, "", 100, "first", annotationTestMarks, []string{pic.SHA256}); err != nil {
+	if _, err := svc.SaveAnnotationRecord(id, "", 100, "first", annotationTestMarks, []string{pic.SHA256}, nil); err != nil {
 		t.Fatalf("save first: %v", err)
 	}
-	if _, err := svc.SaveAnnotationRecord(id, "", 200, "", "[]", []string{pic.SHA256}); err != nil {
+	if _, err := svc.SaveAnnotationRecord(id, "", 200, "", "[]", []string{pic.SHA256}, nil); err != nil {
 		t.Fatalf("save second: %v", err)
 	}
 	return svc, media, id, pic.SHA256

@@ -43,7 +43,7 @@ func TestAnnotationServiceSaveNeedsANickname(t *testing.T) {
 	ev := &annotationEvents{}
 	svc := &AnnotationService{st: st, kvs: testPrefs(t), emit: ev.emit}
 
-	_, err := svc.SaveAnnotationRecord(id, "", 100, "a note", "[]", nil)
+	_, err := svc.SaveAnnotationRecord(id, "", 100, "a note", "[]", nil, nil)
 	if err == nil || err.Error() != "nickname_required" {
 		t.Fatalf("save without a nickname = %v, want nickname_required", err)
 	}
@@ -57,7 +57,7 @@ func TestAnnotationServiceSaveNeedsANickname(t *testing.T) {
 	if _, err := (&AppService{kvs: svc.kvs}).SetAnnotatorNickname("Ann"); err != nil {
 		t.Fatalf("SetAnnotatorNickname: %v", err)
 	}
-	rec, err := svc.SaveAnnotationRecord(id, "", 100, "a note", annotationTestMarks, nil)
+	rec, err := svc.SaveAnnotationRecord(id, "", 100, "a note", annotationTestMarks, nil, nil)
 	if err != nil {
 		t.Fatalf("save with a nickname: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestAnnotationServiceNoticeNamesEveryCopy(t *testing.T) {
 		t.Fatalf("SetAnnotatorNickname: %v", err)
 	}
 
-	rec, err := svc.SaveAnnotationRecord(dem, "", 5, "shared", "[]", nil)
+	rec, err := svc.SaveAnnotationRecord(dem, "", 5, "shared", "[]", nil, nil)
 	if err != nil {
 		t.Fatalf("save: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestAnnotationServiceRefusesAnUnidentifiedMatch(t *testing.T) {
 	if _, err := (&AppService{kvs: svc.kvs}).SetAnnotatorNickname("Ann"); err != nil {
 		t.Fatalf("SetAnnotatorNickname: %v", err)
 	}
-	if _, err := svc.SaveAnnotationRecord(id, "", 1, "x", "[]", nil); err == nil || err.Error() != "match_unidentified" {
+	if _, err := svc.SaveAnnotationRecord(id, "", 1, "x", "[]", nil, nil); err == nil || err.Error() != "match_unidentified" {
 		t.Fatalf("save on an unidentified match = %v, want match_unidentified", err)
 	}
 	if _, err := svc.GetMatchAnnotations(id); err == nil || err.Error() != "match_unidentified" {

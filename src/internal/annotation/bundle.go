@@ -20,10 +20,10 @@ import (
 //	                match_hash, annotator {uuid, nickname}, document {created_at, updated_at},
 //	                entries [{name, sha256, size, mime?}] for every other entry
 //	document.json   records [{id, tick, commentary, marks, images [{sha256, mime, width, height}],
-//	                created_at, updated_at}] in tick order; a record's text, marks and picture
-//	                references travel together
-//	media/<sha256>  one entry per distinct picture, its normalised bytes; a picture held by
-//	                several notes is stored once
+//	                audio [{sha256, mime, width, height}], created_at, updated_at}] in tick order;
+//	                a record's text, marks and media references travel together
+//	media/<sha256>  one entry per distinct picture or voice note, its normalised bytes (a voice
+//	                note's mime is AudioMime); a file held by several notes is stored once
 //
 // The manifest is the last entry written, so it can list every entry with its size and SHA-256.
 // Import validates the archive from the manifest alone (see the bundle tests for the reader).
@@ -59,14 +59,15 @@ type BundleImage struct {
 	Height int    `json:"height"`
 }
 
-// BundleRecord is one moment: its tick, its text, its marks (the canonical marks array as JSON)
-// and its pictures.
+// BundleRecord is one moment: its tick, its text, its marks (the canonical marks array as JSON),
+// its pictures and its voice notes.
 type BundleRecord struct {
 	ID         string          `json:"id"`
 	Tick       int             `json:"tick"`
 	Commentary string          `json:"commentary"`
 	Marks      json.RawMessage `json:"marks"`
 	Images     []BundleImage   `json:"images"`
+	Audio      []BundleImage   `json:"audio"`
 	CreatedAt  time.Time       `json:"created_at"`
 	UpdatedAt  time.Time       `json:"updated_at"`
 }
@@ -125,6 +126,12 @@ func WriteBundle(w io.Writer, src BundleSource) error {
 		if len(doc.Records[i].Marks) == 0 {
 			doc.Records[i].Marks = json.RawMessage("[]")
 		}
+		if doc.Records[i].Images == nil {
+			doc.Records[i].Images = []BundleImage{}
+		}
+		if doc.Records[i].Audio == nil {
+			doc.Records[i].Audio = []BundleImage{}
+		}
 	}
 	docBytes, err := json.Marshal(doc)
 	if err != nil {
@@ -140,12 +147,12 @@ func WriteBundle(w io.Writer, src BundleSource) error {
 
 	seen := map[string]bool{}
 	for _, rec := range src.Records {
-		for _, img := range rec.Images {
-			if seen[img.SHA256] {
+		for _, media := range append(append([]BundleImage{}, rec.Images...), rec.Audio...) {
+			if seen[media.SHA256] {
 				continue
 			}
-			seen[img.SHA256] = true
-			entry, err := writeMediaEntry(zw, src, img)
+			seen[media.SHA256] = true
+			entry, err := writeMediaEntry(zw, src, media)
 			if err != nil {
 				return err
 			}

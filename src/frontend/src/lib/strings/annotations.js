@@ -20,6 +20,12 @@ export const annotations = {
   imageAnimated: 'Animated images are not supported. Save a still image instead.',
   imageNotFound: 'That image is no longer kept. Add it again.',
   imageAddFailed: "Couldn't add the image.",
+  audioUnreadable: "That recording couldn't be read.",
+  audioNotFound: 'That recording is no longer kept. Record it again.',
+  voiceStartFailed: "Couldn't start recording.",
+  voiceStopFailed: "Couldn't save the recording.",
+  voiceUnavailable: 'Recording is not available on this computer.',
+  voiceFellBack: 'Microphone not connected. Recording from the default input.',
   saveFailed: "Couldn't save the note.",
   deleteFailed: "Couldn't delete the note.",
   loadFailed: "Couldn't load the notes.",
@@ -45,6 +51,20 @@ export const annotations = {
   imageOpen: 'Open image',
   imageLarge: 'Image',
   imageClose: 'Close picture',
+
+  // voice notes: recording in the editor and playback on a note
+  voiceNote: 'Voice note',
+  voiceRecording: 'Recording',
+  voiceStop: 'Stop recording',
+  voiceDiscard: 'Discard recording',
+  voiceLevel: 'Input level',
+  voicePlay: 'Play voice note',
+  voicePause: 'Pause voice note',
+  voiceRemove: 'Remove voice note',
+  voiceAdded: 'Voice note',
+  voicePlayFailed: "Couldn't play that voice note.",
+  voiceNoteCount: 'Voice notes',
+  voiceOnly: 'Voice note only',
 
   // moments
   momentWarmup: 'Warmup',

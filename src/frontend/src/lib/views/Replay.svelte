@@ -46,6 +46,7 @@
   import { startVideoExportJob, runInExportWindow, cancelJobAtFrame } from '../replay/exportjob.js';
   import { openImageElement } from '../replay/exportCallout.js';
   import { getMatchAnnotations, imageUrl } from '../annotations/api.js';
+  import { stopReplayAudioNotes } from '../annotations/voice.js';
   import { compareRecords } from '../annotations/records.js';
   import { createAnalysisGate } from '../replay/analysisGate.js';
   import { readExportWindowRequest } from '../replay/exportwindow.js';
@@ -2989,7 +2990,11 @@
     offChange = engine.onChange((st) => probeTimed('onChange.total', () => {
       uiFrame = st.frame;
       uiTick = st.tick;
-      if (st.playing && !uiPlaying) hideAfterNoteResume();
+      if (st.playing && !uiPlaying) {
+        hideAfterNoteResume();
+        // The replay's playback ends any voice note playing and any recording (device released).
+        stopReplayAudioNotes();
+      }
       uiPlaying = st.playing;
       uiSpeed = st.speed;
       uiFollow = st.followSlot;

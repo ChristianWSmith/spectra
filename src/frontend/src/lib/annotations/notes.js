@@ -21,6 +21,11 @@ export function imagesOf(record) {
   return Array.isArray(record?.images) ? record.images : [];
 }
 
+// audioOf(record) is a note's voice notes in order ([] when it has none).
+export function audioOf(record) {
+  return Array.isArray(record?.audio) ? record.audio : [];
+}
+
 // imageAltText(n, total) is the alt text of the n-th of total images: "Image 1 of 3".
 export function imageAltText(n, total) {
   return fill(T.imageAlt, { n, total });

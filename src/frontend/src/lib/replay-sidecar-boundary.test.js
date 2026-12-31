@@ -57,6 +57,10 @@ const SERVICE_RATCHET = {
   deleteOtherAnnotationDocument: { wave: 'allowed', reason: 'deletes another annotator notes on a match, from the notes panel (annotation service)' },
   exportAnnotationBundle: { wave: 'allowed', reason: 'writes the signed-in install notes on a match to a file the owner picked (annotation service)' },
   getAnnotatorIdentity: { wave: 'allowed', reason: 'the install annotator nickname and id (app prefs)' },
+  startVoiceNote: { wave: 'allowed', reason: 'starts a voice note recording from the input device (voice service, capture source); no data read' },
+  stopVoiceNote: { wave: 'allowed', reason: 'ends a voice note recording and stores it as an annotation media file (voice service); no data read' },
+  discardRecording: { wave: 'allowed', reason: 'drops the recording in progress and releases the device (voice service); no data read' },
+  getRecordingStatus: { wave: 'allowed', reason: 'the recorder state (elapsed, level) of the running recording (voice service); no data read' },
   setAnnotatorNickname: { wave: 'allowed', reason: 'stores the annotator nickname (app prefs)' },
   getReplayMeta: { wave: 'allowed', reason: 'replay meta from the sidecar meta.json alone (match facts, roster, rounds)' },
   saveExport: { wave: 'allowed', reason: 'native save dialog glue (save.js); Go streams the URL through app HTTP routes, no DB read' },
@@ -104,6 +108,8 @@ const FETCH_RATCHET = {
   'src/lib/views/Replay.svelte': { head: '/api/probe/', reason: 'dev-only export probe routes (probesink.go), off unless ?probe=1' },
   // A note's picture upload: a write of the install's own image, normalised by the Go side (not a data read).
   'src/lib/annotations/api.js': { head: '/api/annotation-media/', reason: 'uploads a note picture (POST, the Go side normalises it); the picture is shown by its <img> src' },
+  // A voice note's bytes, fetched by hash to decode with WebAudio (GET, the install's own stored recording).
+  'src/lib/annotations/voice.js': { head: '/api/annotation-media/', reason: 'fetches a stored voice note by hash (GET) to decode and play it; the bytes are the install\'s own recording' },
 };
 
 // ---- module walk -----------------------------------------------------------

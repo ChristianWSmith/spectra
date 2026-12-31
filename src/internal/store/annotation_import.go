@@ -38,6 +38,7 @@ type AnnotationImportRecord struct {
 	Commentary string
 	Marks      string
 	Images     []string
+	Audio      []string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 }
@@ -166,7 +167,7 @@ func applyAnnotationImport(tx *sql.Tx, p *annotationImportPayload) error {
 			p.MatchHash, p.AnnotatorUUID, r.ID, r.Tick, r.Commentary, r.Marks, r.CreatedAt, r.UpdatedAt); err != nil {
 			return fmt.Errorf("couldn't import the notes: %w", err)
 		}
-		if err := replaceRecordRefs(tx, p.MatchHash, p.AnnotatorUUID, r.ID, r.Images); err != nil {
+		if err := replaceRecordRefs(tx, p.MatchHash, p.AnnotatorUUID, r.ID, r.Images, r.Audio); err != nil {
 			return fmt.Errorf("couldn't import the notes: %w", err)
 		}
 	}

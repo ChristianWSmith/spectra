@@ -31,10 +31,12 @@ var (
 	bundleSHA  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
-// StagedPicture is one picture of a validated bundle, normalised and written into the staging
-// directory under its new name (SHA256). Path is that file.
+// StagedPicture is one file of a validated bundle: a picture, normalised, or a voice note, checked
+// and kept as it is. Kind is 'image' or 'audio' (the annotation_media kinds). It is written into
+// the staging directory under its SHA256, the name it is stored under. Path is that file.
 type StagedPicture struct {
 	SHA256 string
+	Kind   string
 	Mime   string
 	Width  int
 	Height int
@@ -50,6 +52,7 @@ type StagedRecord struct {
 	Commentary string
 	Marks      string
 	Images     []string
+	Audio      []string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 }
@@ -140,7 +143,7 @@ func StageBundle(bundlePath, dir string) (*StagedBundle, error) {
 		if f.UncompressedSize64 != uint64(e.Size) {
 			return nil, invalid("picture %q has the wrong size", name)
 		}
-		p, err := stagePicture(f, e, dir)
+		p, err := stageFile(f, e, dir)
 		if err != nil {
 			return nil, err
 		}
@@ -166,7 +169,7 @@ func StageBundle(bundlePath, dir string) (*StagedBundle, error) {
 	}
 	used := map[string]bool{}
 	for _, r := range records {
-		for _, sha := range r.Images {
+		for _, sha := range append(append([]string{}, r.Images...), r.Audio...) {
 			used[sha] = true
 		}
 	}
@@ -235,6 +238,15 @@ func readVerified(f *zip.File, e BundleEntry) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// stageFile dispatches one picture or voice note on its manifest mime: a voice note is checked as
+// a WAV file, anything else goes through the picture pipeline. Image Normalize never sees audio.
+func stageFile(f *zip.File, e BundleEntry, dir string) (StagedPicture, error) {
+	if e.Mime == AudioMime {
+		return stageAudio(f, e, dir)
+	}
+	return stagePicture(f, e, dir)
+}
+
 // stagePicture copies one picture to dir, verifies it, normalises it and writes the normalised
 // bytes under their new hash.
 func stagePicture(f *zip.File, e BundleEntry, dir string) (StagedPicture, error) {
@@ -253,7 +265,46 @@ func stagePicture(f *zip.File, e BundleEntry, dir string) (StagedPicture, error)
 	if err := os.WriteFile(dst, pic.Bytes, 0o600); err != nil {
 		return StagedPicture{}, fmt.Errorf("couldn't import the notes: %w", err)
 	}
-	return StagedPicture{SHA256: pic.SHA256, Mime: pic.Mime, Width: pic.Width, Height: pic.Height, Size: len(pic.Bytes), Path: dst}, nil
+	return StagedPicture{SHA256: pic.SHA256, Kind: "image", Mime: pic.Mime, Width: pic.Width, Height: pic.Height, Size: len(pic.Bytes), Path: dst}, nil
+}
+
+// stageAudio copies one voice note to dir, streamed and hashed as it goes (no length limit), and
+// checks it against the WAV layout and the manifest's size and hash. It is kept byte for byte.
+func stageAudio(f *zip.File, e BundleEntry, dir string) (StagedPicture, error) {
+	rc, err := f.Open()
+	if err != nil {
+		return StagedPicture{}, invalid("entry %q cannot be opened", e.Name)
+	}
+	defer func() { _ = rc.Close() }()
+	tmp, err := os.CreateTemp(dir, ".audio-*")
+	if err != nil {
+		return StagedPicture{}, fmt.Errorf("couldn't import the notes: %w", err)
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(rc, e.Size+1))
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return StagedPicture{}, invalid("entry %q cannot be read", e.Name)
+	}
+	if n != e.Size || hex.EncodeToString(h.Sum(nil)) != e.SHA256 {
+		return StagedPicture{}, invalid("entry %q does not match the manifest", e.Name)
+	}
+	in, err := os.Open(tmp.Name())
+	if err != nil {
+		return StagedPicture{}, fmt.Errorf("couldn't import the notes: %w", err)
+	}
+	defer func() { _ = in.Close() }()
+	if _, err := ReadWAVHead(in, n); err != nil {
+		return StagedPicture{}, invalid("voice note %q is not a valid recording", e.Name)
+	}
+	dst := filepath.Join(dir, e.SHA256)
+	if err := os.Rename(tmp.Name(), dst); err != nil {
+		return StagedPicture{}, fmt.Errorf("couldn't import the notes: %w", err)
+	}
+	return StagedPicture{SHA256: e.SHA256, Kind: "audio", Mime: AudioMime, Size: int(n), Path: dst}, nil
 }
 
 // decodeManifest parses manifest.json and checks its own fields. Unknown fields are refused.
@@ -325,15 +376,22 @@ func stageRecords(data []byte, pictures map[string]StagedPicture) ([]StagedRecor
 			return nil, invalid("record %d has invalid marks", i)
 		}
 		rec := StagedRecord{ID: r.ID, Tick: r.Tick, Commentary: commentary, Marks: string(encoded),
-			Images: []string{}, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+			Images: []string{}, Audio: []string{}, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 		for _, img := range r.Images {
 			p, ok := pictures[img.SHA256]
-			if !ok {
+			if !ok || p.Kind != "image" {
 				return nil, invalid("record %d names a picture the bundle does not hold", i)
 			}
 			rec.Images = append(rec.Images, p.SHA256)
 		}
-		if err := CheckRecordContent(commentary, marks, len(rec.Images)); err != nil {
+		for _, a := range r.Audio {
+			p, ok := pictures[a.SHA256]
+			if !ok || p.Kind != "audio" {
+				return nil, invalid("record %d names a voice note the bundle does not hold", i)
+			}
+			rec.Audio = append(rec.Audio, p.SHA256)
+		}
+		if err := CheckRecordContent(commentary, marks, len(rec.Images), len(rec.Audio)); err != nil {
 			return nil, invalid("record %d is empty", i)
 		}
 		out = append(out, rec)

@@ -452,6 +452,8 @@ func main() {
 	app.RegisterService(application.NewService(&ComponentService{st: st}))
 	app.RegisterService(application.NewService(&UtilityService{st: st}))
 	app.RegisterService(application.NewService(&AnnotationService{st: st, kvs: kvs, emit: appEmit(app), pics: annotationMedia}))
+	voiceNotes := NewVoiceNoteService(kvs, annotationMedia)
+	app.RegisterService(application.NewService(voiceNotes))
 	// The picture sweep runs once at startup, off the startup path.
 	go func() {
 		if err := annotationMedia.Sweep(time.Now()); err != nil {
@@ -507,6 +509,7 @@ func main() {
 		avatarSvc.Close,             // context cancel + <-done
 		analyticsSvc.StopBackground, // refuses new batches, waits for the running member
 		metricsSvc.CancelAllRuns,    // interrupts every running statement
+		voiceNotes.Close,            // drops a recording in progress and releases the device
 	}
 	gate.busy = func() bool {
 		return imp.Busy() || analyticsSvc.backgroundBusy() || metricsSvc.anyRunsRunning()
