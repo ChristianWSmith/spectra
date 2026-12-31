@@ -3,6 +3,7 @@ package metrics
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -57,7 +58,12 @@ const (
 var positionsRequired = []string{"match_id", "round", "x", "y", "subject_key"}
 
 // userScopeBinds are the binds a scope can supply, the metric machinery's names (raw.go).
-var userScopeBinds = []string{rawBindMatch, rawBindSteam, rawBindWindow, rawBindMap, rawBindSide, rawBindMapName}
+var userScopeBinds = []string{rawBindMatch, rawBindMatchIDs, rawBindSteam, rawBindWindow, rawBindMap, rawBindSide, rawBindMapName}
+
+// rawBindMatchIDs is the scope's match set as a JSON array of match ids, the same set the
+// built-in read of the scope pools. A statement reads it as
+// match_id IN (SELECT value FROM json_each(:match_ids)).
+const rawBindMatchIDs = ":match_ids"
 
 // userParamRe is the shape of a param name a component supplies (a SQL bind without its colon).
 var userParamRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
@@ -83,6 +89,7 @@ func (sc UserScope) binds(positions bool) map[string]bool {
 	if positions {
 		out[rawBindMatch] = true
 	}
+	out[rawBindMatchIDs] = true
 	return out
 }
 
@@ -98,10 +105,13 @@ func (sc UserScope) bindsText(positions bool) string {
 
 // value is the value of one scope bind: matchID is the match a per-match run reads (the match
 // scope's own match is passed in as it).
-func (sc UserScope) value(bind string, matchID int64) any {
+func (sc UserScope) value(bind string, matchID int64, matchIDs []int64) any {
 	switch bind {
 	case rawBindMatch:
 		return matchID
+	case rawBindMatchIDs:
+		b, _ := json.Marshal(matchIDs)
+		return string(b)
 	case rawBindSteam:
 		return sc.SteamID
 	case rawBindWindow:
@@ -144,7 +154,7 @@ func GateUserSQL(expr string, params []string, sc UserScope, positions bool) (Ga
 			continue
 		}
 		if b == rawBindMatch {
-			return Gate{}, gateErr(0, "bind :match_id isn't available to a zones kind in a %s view: a zones statement runs once for its whole scope", sc.Kind), nil
+			return Gate{}, gateErr(0, "bind :match_id isn't available to a zones kind in a %s view: a zones statement runs once for its whole scope, so select the scope's matches with :match_ids", sc.Kind), nil
 		}
 		if slices.Contains(userScopeBinds, b) {
 			return Gate{}, gateErr(0, "bind %s isn't available in a %s view (%s)", b, sc.Kind, sc.bindsText(positions)), nil
@@ -160,7 +170,7 @@ func GateUserSQL(expr string, params []string, sc UserScope, positions bool) (Ga
 // userArgs supplies a gated statement's binds: a scope bind takes the scope's value (matchID for
 // :match_id), and every other bind is the param of that name. A param must be text, a number or
 // a flag.
-func userArgs(g Gate, sc UserScope, matchID int64, params map[string]any) ([]any, error) {
+func userArgs(g Gate, sc UserScope, matchID int64, matchIDs []int64, params map[string]any) ([]any, error) {
 	seen := map[string]bool{}
 	var args []any
 	for _, b := range g.Binds {
@@ -169,7 +179,7 @@ func userArgs(g Gate, sc UserScope, matchID int64, params map[string]any) ([]any
 		}
 		seen[b] = true
 		if slices.Contains(userScopeBinds, b) {
-			args = append(args, sql.Named(strings.TrimPrefix(b, ":"), sc.value(b, matchID)))
+			args = append(args, sql.Named(strings.TrimPrefix(b, ":"), sc.value(b, matchID, matchIDs)))
 			continue
 		}
 		name := strings.TrimPrefix(b, ":")
@@ -203,12 +213,12 @@ func paramNames(params map[string]any) []string {
 
 // positionsExpanded gates a positions statement and returns its run form: the user gate, and a
 // run with no rows that reads the column names back (a missing required column refuses on save).
-func positionsExpanded(ctx context.Context, st *store.Store, expr string, sc UserScope, params map[string]any) (Gate, *GateError, error) {
+func positionsExpanded(ctx context.Context, st *store.Store, expr string, sc UserScope, matchIDs []int64, params map[string]any) (Gate, *GateError, error) {
 	g, perr, err := GateUserSQL(expr, paramNames(params), sc, true)
 	if err != nil || perr != nil {
 		return Gate{}, perr, err
 	}
-	args, err := userArgs(g, sc, 0, params)
+	args, err := userArgs(g, sc, 0, matchIDs, params)
 	if err != nil {
 		return Gate{}, gateErr(0, "%s", err.Error()), nil
 	}
@@ -234,8 +244,8 @@ func positionsExpanded(ctx context.Context, st *store.Store, expr string, sc Use
 }
 
 // CheckPositionsSave gates a positions statement in its scope with the params it will run under.
-func CheckPositionsSave(ctx context.Context, st *store.Store, expr string, sc UserScope, params map[string]any) (*GateError, error) {
-	_, perr, err := positionsExpanded(ctx, st, expr, sc, params)
+func CheckPositionsSave(ctx context.Context, st *store.Store, expr string, sc UserScope, matchIDs []int64, params map[string]any) (*GateError, error) {
+	_, perr, err := positionsExpanded(ctx, st, expr, sc, matchIDs, params)
 	return perr, err
 }
 
@@ -251,7 +261,7 @@ func CheckUserZones(expr string, sc UserScope, params map[string]any) (*GateErro
 // match_id is the test). Rows with a NULL x or y are not plotted and are dropped; a non-finite
 // or negative weight, or a non-numeric coordinate, refuses the run.
 func RunPositions(ctx context.Context, st *store.Store, expr string, sc UserScope, matchIDs []int64, params map[string]any) ([]PositionRow, error) {
-	g, perr, err := positionsExpanded(ctx, st, expr, sc, params)
+	g, perr, err := positionsExpanded(ctx, st, expr, sc, matchIDs, params)
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +282,7 @@ func RunPositions(ctx context.Context, st *store.Store, expr string, sc UserScop
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		args, err := userArgs(g, sc, id, params)
+		args, err := userArgs(g, sc, id, matchIDs, params)
 		if err != nil {
 			return nil, err
 		}
@@ -292,7 +302,7 @@ func RunPositions(ctx context.Context, st *store.Store, expr string, sc UserScop
 // RunUserZones runs a zones statement once for its scope and returns its rows as a metric's rows
 // (subject_key, dim, value), validated the way a metric run validates them. The rows are the
 // statement's own: a zones statement is never run per match, so nothing is summed or averaged.
-func RunUserZones(ctx context.Context, st *store.Store, expr string, sc UserScope, params map[string]any) ([]store.RawMetricRow, error) {
+func RunUserZones(ctx context.Context, st *store.Store, expr string, sc UserScope, matchIDs []int64, params map[string]any) ([]store.RawMetricRow, error) {
 	g, perr, err := GateUserSQL(expr, paramNames(params), sc, false)
 	if err != nil {
 		return nil, err
@@ -300,7 +310,7 @@ func RunUserZones(ctx context.Context, st *store.Store, expr string, sc UserScop
 	if perr != nil {
 		return nil, errors.New(perr.Message)
 	}
-	args, err := userArgs(g, sc, sc.MatchID, params)
+	args, err := userArgs(g, sc, sc.MatchID, matchIDs, params)
 	if err != nil {
 		return nil, err
 	}

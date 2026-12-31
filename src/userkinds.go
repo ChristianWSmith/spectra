@@ -99,11 +99,11 @@ func (s *UserKindService) GetUserHeatmap(sc metrics.UserScope, def UserKindDef, 
 	if err != nil {
 		return HeatmapGrid{}, err
 	}
-	if err := s.gateAll(ctx, sc, def); err != nil {
-		return HeatmapGrid{}, err
-	}
 	ids, err := s.scopeMatchIDs(sc, true)
 	if err != nil {
+		return HeatmapGrid{}, err
+	}
+	if err := s.gateAll(ctx, sc, ids, def); err != nil {
 		return HeatmapGrid{}, err
 	}
 	if sc.Kind == metrics.UserScopeCareer {
@@ -139,13 +139,14 @@ func (s *UserKindService) GetUserZoneValues(sc metrics.UserScope, def UserKindDe
 	if err != nil {
 		return nil, err
 	}
-	if err := s.gateAll(ctx, sc, def); err != nil {
+	ids, err := s.scopeMatchIDs(sc, false)
+	if err != nil {
 		return nil, err
 	}
-	if _, err := s.scopeMatchIDs(sc, false); err != nil {
+	if err := s.gateAll(ctx, sc, ids, def); err != nil {
 		return nil, err
 	}
-	rows, err := metrics.RunUserZones(ctx, s.st, def.Positive, sc, def.Params)
+	rows, err := metrics.RunUserZones(ctx, s.st, def.Positive, sc, ids, def.Params)
 	if err != nil {
 		return nil, err
 	}
@@ -227,9 +228,9 @@ func userKindStatements(def UserKindDef) []string {
 }
 
 // gateAll refuses the run when any statement fails its gate.
-func (s *UserKindService) gateAll(ctx context.Context, sc metrics.UserScope, def UserKindDef) error {
+func (s *UserKindService) gateAll(ctx context.Context, sc metrics.UserScope, ids []int64, def UserKindDef) error {
 	for _, expr := range userKindStatements(def) {
-		perr, err := s.gate(ctx, def.Kind, expr, sc, def.Params)
+		perr, err := s.gate(ctx, def.Kind, expr, sc, ids, def.Params)
 		if err != nil {
 			return err
 		}
@@ -242,12 +243,12 @@ func (s *UserKindService) gateAll(ctx context.Context, sc metrics.UserScope, def
 
 // gate is one statement's gate: the component read gate (no stored-value table named), then
 // the positions shape for a heatmap or the metric gate for a zones statement.
-func (s *UserKindService) gate(ctx context.Context, kind, expr string, sc metrics.UserScope, params map[string]any) (*metrics.GateError, error) {
+func (s *UserKindService) gate(ctx context.Context, kind, expr string, sc metrics.UserScope, ids []int64, params map[string]any) (*metrics.GateError, error) {
 	if err := store.ValidateComponentReadSQL(expr); err != nil {
 		return &metrics.GateError{Message: err.Error()}, nil
 	}
 	if kind == UserKindHeatmap {
-		return metrics.CheckPositionsSave(ctx, s.st, expr, sc, params)
+		return metrics.CheckPositionsSave(ctx, s.st, expr, sc, ids, params)
 	}
 	return metrics.CheckUserZones(expr, sc, params)
 }

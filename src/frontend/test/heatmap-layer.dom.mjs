@@ -140,6 +140,7 @@ try {
 // read the draw's DESTINATION rectangle (imageArgs — the scaled and
 // translated draw the view applies).
 const draws = [];
+globalThis.__puts = [];
 const imageArgs = [];
 // The plain backdrop of a map without a picture (fillNoPicture): its fillStyle and rect.
 const backdrops = [];
@@ -173,7 +174,9 @@ function makeCtx() {
     createImageData(w, h) {
       return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
     },
-    putImageData() {},
+    putImageData(img) {
+      globalThis.__puts.push(img);
+    },
   };
 }
 dom.window.HTMLCanvasElement.prototype.getContext = function () {
@@ -1699,6 +1702,42 @@ console.log('V. the legend overlay: anchored to the radar wrap’s top-right, by
     'the card passes the legend no view state (no pz/transform in the HeatmapLayer children block)',
     layerBlockV.length > 0 && !/\bpz\b/.test(layerBlockV) && !/transform/.test(layerBlockV),
     layerBlockV.slice(0, 120),
+  );
+}
+
+console.log('M. a polar user grid is drawn signed: its negative cells paint only when the grid says so');
+// A user kind's grid has kind 'user', which is not a signed kind id, so the layer draws it
+// signed only because the grid carries signed (HeatmapGrid.signed, set on the polar path). Every
+// cell is negative, so a signed draw paints and an unsigned draw paints nothing.
+const mkUserGrid = (signed) => ({
+  kind: 'user',
+  signed,
+  w: 4,
+  h: 4,
+  max: 5,
+  samples: 100,
+  pad: 450,
+  minX: -50,
+  maxX: 50,
+  minY: -50,
+  maxY: 50,
+  cells: Array.from({ length: 16 }, () => -5),
+});
+const paintedAlpha = (img) => {
+  let n = 0;
+  for (let i = 3; i < img.data.length; i += 4) if (img.data[i] > 0) n++;
+  return n;
+};
+for (const signed of [true, false]) {
+  globalThis.__puts.length = 0;
+  globalThis.__setGrid(mkUserGrid(signed));
+  await sleep();
+  const last = globalThis.__puts[globalThis.__puts.length - 1];
+  const painted = last ? paintedAlpha(last) : -1;
+  check(
+    `a user grid with signed=${signed} paints ${signed ? 'its negative cells' : 'nothing for negative cells'}`,
+    signed ? painted > 0 : painted === 0,
+    String(painted),
   );
 }
 
