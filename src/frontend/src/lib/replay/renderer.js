@@ -479,6 +479,17 @@ export const DEATH_MARK = Object.freeze({
   strokeWidth: DEATH_STROKE_W,
   visible: DEATH_X_VISIBLE,
 });
+// The question mark's ink reaches this far from its anchor on every side: the hook's top and the
+// dot's bottom sit DEATH_X_HALF from the anchor, and the dark outline adds half its width. The
+// canvas clips anything past its edge, so the anchor is pinned this far inside it.
+const QUESTION_INK_HALF = DEATH_X_HALF + DEATH_OUTLINE_W / 2;
+// pinMarkInside(v, size) — the anchor coordinate v moved into [QUESTION_INK_HALF, size − QUESTION_INK_HALF],
+// so the whole question mark is on the canvas. A position already inside is returned unchanged.
+// The mark stays at the edge when its last-seen spot is off the canvas, so the dot is never cut.
+export function pinMarkInside(v, size) {
+  if (!(size > 2 * QUESTION_INK_HALF)) return size / 2;
+  return Math.min(Math.max(v, QUESTION_INK_HALF), size - QUESTION_INK_HALF);
+}
 
 // Plant/defuse PROGRESS ring (drawPlayers, after the follow ring): a
 // partial arc around the arming planter / defusing CT. The color names
@@ -5015,8 +5026,11 @@ export function createRenderer(
       const f0 = engine.frameForTick(Math.max(engine.firstTick, mark.tick));
       for (let f = f0, n = 0; f >= 0 && n < 256 && !pos; f--, n++) pos = playerPosAt(slot, f);
       if (!pos) continue;
-      const c = worldToScreen(pos.x, pos.y, pos.z, scr1);
-      if (c.x < -60 || c.y < -60 || c.x > cssW + 60 || c.y > cssH + 60) continue;
+      const w = worldToScreen(pos.x, pos.y, pos.z, scr1);
+      if (w.x < -60 || w.y < -60 || w.x > cssW + 60 || w.y > cssH + 60) continue;
+      // Pinned inside the canvas: a last-seen spot at or past the bottom edge would otherwise
+      // cut the dot, the lowest part of the mark, off the canvas.
+      const c = { x: pinMarkInside(w.x, cssW), y: pinMarkInside(w.y, cssH) };
       ctx.save();
       ctx.globalAlpha = mark.alpha;
       ctx.lineCap = 'round';

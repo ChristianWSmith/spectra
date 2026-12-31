@@ -103,6 +103,7 @@ import {
   trackVerts,
   flightPointAt,
   DEATH_MARK,
+  pinMarkInside,
 } from './replay/renderer.js';
 import { dropEvidenceAt, dropWindow, buildDropWindows } from './replay/drops.js';
 import { actionIntervals } from './replay/bomb.js';
@@ -3355,6 +3356,57 @@ test('last-seen question mark: the glyph takes the dead marker size and outline,
   assert.ok(hook, 'the hook arc (radius 4)');
   assert.ok(Math.abs(hook.args[0] - dot.args[0]) < 1e-6 && Math.abs(hook.args[1] - (dot.args[1] - 3)) < 1e-6, 'the mark is centred on the dot at its last-seen position');
   r.destroy();
+});
+
+test('question mark: pinned inside the canvas, so its dot at the bottom is never cut off', () => {
+  // The mark is drawn from the hook's centre (anchor = hook y + 3); its ink reaches the death X's
+  // half plus half the outline past the anchor, top and bottom. The camera is panned and the canvas
+  // height swept so the last-seen spot crosses the bottom edge; the drawn box is measured from the
+  // recorded hook arc at each step.
+  const ink = DEATH_MARK.half + DEATH_MARK.outlineWidth / 2;
+  let drawn = 0;
+  for (const H of [240, 300, 360, 420]) {
+    for (let pan = -400; pan <= 400; pan += 20) {
+      headlessGlobals();
+      const data = synthStore(1300, 2);
+      const engine = createEngine(data, 64);
+      const canvas = recordingCanvas(800, H);
+      const r = createRenderer(canvas, {
+        engine,
+        data,
+        players: [
+          { steamId: '1', name: 'alice', side: 'ct' },
+          { steamId: '2', name: 'bob', side: 't' },
+        ],
+      });
+      r.setVoices({ colors: ['#84C8ED', '#009A7D'] });
+      r.resize();
+      r.setCameraMode('free');
+      r.setTeamTint((slot) => (slot === 0 ? 'hidden' : 'shown'));
+      r.setEnemyRanges((slot) => (slot === 0 ? [{ start_tick: 100, end_tick: 200 }] : []));
+      if (pan) r.panBy(0, pan);
+      const mark = canvas.log.length;
+      engine.seekTick(201);
+      r.draw();
+      const hook = canvas.log.slice(mark).find((e) => e.op === 'arc' && e.args[2] === 4);
+      if (hook) {
+        drawn++;
+        const anchorY = hook.args[1] + 3;
+        assert.ok(anchorY - ink >= 0, `H=${H} pan=${pan}: the top ink ${anchorY - ink} is inside the canvas`);
+        assert.ok(anchorY + ink <= H, `H=${H} pan=${pan}: the bottom ink ${anchorY + ink} is inside the canvas`);
+      }
+      r.destroy();
+    }
+  }
+  assert.ok(drawn > 0, 'the sweep draws the mark');
+});
+
+test('pinMarkInside: a spot inside stays put; one past an edge is held a full ink half inside it', () => {
+  const ink = DEATH_MARK.half + DEATH_MARK.outlineWidth / 2;
+  assert.equal(pinMarkInside(100, 200), 100);
+  assert.equal(pinMarkInside(199, 200), 200 - ink);
+  assert.equal(pinMarkInside(-40, 200), ink);
+  assert.equal(pinMarkInside(5, 10), 5, 'a canvas too small to hold the mark centres it');
 });
 
 // bulletTops — the bullet tracer's TOP pass in the mask/direction test:
