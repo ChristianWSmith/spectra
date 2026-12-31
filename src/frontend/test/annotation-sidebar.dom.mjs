@@ -133,6 +133,16 @@ bindings.DialogService.SaveFile = (name, exts) => {
   bindings.calls.push({ method: 'SaveFile', args: [name, exts] });
   return picked;
 };
+let importPicked = '';
+let importPreview = null;
+let importRefusal = null;
+bindings.handlers.OpenBundle = () => importPicked;
+bindings.handlers.PreviewBundleImport = (matchId, path) => {
+  if (importRefusal) throw new Error(importRefusal);
+  return importPreview ?? { matchHash: 'h', annotator: { uuid: 'u2', nickname: 'Bo' }, ownAnnotator: false, exportedAt: '2026-12-30T10:00:00Z', recordCount: 2, pictureCount: 0, voiceCount: 0, localUpdatedAt: null, decision: 'new' };
+};
+bindings.handlers.CommitBundleImport = () => null;
+bindings.handlers.CancelBundleImport = () => null;
 bindings.handlers.ExportBundle = (matchId, path) => {
   if (exportRefusal) throw new Error(exportRefusal);
   return undefined;
@@ -865,6 +875,74 @@ console.log('Q3. draw mode: Draw while playing pauses, seeks to the moment and e
   await unmountPanel(qp);
 }
 
+
+console.log('I. import a notes file into the loaded match: preview, confirm, refusal writes nothing');
+{
+  records = [];
+  importPicked = '/in/notes.spectra-annot';
+  const mounted = await mountPanel();
+  const loadedId = callsOf('GetMatchAnnotations').at(-1)?.args[0];
+  check('Import is enabled with the match loaded', buttonByText('Import')?.disabled === false);
+
+  click(buttonByText('Import'));
+  await flush();
+  check('the file is previewed for the loaded match', callsOf('PreviewBundleImport').at(-1)?.args[0] === loadedId, JSON.stringify(callsOf('PreviewBundleImport').at(-1)?.args));
+  check('the preview names the annotator and the counts', $('.notes-import p')[0]?.textContent.includes('From Bo'), $('.notes-import p')[0]?.textContent);
+  check('a new file offers Import', $('.notes-import button').some((b) => b.textContent.trim() === 'Import'));
+
+  const commitsBefore = callsOf('CommitBundleImport').length;
+  click($('.notes-import button').find((b) => b.textContent.trim() === 'Import'));
+  await flush();
+  check('confirm commits to the loaded match', callsOf('CommitBundleImport').at(-1)?.args[0] === loadedId && callsOf('CommitBundleImport').length === commitsBefore + 1);
+  check('a finished import says so', $('[role="status"]').some((el) => el.textContent === 'Notes imported.'));
+  check('the preview closes after the import', $('.notes-import').length === 0);
+
+  importPreview = { matchHash: 'h', annotator: { uuid: 'u2', nickname: 'Bo' }, ownAnnotator: false, exportedAt: '2026-12-30T10:00:00Z', recordCount: 1, pictureCount: 0, voiceCount: 0, localUpdatedAt: '2026-12-31T10:00:00Z', decision: 'older' };
+  click(buttonByText('Import'));
+  await flush();
+  check('an older file is shown and refused: no Import to confirm', $('.notes-import').length === 1 && !$('.notes-import button').some((b) => b.textContent.trim() === 'Import'));
+  click($('.notes-import button').find((b) => b.textContent.trim() === 'Close'));
+  await flush();
+  importPreview = null;
+
+  importRefusal = 'bundle_other_match';
+  const refusedBefore = callsOf('CommitBundleImport').length;
+  click(buttonByText('Import'));
+  await flush();
+  check('a file of another match is refused in plain words', $('[role="alert"]').some((el) => el.textContent === 'These notes belong to another match. Nothing was imported.'), $('[role="alert"]').map((el) => el.textContent).join(' | '));
+  check('a refused file writes nothing', callsOf('CommitBundleImport').length === refusedBefore && $('.notes-import').length === 0);
+  importRefusal = null;
+  await unmountPanel(mounted);
+  records = [];
+}
+
+console.log('L. the editor stacks: text, drawing, add buttons, attachments, then Cancel and Save');
+{
+  records = [];
+  nickname = 'Ann';
+  const laid = await mountPanel();
+  click(buttonByText('Add note'));
+  await flush();
+  const ed = document.querySelector('.notes-editor');
+  const before = (a, b) => !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  const text = ed?.querySelector('textarea');
+  const drawBtn = ed?.querySelector('.draw-open .draw-toggle');
+  const addRow = ed?.querySelector('.notes-editor-add');
+  const foot = ed?.querySelector('.notes-editor-foot');
+  check('the drawing start/stop button is full width inside the drawing section', !!drawBtn && drawBtn.closest('.draw-open') !== null);
+  check('the order is text, drawing, add buttons, footer', before(text, drawBtn) && before(drawBtn, addRow) && before(addRow, foot));
+  check('the add row holds the image and voice buttons', !!addRow && addRow.textContent.includes('Add image') && addRow.textContent.includes('Voice note'));
+  check('the footer holds Cancel and Save, each with a codicon', foot?.querySelector('.codicon-close') && foot?.querySelector('.codicon-check') && [...foot.querySelectorAll('button')].map((b) => b.textContent.trim()).join('|') === 'Cancel|Save', foot?.textContent);
+  check('the drawing tools are hidden until the drawing section is opened', !ed?.querySelector('.draw-bar'));
+  click(drawBtn);
+  await flush();
+  check('the drawing tools show below the drawing button', !!ed?.querySelector('.draw-bar') && before(drawBtn, ed.querySelector('.draw-bar')));
+  check('the drawing tools sit above the add buttons', before(ed.querySelector('.draw-bar'), addRow));
+  click(buttonByText('Cancel') ?? ed.querySelector('.notes-editor-foot button'));
+  await flush();
+  await unmountPanel(laid);
+  records = [];
+}
 
 console.log('X. export the notes to one bundle');
 {

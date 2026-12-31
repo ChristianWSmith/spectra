@@ -80,6 +80,16 @@ func (s *Store) LocalAnnotationDocument(hash, uuid string) (*models.AnnotationDo
 	}
 }
 
+// MatchContentHash returns the content hash of a local match. A match with no identity row is
+// refused as match_unidentified: it cannot hold notes, so no bundle can belong to it.
+func (s *Store) MatchContentHash(matchID int64) (string, error) {
+	m, err := annotationMatchOf(fencedReads{s}, matchID)
+	if err != nil {
+		return "", err
+	}
+	return m.Hash, nil
+}
+
 // MatchIDsOfHash returns the local matches with a content hash (none for an orphan).
 func (s *Store) MatchIDsOfHash(hash string) ([]int64, error) {
 	rows, err := s.query(`SELECT match_id FROM match_content_identity WHERE content_sha256 = ? ORDER BY match_id`, hash)

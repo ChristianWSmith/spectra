@@ -2285,8 +2285,8 @@ export function exportAnnotationBundle(matchId, path) { return AnnotationService
 // The bundle import: the file picker, then a preview (stage and validate, no write), then the commit or
 // the cancel. Orphans are the notes whose demo is not on this install.
 export function chooseNotesFile() { return DialogService.OpenBundle(); }
-export function previewAnnotationBundle(path) { return AnnotationService.PreviewBundleImport(path); }
-export function commitAnnotationBundle() { return AnnotationService.CommitBundleImport(); }
+export function previewAnnotationBundle(matchId, path) { return AnnotationService.PreviewBundleImport(matchId, path); }
+export function commitAnnotationBundle(matchId) { return AnnotationService.CommitBundleImport(matchId); }
 export function cancelAnnotationBundle() { return AnnotationService.CancelBundleImport(); }
 export function listOrphanAnnotationDocuments() { return AnnotationService.ListOrphanDocuments(); }
 export function deleteOrphanAnnotationDocument(matchHash, annotatorUuid) { return AnnotationService.DeleteOrphanDocument(matchHash, annotatorUuid); }

@@ -1114,8 +1114,10 @@ export const EXPECTED = {
   // its failure beside the list, another annotator's voice note read only). Measured by a plain run: 176, ALL PASS.
   // annotation-sidebar 176 → 175 (2026-12-31, the export's empty-state line removed with its
   // pin; the full-screen picture now uses PreviewOverlay, its checks re-pointed in place).
-  // Measured by a plain run: 175, ALL PASS.
-  'annotation-sidebar.dom.mjs': 175,
+  // annotation-sidebar 175 → 192 (2026-12-31, the notes file import from the panel: section I, the
+  // preview, confirm, an older file and a file of another match; section L, the editor's stacked order).
+  // Measured by a plain run: 192, ALL PASS.
+  'annotation-sidebar.dom.mjs': 192,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

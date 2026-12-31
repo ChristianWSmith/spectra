@@ -16,6 +16,7 @@
   import { saveRecord, deleteRecord, deleteOtherDocument, getAnnotatorIdentity, setAnnotatorNickname, uploadImage, imageUrl, exportBundle, voiceNoteOps } from '../annotations/api.js';
   import { createVoiceRecorder, createNotePlayer, formatElapsed, meterPercent, onReplayAudioStop, recordingErrorText } from '../annotations/voice.js';
   import { parseMarks } from '../annotations/marks.js';
+  import { pickNotesFile, previewBundleImport, commitBundleImport, cancelBundleImport } from '../annotations/bundleimport.js';
   import { compareRecords, isNicknameRequired, refusalText } from '../annotations/records.js';
   import {
     momentText,
@@ -71,6 +72,12 @@
   let choice = $state(false);
   // actionError: a delete that failed (the editor shows its own save errors)
   let actionError = $state('');
+  // bundle: the notes file being imported into this match, previewed and waiting for the owner's
+  // confirm ({ matchId, ...preview }), or null. bundleBusy locks the import while a call runs.
+  let bundle = $state(null);
+  let bundleBusy = $state(false);
+  let bundleMsg = $state('');
+  let bundleError = $state('');
   // exporting: the bundle is being written; exportDone and exportError are the last outcome
   let exporting = $state(false);
   let exportDone = $state(false);
@@ -203,6 +210,52 @@
       return 0;
     }
   }
+
+  // onImport picks a notes file and previews it for the match loaded here. Nothing is written until
+  // the owner confirms; a file of another match is refused with the plain sentence.
+  async function onImport() {
+    if (bundleBusy || bundle || !ready || notes.unidentified || editor) return;
+    bundleBusy = true;
+    bundleMsg = '';
+    bundleError = '';
+    try {
+      const path = await pickNotesFile();
+      if (!path) return;
+      bundle = { matchId, ...(await previewBundleImport(matchId, path)) };
+    } catch (err) {
+      bundleError = refusalText(err, B.importFailed);
+    } finally {
+      bundleBusy = false;
+    }
+  }
+
+  // commitImport writes the previewed file to the match it was previewed for, then refreshes the list.
+  async function commitImport() {
+    if (!bundle || bundleBusy) return;
+    bundleBusy = true;
+    bundleError = '';
+    try {
+      await commitBundleImport(bundle.matchId);
+      bundle = null;
+      bundleMsg = B.imported;
+      notes.reload();
+    } catch (err) {
+      bundleError = refusalText(err, B.importFailed);
+    } finally {
+      bundleBusy = false;
+    }
+  }
+
+  async function cancelImport() {
+    bundle = null;
+    bundleError = '';
+    await cancelBundleImport().catch(() => {});
+  }
+
+  // Leaving the panel with a preview open drops its staging.
+  $effect(() => () => {
+    if (bundle) void cancelBundleImport().catch(() => {});
+  });
 
   function onAdd() {
     if (!ready || notes.unidentified || editor) return;
@@ -451,6 +504,20 @@
     }
   }
 
+  // importDecisionText is the sentence for a preview's decision (a commit writes only new and replace).
+  function importDecisionText(decision) {
+    switch (decision) {
+      case 'replace':
+        return B.decisionReplace;
+      case 'older':
+        return B.decisionOlder;
+      case 'equal':
+        return B.decisionEqual;
+      default:
+        return B.decisionNew;
+    }
+  }
+
   // removeOthers deletes another annotator's whole set on this match, after the confirm.
   async function removeOthers(set) {
     const name = nameOf(set.annotator);
@@ -527,11 +594,46 @@
   <header class="notes-head">
     <h2>{A.panelAria}</h2>
     <span class="spacer"></span>
+    <button class="btn small" onclick={onImport} disabled={!ready || notes.unidentified || !!editor || bundleBusy || !!bundle}>
+      <span class="codicon codicon-cloud-upload" aria-hidden="true"></span>
+      {B.importButton}
+    </button>
     <button class="btn small primary" onclick={onAdd} disabled={!ready || notes.unidentified || !!editor}>
       <span class="codicon codicon-add" aria-hidden="true"></span>
       {A.addNote}
     </button>
   </header>
+
+  {#if bundle}
+    <div class="notes-import" role="group" aria-label={B.importButton}>
+      <p>
+        {fill(B.previewSummary, {
+          name: bundle.annotator.nickname || B.unnamed,
+          when: new Date(bundle.exportedAt).toLocaleString(),
+          records: bundle.recordCount,
+          pictures: bundle.pictureCount,
+        })}
+      </p>
+      {#if bundle.voiceCount > 0}<p>{fill(B.previewVoices, { voices: bundle.voiceCount })}</p>{/if}
+      <p class="muted">{bundle.ownAnnotator ? B.previewOwn : B.previewOther}</p>
+      {#if bundle.localUpdatedAt}<p class="muted">{fill(B.localWhen, { when: new Date(bundle.localUpdatedAt).toLocaleString() })}</p>{/if}
+      <p>{importDecisionText(bundle.decision)}</p>
+      <div class="notes-editor-foot">
+        <button class="btn small" onclick={cancelImport} disabled={bundleBusy}>
+          <span class="codicon codicon-close" aria-hidden="true"></span>
+          {bundle.decision === 'new' || bundle.decision === 'replace' ? A.cancel : B.close}
+        </button>
+        {#if bundle.decision === 'new' || bundle.decision === 'replace'}
+          <button class="btn small primary" onclick={commitImport} disabled={bundleBusy}>
+            <span class="codicon codicon-check" aria-hidden="true"></span>
+            {B.commit}
+          </button>
+        {/if}
+      </div>
+    </div>
+  {/if}
+  {#if bundleMsg}<p class="muted" role="status">{bundleMsg}</p>{/if}
+  {#if bundleError}<p class="error" role="alert">{bundleError}</p>{/if}
 
   {#if nickname}
     <p class="notes-sign muted">
@@ -578,10 +680,21 @@
           {#if nickError}<p class="error" role="alert">{nickError}</p>{/if}
         </div>
       {/if}
+      <div class="notes-editor-body">
+      <textarea
+        rows="4"
+        value={editor.text}
+        oninput={onTextInput}
+        disabled={editor.busy}
+        placeholder={S.annotations.placeholder}
+        aria-label={S.annotations.placeholder}
+        onkeydown={onEditorKey}
+        onpaste={onPaste}
+      ></textarea>
       {#if session}
         <div class="draw-open">
           <button
-            class="btn small"
+            class="btn small draw-toggle"
             aria-pressed={drawOn}
             onclick={toggleDraw}
             disabled={editor.busy}
@@ -643,16 +756,34 @@
           </div>
         {/if}
       {/if}
-      <textarea
-        rows="4"
-        value={editor.text}
-        oninput={onTextInput}
-        disabled={editor.busy}
-        placeholder={S.annotations.placeholder}
-        aria-label={S.annotations.placeholder}
-        onkeydown={onEditorKey}
-        onpaste={onPaste}
-      ></textarea>
+        <div class="notes-editor-add">
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          multiple
+          hidden
+          bind:this={fileEl}
+          onchange={onPick}
+        />
+        <button
+          class="btn small"
+          onclick={() => fileEl?.click()}
+          disabled={editor.busy || adding}
+        >
+          <span class="codicon codicon-file-media" aria-hidden="true"></span>
+          {adding ? A.addingImage : A.addImage}
+        </button>
+        <button
+          class="btn small"
+          onclick={startVoice}
+          disabled={editor.busy || adding || rec.recording}
+          aria-label={A.voiceNote}
+          title={A.voiceNote}
+        >
+          <span class="codicon codicon-mic" aria-hidden="true"></span>
+          {A.voiceNote}
+        </button>
+        </div>
       {#if editor.images.length}
         <ul class="note-pictures-edit" aria-label={A.imageLarge}>
           {#each editor.images as im, i (im.sha256 + ':' + i)}
@@ -725,38 +856,19 @@
       {#if rec.recording && rec.error}<p class="error" role="alert">{rec.error}</p>{/if}
       {#if voiceNotice}<p class="muted" role="status">{voiceNotice}</p>{/if}
       {#if voiceError}<p class="error" role="alert">{voiceError}</p>{/if}
-      <div class="notes-editor-foot">
-        <input
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          multiple
-          hidden
-          bind:this={fileEl}
-          onchange={onPick}
-        />
-        <button
-          class="btn small"
-          onclick={() => fileEl?.click()}
-          disabled={editor.busy || adding}
-        >
-          <span class="codicon codicon-file-media" aria-hidden="true"></span>
-          {adding ? A.addingImage : A.addImage}
-        </button>
-        <button
-          class="btn small"
-          onclick={startVoice}
-          disabled={editor.busy || adding || rec.recording}
-          aria-label={A.voiceNote}
-          title={A.voiceNote}
-        >
-          <span class="codicon codicon-mic" aria-hidden="true"></span>
-          {A.voiceNote}
-        </button>
-        <span class="spacer"></span>
-        <button class="btn small" onclick={cancelEditor} disabled={editor.busy}>{A.cancel}</button>
-        <button class="btn small primary" onclick={save} disabled={editor.busy || adding || rec.recording}>{A.save}</button>
       </div>
       {#if editor.error}<p class="error" role="alert">{editor.error}</p>{/if}
+      <div class="notes-editor-foot">
+        <span class="spacer"></span>
+        <button class="btn small" onclick={cancelEditor} disabled={editor.busy}>
+          <span class="codicon codicon-close" aria-hidden="true"></span>
+          {A.cancel}
+        </button>
+        <button class="btn small primary" onclick={save} disabled={editor.busy || adding || rec.recording}>
+          <span class="codicon codicon-check" aria-hidden="true"></span>
+          {A.save}
+        </button>
+      </div>
     </div>
   {/if}
 
