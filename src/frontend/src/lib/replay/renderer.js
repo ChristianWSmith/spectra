@@ -1828,6 +1828,9 @@ export function createRenderer(
   // and setData all funnel through fit() → reproject), the cache's
   // "which pack / images / panel geometry" identity component.
   let packEpoch = 0;
+  // panelsValid — reproject() has built the panels for the current pack and store (setPack and
+  // setData both call fit(), which sets it). resize() refits the camera alone while it holds.
+  let panelsValid = false;
 
   // Camera: center of view in image-pixel space + zoom multiplier over the
   // fit scale (which is recomputed on resize).
@@ -2011,6 +2014,7 @@ export function createRenderer(
     packEpoch++; // the PANELS are about to be rebuilt (both branches
     //               below) — every cached radar layer keyed on the old
     //               ones is stale: the radar cache invalidates here.
+    panelsValid = true;
     const b = store ? store.bounds : { minX: 0, maxX: 1024, minY: 0, maxY: 1024 };
     const spanX = Math.max(1, b.maxX - b.minX);
     const spanY = Math.max(1, b.maxY - b.minY);
@@ -2063,6 +2067,12 @@ export function createRenderer(
 
   function fit() {
     reproject();
+    fitCamera();
+  }
+
+  // fitCamera — the camera half of fit(): the whole map centred at 1x. It reads the panels'
+  // extent and the stage size only, so a size-only change (resize) runs it without a panel rebuild.
+  function fitCamera() {
     cam.zoom = 1;
     cam.cx = extW / 2;
     cam.cy = extH / 2;
@@ -2106,6 +2116,10 @@ export function createRenderer(
     cssW = vp.cssW;
     cssH = vp.cssH;
     const sizeChanged = !prevW || !prevH || cssW !== prevW || cssH !== prevH;
+    // A zero box is the replay hidden under the dock (display:none): nothing paints, so keep the
+    // backing store and skip the draw. The stage size is recorded as 0 so the next real size
+    // reads as a change and refits the camera, as before.
+    if (!(cssW > 0 && cssH > 0)) return;
     const bw = Math.max(1, Math.round(cssW * dpr));
     const bh = Math.max(1, Math.round(cssH * dpr));
     if (bw !== canvas.width || bh !== canvas.height || dpr !== prevDpr) {
@@ -2114,7 +2128,12 @@ export function createRenderer(
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     if (sizeChanged) chatFitCache.clear(); // the stage width is half of every cache key
-    if (sizeChanged) fit();
+    if (sizeChanged) {
+      // The panels depend on the pack and the sample store, not on the stage size: refit the
+      // camera alone once they exist, so a resize does not rebuild the panels or the radar.
+      if (panelsValid) fitCamera();
+      else fit();
+    }
     draw();
   }
 
