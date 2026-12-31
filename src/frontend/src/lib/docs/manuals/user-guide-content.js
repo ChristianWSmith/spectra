@@ -423,9 +423,9 @@ centred, and the smart camera keeps players clear of them. The exit button stays
 
 # Camera
 
-- **Smart** keeps every player and the bomb on screen. Dragging or scrolling switches to Free.
+- **Smart** keeps every player and the bomb on screen. Panning or scrolling switches to Free.
 - **Free** is fully manual.
-- **Follow** locks onto one player. Pick the player from the list. Dragging releases the camera.
+- **Follow** locks onto one player. Pick the player from the list. Panning releases the camera.
 - The camera button shows a video-camera icon. Its tooltip names the current mode.
 
 # On stage

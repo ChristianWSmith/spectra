@@ -2572,12 +2572,7 @@ button.rcut.rcut-side-hidden {
   display: block;
   width: 100%;
   height: 100%;
-  cursor: grab;
   touch-action: none;
-}
-
-.replay-stage canvas:active {
-  cursor: grabbing;
 }
 
 /* --- Stage overlays: the control group + the theater-exit button are the
