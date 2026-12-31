@@ -973,46 +973,89 @@ func TestHeatZoneBBoxAgreesWithStoredLinkage(t *testing.T) {
 // seeds (the statements bind only the match, so the scope names the lists' caller, not a filter).
 var heatTestScope = metrics.UserScope{Kind: metrics.UserScopeCareer, SteamID: "", Window: "all", Map: "all", Side: "all"}
 
-// TestHeatListStatementsMatchWalk is the parity check the statement list rests on: for every
-// kill-shaped kind, in each filter and box, the statement source lists exactly the rows the events
-// walk lists, in the same order with the same fields, and pages the same way. The walk is the
-// reference until it is retired; the pinned test below keeps the same rows after that.
-func TestHeatListStatementsMatchWalk(t *testing.T) {
+// heatRowLine is one list row as the pinned expectations read it: the kind, the match, the event,
+// round and tick, the parties with their sides and names, the damage and flags, and the three
+// points (Pos, the victim's and the attacker's), with the zone cells.
+func heatRowLine(r HeatmapEventRow) string {
+	side := func(p *HeatmapEventPlayer) string {
+		if p == nil {
+			return "-"
+		}
+		return p.SteamID + "/" + p.Side + "/" + p.Name
+	}
+	return fmt.Sprintf("%s m%d e%d r%d t%d %s %s %s h%v dmg%d pos=%s vpos=%s apos=%s z=%q/%q/%q",
+		r.Kind, r.MatchID, r.EventID, r.Round, r.Tick, side(r.Attacker), side(r.Victim), r.Weapon,
+		r.Headshot, r.Damage, pointText(&r.Pos), pointText(r.VictimPos), pointText(r.AttackerPos),
+		r.Zone, r.AttackerZone, r.VictimZone)
+}
+
+// heatListLines lists a page's rows in heatRowLine form.
+func heatListLines(l HeatmapEventList) []string {
+	out := make([]string, 0, len(l.Rows))
+	for _, r := range l.Rows {
+		out = append(out, heatRowLine(r))
+	}
+	return out
+}
+
+// TestHeatKillListPinned pins the kill-shaped built-in lists on the fixture: the rows, their order,
+// the totals, and a page. The expected values are the rows the events walk produced before the
+// walk stopped reading kill-shaped kinds (the statement rows are the one source now), so a change
+// to the statements, the admission or the row fields moves these lines.
+func TestHeatKillListPinned(t *testing.T) {
 	st, ids := heatEventsFixture(t)
 	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}
-	small := HeatmapBBox{MinX: 0, MinY: 0, MaxX: 150, MaxY: 150}
-	filters := map[string]HeatmapFilter{
-		"open":   {RoundFrom: -1, RoundTo: -1},
-		"band":   {RoundFrom: -1, RoundTo: -1, ZMin: pf(0), ZMax: pf(100)},
-		"team":   {RoundFrom: -1, RoundTo: -1, Team: "ct"},
-		"round":  {RoundFrom: 2, RoundTo: -1},
-		"player": {RoundFrom: -1, RoundTo: -1, SteamID: "200"},
+	open := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+	ct := HeatmapFilter{RoundFrom: -1, RoundTo: -1, Team: "ct"}
+	cases := []struct {
+		kind string
+		f    HeatmapFilter
+		want []string
+	}{
+		{"kills", open, []string{
+			"kills m1 e1 r1 t10 100/ct/a 200/t/b AK-47 htrue dmg0 pos=100,100,10 vpos=0,0,10 apos=100,100,10 z=\"\"/\"\"/\"\"",
+			"kills m1 e2 r1 t30 200/t/b 100/ct/a AK-47 hfalse dmg0 pos=200,200,300 vpos=50,50,200 apos=200,200,300 z=\"\"/\"\"/\"\"",
+			"kills m2 e6 r1 t10 100/ct/a 200/t/b AWP hfalse dmg0 pos=120,80,10 vpos=500,500,0 apos=120,80,10 z=\"\"/\"\"/\"\"",
+			"kills m2 e7 r2 t50 200//b 100//a AK-47 hfalse dmg0 pos=30,30,0 vpos=40,40,0 apos=30,30,0 z=\"\"/\"\"/\"\"",
+		}},
+		{"kills", ct, []string{
+			"kills m1 e1 r1 t10 100/ct/a 200/t/b AK-47 htrue dmg0 pos=100,100,10 vpos=0,0,10 apos=100,100,10 z=\"\"/\"\"/\"\"",
+			"kills m2 e6 r1 t10 100/ct/a 200/t/b AWP hfalse dmg0 pos=120,80,10 vpos=500,500,0 apos=120,80,10 z=\"\"/\"\"/\"\"",
+		}},
+		{"deaths", open, []string{
+			"deaths m1 e1 r1 t10 100/ct/a 200/t/b AK-47 htrue dmg0 pos=0,0,10 vpos=0,0,10 apos=100,100,10 z=\"\"/\"\"/\"\"",
+			"deaths m1 e2 r1 t30 200/t/b 100/ct/a AK-47 hfalse dmg0 pos=50,50,200 vpos=50,50,200 apos=200,200,300 z=\"\"/\"\"/\"\"",
+			"deaths m2 e6 r1 t10 100/ct/a 200/t/b AWP hfalse dmg0 pos=500,500,0 vpos=500,500,0 apos=120,80,10 z=\"\"/\"\"/\"\"",
+			"deaths m2 e7 r2 t50 200//b 100//a AK-47 hfalse dmg0 pos=40,40,0 vpos=40,40,0 apos=30,30,0 z=\"\"/\"\"/\"\"",
+		}},
+		{"damage", open, []string{
+			"damage m1 e3 r1 t40 100/ct/a 200/t/b AK-47 hfalse dmg30 pos=90,90,10 vpos=90,90,10 apos=none z=\"\"/\"\"/\"\"",
+		}},
+		{"damage", ct, []string{}},
+		{"kd", ct, []string{
+			"kills m1 e1 r1 t10 100/ct/a 200/t/b AK-47 htrue dmg0 pos=100,100,10 vpos=0,0,10 apos=100,100,10 z=\"\"/\"\"/\"\"",
+			"deaths m1 e2 r1 t30 200/t/b 100/ct/a AK-47 hfalse dmg0 pos=50,50,200 vpos=50,50,200 apos=200,200,300 z=\"\"/\"\"/\"\"",
+			"kills m2 e6 r1 t10 100/ct/a 200/t/b AWP hfalse dmg0 pos=120,80,10 vpos=500,500,0 apos=120,80,10 z=\"\"/\"\"/\"\"",
+		}},
 	}
-	boxes := map[string]HeatmapBBox{"huge": huge, "small": small}
-	for fname, f := range filters {
-		for bname, box := range boxes {
-			for _, kind := range []string{"kills", "deaths", "damage", "kd"} {
-				want, err := heatEventListFrom(st, heatTestScope, ids, kind, f, box, 100000, 0, heatListWalk)
-				if err != nil {
-					t.Fatalf("%s/%s/%s walk: %v", fname, bname, kind, err)
-				}
-				got, err := heatEventListFrom(st, heatTestScope, ids, kind, f, box, 100000, 0, heatListStatements)
-				if err != nil {
-					t.Fatalf("%s/%s/%s statements: %v", fname, bname, kind, err)
-				}
-				if bname == "huge" && fname == "open" && (want.Total == 0 || got.Total != want.Total) {
-					t.Fatalf("%s/%s: fixture lists %d rows on the walk and %d from statements; the parity needs rows", bname, kind, want.Total, got.Total)
-				}
-				if !reflect.DeepEqual(got, want) {
-					t.Errorf("%s/%s/%s: statement list differs from walk\n got=%+v\nwant=%+v", fname, bname, kind, got, want)
-				}
-				// Paging: the second page of two rows is the walk's second page.
-				gotP, _ := heatEventListFrom(st, heatTestScope, ids, kind, f, box, 2, 1, heatListStatements)
-				wantP, _ := heatEventListFrom(st, heatTestScope, ids, kind, f, box, 2, 1, heatListWalk)
-				if !reflect.DeepEqual(gotP, wantP) {
-					t.Errorf("%s/%s/%s: page differs from walk", fname, bname, kind)
-				}
-			}
+	for _, c := range cases {
+		got, err := heatEventList(st, heatTestScope, ids, c.kind, c.f, huge, 100000, 0)
+		if err != nil {
+			t.Fatalf("%s: %v", c.kind, err)
 		}
+		if got.Total != len(c.want) || !reflect.DeepEqual(heatListLines(got), c.want) {
+			t.Errorf("%s team=%q:\n got total=%d %q\nwant total=%d %q", c.kind, c.f.Team, got.Total, heatListLines(got), len(c.want), c.want)
+		}
+	}
+	// A page: the second and third rows of the open kd list, with the total unchanged.
+	page, err := heatEventList(st, heatTestScope, ids, "kd", open, huge, 2, 1)
+	if err != nil {
+		t.Fatalf("kd page: %v", err)
+	}
+	if page.Total != 8 || !page.Truncated || !reflect.DeepEqual(heatListLines(page), []string{
+		"deaths m1 e1 r1 t10 100/ct/a 200/t/b AK-47 htrue dmg0 pos=0,0,10 vpos=0,0,10 apos=100,100,10 z=\"\"/\"\"/\"\"",
+		"kills m1 e2 r1 t30 200/t/b 100/ct/a AK-47 hfalse dmg0 pos=200,200,300 vpos=50,50,200 apos=200,200,300 z=\"\"/\"\"/\"\"",
+	}) {
+		t.Errorf("kd page: total=%d truncated=%v rows=%q", page.Total, page.Truncated, heatListLines(page))
 	}
 }

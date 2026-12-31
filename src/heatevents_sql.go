@@ -10,17 +10,6 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/zones"
 )
 
-// heatListSource names where a built-in event list reads its rows from.
-type heatListSource int
-
-const (
-	// heatListStatements: the rows are the built-in statement's rows (heatsql/<kind>.sql, the
-	// same statement the raster runs), each admitted by the raster's rule in Go.
-	heatListStatements heatListSource = iota
-	// heatListWalk: the rows are walked from the events table in Go (the parity reference).
-	heatListWalk
-)
-
 // heatStatementKind reports whether a built-in kind's list reads the statement rows: the
 // kill-shaped kinds (kills, deaths, damage) and kd, which is the kills and deaths statements.
 func heatStatementKind(kind string) bool {

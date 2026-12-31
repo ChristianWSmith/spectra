@@ -215,12 +215,6 @@ type heatEventCand struct {
 // a buffer trimmed to offset+limit, so memory is bounded by the page
 // position, not by the row count.
 func heatEventList(st *store.Store, sc metrics.UserScope, matchIDs []int64, kind string, f HeatmapFilter, box HeatmapBBox, limit, offset int) (HeatmapEventList, error) {
-	return heatEventListFrom(st, sc, matchIDs, kind, f, box, limit, offset, heatListStatements)
-}
-
-// heatEventListFrom is heatEventList with the row source named: heatListStatements reads the
-// built-in statement rows (kills, deaths, damage, kd), heatListWalk the Go walk over the events.
-func heatEventListFrom(st *store.Store, sc metrics.UserScope, matchIDs []int64, kind string, f HeatmapFilter, box HeatmapBBox, limit, offset int, source heatListSource) (HeatmapEventList, error) {
 	if kind == "presence" || kind == heatmapKindComms {
 		return HeatmapEventList{}, errors.New(kind + " is a sample raster with no events; it has no event list")
 	}
@@ -280,10 +274,6 @@ func heatEventListFrom(st *store.Store, sc metrics.UserScope, matchIDs []int64, 
 
 	kinds := []string{kind}
 	eventKind, _ := eventHeatmapKind(kind)
-	if kind == "kd" {
-		kinds = []string{"kills", "deaths"}
-		eventKind, _ = eventHeatmapKind("kills")
-	}
 	var buf []heatEventCand
 	trim := func() {
 		sort.SliceStable(buf, func(i, j int) bool { return heatEventLess(buf[i], buf[j]) })
@@ -291,7 +281,7 @@ func heatEventListFrom(st *store.Store, sc metrics.UserScope, matchIDs []int64, 
 			buf = buf[:keep]
 		}
 	}
-	if source == heatListStatements && heatStatementKind(kind) {
+	if heatStatementKind(kind) {
 		err = heatStatementWalk(st, sc, ids, kind, f, box, zoneOf, rank, sideAt, &buf, &out.Total, keep, trim)
 	} else {
 		err = st.ForEachEventsForMatches(models.EventFilter{Kind: eventKind, SteamID: f.SteamID}, ids, func(batch []store.MatchEventRow) error {
