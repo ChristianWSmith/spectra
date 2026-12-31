@@ -757,3 +757,66 @@ func (s *scan) markProdLiterals() {
 		}
 	}
 }
+
+// productionReached returns the functions production code uses without a
+// frontend call, so a bound method in this set is kept by Go and is not
+// test-only. The entry points are the production roots that are not bound
+// methods (main, init, package initializers) and the bound methods the
+// frontend calls. From them the scan follows call edges, and it also follows
+// every function a reached function takes as a value (a method value such as
+// svc.Method handed to a registry, or a method expression), since no call edge
+// leads to it. Such a value is a use, because the reached code runs it. Bound
+// methods that nothing reached takes or calls stay out of the set, so a bound
+// method reached only from tests is still reported.
+func (s *scan) productionReached(srcCalled map[string]bool) map[*ssa.Function]bool {
+	bound := map[*ssa.Function]bool{}
+	var roots []*ssa.Function
+	for name, b := range s.bound {
+		bound[b.fn] = true
+		if srcCalled[name] {
+			roots = append(roots, b.fn)
+		}
+	}
+	for _, f := range s.prodRoots {
+		if !bound[f] {
+			roots = append(roots, f)
+		}
+	}
+	g := s.prodRes.CallGraph
+	seen := s.reach(g, roots, map[*ssa.Function]bool{})
+	scanned := map[*ssa.Function]bool{}
+	for {
+		var taken []*ssa.Function
+		for f := range seen {
+			if !scanned[f] {
+				scanned[f] = true
+				taken = append(taken, functionValues(f)...)
+			}
+		}
+		if len(taken) == 0 {
+			return seen
+		}
+		s.reach(g, taken, seen)
+	}
+}
+
+// functionValues returns the named functions an instruction of fn takes as an
+// operand: a static callee (already a call edge, so harmless), a function
+// stored or passed as a value, or the function of a closure. A MakeClosure
+// lists its function among its operands, so it needs no case of its own.
+func functionValues(fn *ssa.Function) []*ssa.Function {
+	var out []*ssa.Function
+	for _, blk := range fn.Blocks {
+		for _, in := range blk.Instrs {
+			for _, op := range in.Operands(nil) {
+				if op == nil {
+					continue
+				}
+				if f, ok := (*op).(*ssa.Function); ok {
+					out = append(out, f)
+				}
+			}
+		}
+	}
+	return out
+}

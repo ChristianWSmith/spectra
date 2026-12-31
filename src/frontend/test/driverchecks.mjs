@@ -1094,7 +1094,9 @@ export const EXPECTED = {
   // replay 510 → 520 (2026-12-30, draw mode): +10 section XD (the draft's marks on the moment,
   // the toolbar, play and a hidden panel leaving the mode, the saved marks still drawn, the draft
   // back on reopen, Cancel). Measured by a plain run (520 executed `ok` lines, ALL PASS).
-  'replay.dom.mjs': 520,
+  // replay 520 → 534 (2026-12-30: section XF, another annotator's notes read only beside ours, and
+  // XG, the notes panel a note stop opened hides again on resume). Measured by a plain run: ALL PASS.
+  'replay.dom.mjs': 534,
   // annotation-sidebar: new harness for the notes panel (list states, select, resting, add /
   // edit / cancel / delete, the nickname ask, the draft, the change event, and the pictures: add,
   // paste, refusal, many at once, remove, save lock, draft, edit, resting strip, large view).
@@ -1103,7 +1105,10 @@ export const EXPECTED = {
   // Draw pausing and seeking while playing, and a note taking many marks). Measured by a plain run:
   // 129 checks, ALL PASS. The note text counter's checks left with the limit. The tool grid, its icon-only
   // actions and the full-screen picture (ImageLightbox) took the count to 139.
-  'annotation-sidebar.dom.mjs': 139,
+  // annotation-sidebar 139 → 150 (2026-12-30, another annotator's notes: section Y — the row label,
+  // no edit or delete on theirs, one tick order, a head per set, the set delete with its confirm).
+  // Measured by a plain run: 150 checks, ALL PASS.
+  'annotation-sidebar.dom.mjs': 150,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

@@ -34,15 +34,17 @@ type AnnotationService struct {
 	pending  *stagedImport // the import previewed and waiting for its commit (annotationimport.go)
 }
 
-// MatchAnnotations is one match's notes for this annotator: the document (nil when none exists
-// yet) and its records in order. Each record's marks are the stored marks array as JSON text.
+// MatchAnnotations is one match's notes: this annotator's document (nil when none exists yet) and
+// its records in order, and every other annotator's set on the same content (read-only here, from
+// bundles imported from other installs). Each record's marks are the stored marks array as JSON text.
 type MatchAnnotations struct {
 	Document *models.AnnotationDocument `json:"document"`
 	Records  []models.AnnotationRecord  `json:"records"`
+	Others   []models.AnnotationSet     `json:"others"`
 }
 
-// GetMatchAnnotations returns the match's document and ordered records. A match with no content
-// identity is refused as match_unidentified.
+// GetMatchAnnotations returns the match's own document and ordered records, and the other sets.
+// A match with no content identity is refused as match_unidentified.
 func (a *AnnotationService) GetMatchAnnotations(matchID int64) (MatchAnnotations, error) {
 	uuid, err := annotatorUUID(a.kvs)
 	if err != nil {
@@ -52,7 +54,11 @@ func (a *AnnotationService) GetMatchAnnotations(matchID int64) (MatchAnnotations
 	if err != nil {
 		return MatchAnnotations{}, err
 	}
-	return MatchAnnotations{Document: doc, Records: records}, nil
+	others, err := a.st.OtherAnnotationSets(matchID, uuid)
+	if err != nil {
+		return MatchAnnotations{}, err
+	}
+	return MatchAnnotations{Document: doc, Records: records, Others: others}, nil
 }
 
 // SaveAnnotationRecord creates a record (recordID "") or replaces one, and returns it as stored.
@@ -99,6 +105,21 @@ func (a *AnnotationService) DeleteAnnotationDocument(matchID int64) error {
 		return err
 	}
 	if err := a.st.DeleteAnnotationDocument(matchID, uuid); err != nil {
+		return err
+	}
+	a.notify(matchID)
+	return nil
+}
+
+// DeleteOtherAnnotationDocument removes another annotator's set of notes on the match (a bundle
+// imported from another install). It is the only edit this service makes to a document that is not
+// this install's: the store refuses the local annotator's UUID here, so it cannot reach the own set.
+func (a *AnnotationService) DeleteOtherAnnotationDocument(matchID int64, otherUUID string) error {
+	uuid, err := annotatorUUID(a.kvs)
+	if err != nil {
+		return err
+	}
+	if err := a.st.DeleteOtherAnnotationDocument(matchID, uuid, otherUUID); err != nil {
 		return err
 	}
 	a.notify(matchID)

@@ -23,6 +23,13 @@ type AnnotationRecord struct {
 	Images     []AnnotationImage `json:"images"`
 }
 
+// AnnotationSet is one other annotator's document on a match with its records in order: notes
+// another install exported and imported, shown read-only beside the local ones.
+type AnnotationSet struct {
+	Document AnnotationDocument `json:"document"`
+	Records  []AnnotationRecord `json:"records"`
+}
+
 // AnnotationImage is one picture a record holds, in the record's order (annotation_media_refs,
 // with the picture's row). The bytes are served by hash, never in the record.
 type AnnotationImage struct {

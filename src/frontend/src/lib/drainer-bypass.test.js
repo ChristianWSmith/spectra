@@ -68,6 +68,7 @@ const ACTIONS = [
   // store, uncached on purpose. A save or delete from another copy of the demo emits the change event,
   // and the next read must show it; a cached list would not. The reads are the store's own answers.
   'getMatchAnnotations', 'saveAnnotationRecord', 'deleteAnnotationRecord', 'deleteAnnotationDocument',
+  'deleteOtherAnnotationDocument',
   'getAnnotatorIdentity', 'setAnnotatorNickname',
   // The bundle export and import: written straight to the file the owner picked, never cached. The
   // import's preview stages the file; its commit writes; the orphan list is read straight from the store.

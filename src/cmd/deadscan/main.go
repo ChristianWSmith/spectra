@@ -172,9 +172,10 @@ func (s *scan) report(b buckets, fe []feSite) int {
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	goUsed := s.productionReached(srcCalled)
 	for _, n := range names {
 		bm := s.bound[n]
-		if srcCalled[n] {
+		if srcCalled[n] || goUsed[bm.fn] {
 			continue
 		}
 		line := fmt.Sprintf("%s:%d  %s", bm.file, bm.line, n)

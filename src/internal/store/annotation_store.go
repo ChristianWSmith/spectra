@@ -278,9 +278,56 @@ func (s *Store) AnnotationsOf(matchID int64, annotatorUUID string) (*models.Anno
 	if err != nil {
 		return nil, nil, err
 	}
+	return s.annotationSetOf(m.Hash, annotatorUUID)
+}
+
+// OtherAnnotationSets returns every document on the match's content except the local annotator's,
+// each with its records, ordered by the document's creation then annotator UUID. Another install's
+// notes are read-only here: nothing in this file edits them except the foreign delete below.
+func (s *Store) OtherAnnotationSets(matchID int64, localUUID string) ([]models.AnnotationSet, error) {
+	m, err := annotationMatchOf(fencedReads{s}, matchID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.query(`SELECT annotator_uuid FROM annotation_documents WHERE match_hash = ? AND annotator_uuid <> ?
+		ORDER BY created_at, annotator_uuid`, m.Hash, localUUID)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the annotations: %w", err)
+	}
+	var uuids []string
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("couldn't load the annotations: %w", err)
+		}
+		uuids = append(uuids, u)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, fmt.Errorf("couldn't load the annotations: %w", err)
+	}
+	rows.Close()
+	sets := make([]models.AnnotationSet, 0, len(uuids))
+	for _, u := range uuids {
+		doc, records, err := s.annotationSetOf(m.Hash, u)
+		if err != nil {
+			return nil, err
+		}
+		if doc == nil {
+			continue
+		}
+		sets = append(sets, models.AnnotationSet{Document: *doc, Records: records})
+	}
+	return sets, nil
+}
+
+// annotationSetOf reads one annotator's document on a content hash (nil when there is none) and
+// its records in order, each with its pictures.
+func (s *Store) annotationSetOf(hash, annotatorUUID string) (*models.AnnotationDocument, []models.AnnotationRecord, error) {
 	var doc models.AnnotationDocument
-	err = s.queryRow(`SELECT annotator_uuid, annotator_nickname, match_label, created_at, updated_at
-		FROM annotation_documents WHERE match_hash = ? AND annotator_uuid = ?`, m.Hash, annotatorUUID).
+	err := s.queryRow(`SELECT annotator_uuid, annotator_nickname, match_label, created_at, updated_at
+		FROM annotation_documents WHERE match_hash = ? AND annotator_uuid = ?`, hash, annotatorUUID).
 		Scan(&doc.AnnotatorUUID, &doc.AnnotatorNickname, &doc.MatchLabel, &doc.CreatedAt, &doc.UpdatedAt)
 	var document *models.AnnotationDocument
 	switch {
@@ -291,7 +338,7 @@ func (s *Store) AnnotationsOf(matchID int64, annotatorUUID string) (*models.Anno
 		return nil, nil, fmt.Errorf("couldn't load the annotations: %w", err)
 	}
 	rows, err := s.query(`SELECT record_id, tick, commentary, marks_json, created_at, updated_at FROM annotation_records
-		WHERE match_hash = ? AND annotator_uuid = ? ORDER BY tick, created_at, record_id`, m.Hash, annotatorUUID)
+		WHERE match_hash = ? AND annotator_uuid = ? ORDER BY tick, created_at, record_id`, hash, annotatorUUID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("couldn't load the annotations: %w", err)
 	}
@@ -307,7 +354,7 @@ func (s *Store) AnnotationsOf(matchID int64, annotatorUUID string) (*models.Anno
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("couldn't load the annotations: %w", err)
 	}
-	images, err := annotationImagesOf(fencedReads{s}, m.Hash, annotatorUUID)
+	images, err := annotationImagesOf(fencedReads{s}, hash, annotatorUUID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -318,6 +365,16 @@ func (s *Store) AnnotationsOf(matchID int64, annotatorUUID string) (*models.Anno
 		}
 	}
 	return document, records, nil
+}
+
+// DeleteOtherAnnotationDocument removes another annotator's document on the match, with all its
+// records. The local annotator's own document is not another's: it is ErrNotFound here, so the
+// local document is only ever removed through DeleteAnnotationDocument.
+func (s *Store) DeleteOtherAnnotationDocument(matchID int64, localUUID, annotatorUUID string) error {
+	if annotatorUUID == localUUID {
+		return ErrNotFound
+	}
+	return s.DeleteAnnotationDocument(matchID, annotatorUUID)
 }
 
 // AnnotationMatchHash returns the content hash a match's notes are keyed by. A match with no

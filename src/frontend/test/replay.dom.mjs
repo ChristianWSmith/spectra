@@ -350,7 +350,8 @@ export const iconURL = (name, manifest) =>
 mkdirSync(join(dir, 'annotations'), { recursive: true });
 writeFileSync(
   join(dir, 'annotations', 'api.js'),
-  `export const getMatchAnnotations = async () => ({ document: null, records: (globalThis.__notesRecords || []).map((r) => ({ ...r })) });
+  `export const getMatchAnnotations = async () => ({ document: null, records: (globalThis.__notesRecords || []).map((r) => ({ ...r })), others: (globalThis.__notesOthers || []).map((s) => ({ document: { ...s.document }, records: s.records.map((r) => ({ ...r })) })) });
+export const deleteOtherDocument = async () => {};
 export const saveRecord = async () => { throw new Error('nickname_required'); };
 export const deleteRecord = async () => {};
 export const deleteDocument = async () => {};
@@ -5697,6 +5698,119 @@ console.log('PL. volume popovers paint above the render canvas on either side');
   check('XN: closing hides the panel and remembers it', !panelXN() && globalThis.__prefs['replay.notes_open'] === false);
   unmount(instXN);
   targetXN.remove();
+  await sleep();
+}
+
+// XF. Another annotator's notes (imported from a bundle) rest with ours on their frame: labelled,
+// read-only (no edit or delete), and their marks are drawn like ours.
+console.log("XF. another annotator's note rests with ours, read only, and draws its marks");
+{
+  const { encodeMarks } = await import(pathToFileURL(join(process.cwd(), 'src/lib/annotations/marks.js')).href);
+  const CIRCLE_XF = encodeMarks([{ id: '0190a1b2-0000-7000-8000-0000000000dd', kind: 'circle', layer: 'default', color: 'c3', center: [5, 6], radius: 3 }]);
+  const at = '2026-12-30T10:00:00Z';
+  const prevNotesXF = globalThis.__notesRecords;
+  const prevOthersXF = globalThis.__notesOthers;
+  globalThis.__notesRecords = [{ id: 'f-a', tick: 128, commentary: 'ours', marks: '[]', createdAt: at, updatedAt: at }];
+  globalThis.__notesOthers = [
+    {
+      document: { annotatorUuid: 'uuid-bea', annotatorNickname: 'Bea', matchLabel: 'm', createdAt: at, updatedAt: at },
+      records: [{ id: 'f-b', tick: 320, commentary: 'theirs', marks: CIRCLE_XF, images: [], createdAt: at, updatedAt: at }],
+    },
+  ];
+  globalThis.__prefs = globalThis.__prefs || {};
+  delete globalThis.__prefs['replay.notes_open'];
+  const targetXF = document.createElement('div');
+  document.body.appendChild(targetXF);
+  const harnessXFSrc = `<script>
+    import Replay from './views/Replay.js';
+    let query = $state({});
+  </script>
+  <Replay id={1} {query} nav={() => {}} />`;
+  svelteCompile(harnessXFSrc, 'harnessXF.svelte', join(dir, 'harnessXF.js'));
+  const modXF = await import(pathToFileURL(join(dir, 'harnessXF.js')).href);
+  resetReplayPreload();
+  const instXF = mount(modXF.default, { target: targetXF });
+  for (let i = 0; i < 8; i++) await sleep();
+  if (!targetXF.querySelector('.replay-notes')) click(targetXF.querySelector('.rp-notes-toggle'));
+  for (let i = 0; i < 4; i++) await sleep();
+  const rowXF = (id) => targetXF.querySelector(`[data-note-id="${id}"]`);
+  check('XF: both annotators rows are in tick order', [...targetXF.querySelectorAll('.note-item')].map((r) => r.dataset.noteId).join() === 'f-a,f-b');
+  check('XF: their row carries the nickname', rowXF('f-b')?.textContent.includes('From Bea'));
+  check('XF: their row has no edit or delete', !rowXF('f-b')?.querySelector('[aria-label="Edit note"], [aria-label="Delete note"]'));
+  check('XF: our row keeps edit and delete', !!rowXF('f-a')?.querySelector('[aria-label="Edit note"]') && !!rowXF('f-a')?.querySelector('[aria-label="Delete note"]'));
+  check('XF: their set has its head with a delete', !!targetXF.querySelector('.notes-other [aria-label="Delete these notes"]'));
+  targetXF.querySelector('[data-note-id="f-b"] .note-select').click();
+  for (let i = 0; i < 4; i++) await sleep();
+  const scrubXF = targetXF.querySelector('.scrubber');
+  scrubXF.value = '5';
+  scrubXF.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  for (let i = 0; i < 4; i++) await sleep();
+  check('XF: the paused playhead on their note shows it active', rowXF('f-b')?.classList.contains('active'));
+  check('XF: their note draws its marks', (globalThis.__annMarks || []).length === 1, String((globalThis.__annMarks || []).length));
+  unmount(instXF);
+  targetXF.remove();
+  globalThis.__notesRecords = prevNotesXF;
+  globalThis.__notesOthers = prevOthersXF;
+  await sleep();
+}
+
+// XG. The notes panel a note stop opened hides again when playback resumes from that stop
+// (pause at notes on). A manual toggle cancels the auto-hide; a resume from another pause changes nothing.
+console.log('XG. a note stop opens the closed panel; resuming from it hides the panel again unless toggled by hand');
+{
+  const { encodeMarks } = await import(pathToFileURL(join(process.cwd(), 'src/lib/annotations/marks.js')).href);
+  const CIRCLE_XG = encodeMarks([{ id: '0190a1b2-0000-7000-8000-0000000000ee', kind: 'circle', layer: 'default', color: 'c4', center: [1, 1], radius: 2 }]);
+  const at = '2026-12-30T10:00:00Z';
+  const prevNotesXG = globalThis.__notesRecords;
+  const prevOthersXG = globalThis.__notesOthers;
+  globalThis.__notesRecords = [{ id: 'g-a', tick: 320, commentary: 'stop here', marks: CIRCLE_XG, createdAt: at, updatedAt: at }];
+  globalThis.__notesOthers = [];
+  globalThis.__prefs = globalThis.__prefs || {};
+  delete globalThis.__prefs['replay.notes_open'];
+  const targetXG = document.createElement('div');
+  document.body.appendChild(targetXG);
+  const harnessXGSrc = `<script>
+    import Replay from './views/Replay.js';
+    let query = $state({});
+  </script>
+  <Replay id={1} {query} nav={() => {}} />`;
+  svelteCompile(harnessXGSrc, 'harnessXG.svelte', join(dir, 'harnessXG.js'));
+  const modXG = await import(pathToFileURL(join(dir, 'harnessXG.js')).href);
+  resetReplayPreload();
+  const instXG = mount(modXG.default, { target: targetXG });
+  for (let i = 0; i < 8; i++) await sleep();
+  const panelXG = () => targetXG.querySelector('.replay-notes');
+  const toggleXG = () => targetXG.querySelector('.rp-notes-toggle');
+  const playXG = () => targetXG.querySelector('.toolbar .btn.primary');
+  const settle = async () => { for (let i = 0; i < 4; i++) await sleep(); };
+  check('XG: the panel starts closed', !panelXG());
+  globalThis.__fireStop(320);
+  await settle();
+  check('XG: a note stop opens the closed panel', !!panelXG());
+  click(playXG());
+  await settle();
+  check('XG: resuming from the note stop hides the panel again', !panelXG());
+  globalThis.__fireStop(320);
+  await settle();
+  check('XG: the next note stop opens it again', !!panelXG());
+  click(toggleXG());
+  await settle();
+  check('XG: a manual hide cancels; the panel is closed', !panelXG());
+  globalThis.__fireStop(320);
+  await settle();
+  click(toggleXG());
+  await settle();
+  click(toggleXG());
+  await settle();
+  check('XG: a manual show after a stop, then a resume, keeps the panel', !!panelXG());
+  click(playXG());
+  await settle();
+  check('XG: resuming with the panel shown by hand keeps it open', !!panelXG());
+  unmount(instXG);
+  targetXG.remove();
+  globalThis.__notesRecords = prevNotesXG;
+  globalThis.__notesOthers = prevOthersXG;
+  globalThis.__prefs['replay.notes_open'] = false;
   await sleep();
 }
 

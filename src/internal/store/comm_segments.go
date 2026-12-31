@@ -35,30 +35,6 @@ func ReplaceCommSegmentsTx(tx *sql.Tx, matchID int64, segs []models.CommSegment)
 	return nil
 }
 
-// CommSegments returns one match's talk segments in stored order (round, start tick, speaker).
-func (s *Store) CommSegments(matchID int64) ([]models.CommSegment, error) {
-	rows, err := s.query(`SELECT round, steam_id, start_tick, end_tick, chunk_count,
-		pos_status, anchor_x, anchor_y, anchor_z, anchor_zone
-		FROM comm_segments WHERE match_id = ? ORDER BY round, start_tick, steam_id`, matchID)
-	if err != nil {
-		return nil, fmt.Errorf("reading talk segments: %w", err)
-	}
-	defer rows.Close()
-	var out []models.CommSegment
-	for rows.Next() {
-		var c models.CommSegment
-		if err := rows.Scan(&c.Round, &c.SteamID, &c.StartTick, &c.EndTick, &c.ChunkCount,
-			&c.PosStatus, &c.AnchorX, &c.AnchorY, &c.AnchorZ, &c.AnchorZone); err != nil {
-			return nil, fmt.Errorf("reading talk segments: %w", err)
-		}
-		out = append(out, c)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("reading talk segments: %w", err)
-	}
-	return out, nil
-}
-
 // markCommAnchorsBehind deletes the CommSegments stamp of every match on mapName, so the
 // recompute batch rebuilds their talk segments and anchors under the map's current zone set
 // and floor bands (the anchor zone is resolved against both, the same way ZoneLinks is).
