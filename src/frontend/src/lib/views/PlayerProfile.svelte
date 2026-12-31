@@ -4,37 +4,79 @@
   // picker) and the profile load stay hardcoded here. The body is the builtin
   // Profile component (lib/builtins/profile/ProfileView.svelte), mounted in its
   // own frame with the player as its read-only context (04 §3, ruling 34).
-  import { untrack, flushSync } from 'svelte';
+  import { untrack } from 'svelte';
   import { getProfile, listPlayers, onLibraryChanged, errText } from '../services.js';
   import { profileBackTarget } from '../nav.js';
   import { listedPlayers } from '../players.js';
   import ComponentFrame from '../components/ComponentFrame.svelte';
   import PlayerAvatar from '../components/PlayerAvatar.svelte';
-  import SurfaceView from '../components/SurfaceView.svelte';
+  import ChildFrame from '../components/ChildFrame.svelte';
+  import TabGroup from '../components/TabGroup.svelte';
+  import { loadPlacements } from '../componentruntime/placements.js';
   import SuggestInput from '../components/SuggestInput.svelte';
   import ProfileView from '../builtins/profile/ProfileView.svelte';
   import * as S from '../strings/index.js';
-  import { seed, remember } from '../viewstate.svelte.js';
+  import { seed, remember, playerKey } from '../viewstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
   import { buildHash } from '../router.js';
   import { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery } from '../profilescope.js';
-  import { staggerWarm } from '../warm.js';
 
   // The named tabs (R-G): Overview, Aim, Utility, Combat, Economy, Playstyle, Matches,
   // Reports, Communication. The tab is the route's `tab` query key; an unknown or absent value (an old
   // key such as `others`) is the Overview. The scope controls live on the Trend panel (CR-112).
+  // The subtabs of a tab are its `subs` (a tab with more than one panel): the TabGroup draws them, and
+  // ProfileView draws each subtab's panels. Overview, Utility, Economy, Communication and Reports have none.
   const PROFILE_TABS = [
     { key: 'overview', label: S.profiles.tabOverview },
-    { key: 'aim', label: S.profiles.tabAim },
+    {
+      key: 'aim',
+      label: S.profiles.tabAim,
+      subs: [
+        { id: 'speed', label: S.profiles.subSpeed },
+        { id: 'weapons', label: S.profiles.subAccuracy },
+      ],
+    },
     { key: 'utility', label: S.profiles.tabUtility },
-    { key: 'positioning', label: S.profiles.tabPositioning },
-    { key: 'combat', label: S.profiles.tabCombat },
+    {
+      key: 'positioning',
+      label: S.profiles.tabPositioning,
+      subs: [
+        { id: 'heatmaps', label: S.heatmaps.subTabHeatmaps },
+        { id: 'zones', label: S.heatmaps.subTabZones },
+      ],
+    },
+    {
+      key: 'combat',
+      label: S.profiles.tabCombat,
+      subs: [
+        { id: 'openings', label: S.profilePanels.openingsHeading },
+        { id: 'trades', label: S.combat.tradesHeading },
+        { id: 'clutches', label: S.profilePanels.clutchesHeading },
+      ],
+    },
     { key: 'economy', label: S.profiles.tabEconomy },
-    { key: 'playstyle', label: S.profiles.tabPlaystyle },
+    {
+      key: 'playstyle',
+      label: S.profiles.tabPlaystyle,
+      subs: [
+        { id: 'teammates', label: S.profilePanels.teammatesHeading },
+        { id: 'opponents', label: S.profilePanels.opponentsHeading },
+      ],
+    },
     { key: 'communication', label: S.profiles.tabCommunication },
-    { key: 'matches', label: S.profiles.tabMatches },
+    {
+      key: 'matches',
+      label: S.profiles.tabMatches,
+      subs: [
+        { id: 'matches', label: S.profiles.tabHistory },
+        { id: 'maps', label: S.profiles.mapsHeading },
+        { id: 'records', label: S.profilePanels.recordsHeading },
+      ],
+    },
     { key: 'reports', label: S.profiles.tabReports },
   ];
+  const PROFILE_ITEMS = PROFILE_TABS.map((t) => ({ id: t.key, label: t.label, subs: t.subs }));
+  const SUB_DEFAULTS = Object.fromEntries(PROFILE_TABS.filter((t) => t.subs).map((t) => [t.key, '']));
 
   // query is the route's own (?back= origin for the return trip).
   // profileBackTarget (lib/nav.js) resolves it.
@@ -132,58 +174,39 @@
     nav(buildHash(`/player/${steamId}`, { ...(query || {}), tab: key }));
   }
 
-  // Pre-mount (owner request): the other profile tabs mount hidden after the
-  // overview, each after the adaptive warm gap (lib/warm.js), so each tab's reads run
-  // before the user clicks it. The active tab mounts at once.
-  // Sub-tab panels ride the same queue (ProfileView renders them): each tab is followed
-  // by its own sub-tab panels that are not shown, each after its measured mount cost, so a
-  // sub-tab panel mounts after its tab's first paint. A new player restarts the stagger
-  // for what is not yet mounted; a mounted panel is never mounted twice; a failed profile
-  // or unmount clears the pending timer.
-  // The sub-tab ids of each tab, in ProfileView's SUBS order (the first is the one shown
-  // when the tab mounts, so it is not pre-mounted). premounted.test.js pins them to SUBS.
-  const PROFILE_SUB_IDS = {
-    aim: ['speed', 'weapons'],
-    combat: ['openings', 'trades', 'clutches'],
-    playstyle: ['teammates', 'opponents'],
-    matches: ['matches', 'maps', 'records'],
-    positioning: ['heatmaps', 'zones'],
-  };
-  let seen = $state({});
-  let subSeen = $state({});
+  // The subtab picks, one field per tab, in THIS player's registry record (playerKey's
+  // `player:<steamId>:subtabs`). A player switch re-seeds them from that player's record, so one
+  // player's pick never surfaces under another. The TabGroup falls back to a tab's first subtab.
+  // The init captures are wrapped in functions so the compiler's state_referenced_locally gate stays quiet.
+  const subKey = $derived(playerKey('subtabs', steamId || ''));
+  const initSubKey = () => playerKey('subtabs', steamId || '');
+  let lastSubKey = initSubKey();
+  let subPicks = $state(seed(lastSubKey, SUB_DEFAULTS));
   $effect(() => {
-    if (!seen[tab]) seen = { ...seen, [tab]: true };
-  });
-  const premountedOf = (t) => (PROFILE_SUB_IDS[t] || []).filter((id) => subSeen[`${t}/${id}`]);
-  function premountQueue() {
-    const out = [];
-    for (const { key: t } of PROFILE_TABS) {
-      if (t === 'overview') continue;
-      if (t !== tab && !seen[t]) out.push({ tab: t });
-      for (const id of (PROFILE_SUB_IDS[t] || []).slice(1)) {
-        if (!subSeen[`${t}/${id}`]) out.push({ tab: t, id });
-      }
+    const k = subKey;
+    if (k !== lastSubKey) {
+      lastSubKey = k;
+      subPicks = seed(k, SUB_DEFAULTS);
+      return;
     }
-    return out;
-  }
+    if (Object.values(subPicks).some(Boolean)) remember(k, subPicks);
+  });
+
+  // A placed profile view (the profile-view surface) replaces the panes, the strip stays.
+  let placedViews = $state([]);
   $effect(() => {
-    void steamId;
-    if (!steamId || profileError) return;
-    const queue = untrack(() => premountQueue());
-    // The walk is the shared staggerWarm (lib/warm.js): one item per step on the
-    // setTimeout chain, the queue built once above, and this effect's cleanup
-    // cancelling the pending timer (unmount, or a new player's stagger).
-    return staggerWarm(queue, {
-      flush: flushSync,
-      apply: (item) => {
-        if (item.id === undefined) {
-          if (!seen[item.tab]) seen = { ...seen, [item.tab]: true };
-        } else {
-          const k = `${item.tab}/${item.id}`;
-          if (!subSeen[k]) subSeen = { ...subSeen, [k]: true };
-        }
+    let live = true;
+    loadPlacements('profile-view').then(
+      (entries) => {
+        if (live) placedViews = entries;
       },
-    });
+      () => {
+        if (live) placedViews = [];
+      },
+    );
+    return () => {
+      live = false;
+    };
   });
 
   // Return trip: where the button points, and how to name it (the default
@@ -235,38 +258,28 @@
   {/if}
 
   {#if steamId && !profileError}
-    <div class="tabs" role="tablist" aria-label={S.profiles.tabsLabel}>
-      {#each PROFILE_TABS as t (t.key)}
-        <button
-          type="button"
-          role="tab"
-          id="prof-tab-{t.key}"
-          class={["tab", { active: tab === t.key }]}
-          aria-selected={tab === t.key}
-          aria-controls="prof-tabpanel"
-          tabindex={tab === t.key ? 0 : -1}
-          onclick={() => setTab(t.key)}>{t.label}</button
-        >
-      {/each}
-    </div>
-    <div class="prof-tabpanel" id="prof-tabpanel" role="tabpanel" aria-labelledby="prof-tab-{tab}">
-      <!-- The Profile view: the placed component(s) when the user has used one as
-           their profile view, else the default Profile component, mounted with the
-           active tab. It mounts with the player, so the panels hold their place while
-           the profile loads, and it leaves with a failed profile read (the error line
-           stands instead). A placed view replaces the tabs' panels. -->
-      <SurfaceView surface="profile-view" context={profileContext} {nav}>
-        {#snippet fallback()}
-          {#each PROFILE_TABS as t (t.key)}
-            {#if t.key === tab || seen[t.key]}
-              <div class={["prof-premount", { "warm-hidden": t.key !== tab }]} data-tab={t.key} style:display={t.key === tab ? 'contents' : null}>
-                <ComponentFrame component={ProfileView} props={{ tab: t.key, onTab: setTab, scope, onScope: setScope, premounted: premountedOf(t.key) }} context={profileContext} {nav} />
-              </div>
-            {/if}
-          {/each}
-        {/snippet}
-      </SurfaceView>
-    </div>
+    <!-- The profile's tab group: the strip, the panes (ProfileView, one per tab or subtab) and the premount
+         walk over every tab and subtab (TabGroup). A placed view replaces the panes, the strip stays. -->
+    <TabGroup
+      level="top"
+      label={S.profiles.tabsLabel}
+      items={PROFILE_ITEMS}
+      selected={tab}
+      onselect={setTab}
+      subOf={(id) => subPicks[id]}
+      onsubselect={(id, sub) => (subPicks = { ...subPicks, [id]: sub })}
+      walkKey={steamId}
+      replaced={placedViews.length > 0}
+    >
+      {#snippet pane(id, sub)}
+        <ComponentFrame component={ProfileView} props={{ tab: id, sub, onTab: setTab, scope, onScope: setScope }} context={profileContext} {nav} />
+      {/snippet}
+      {#snippet placed()}
+        {#each placedViews as p (p.key)}
+          <ChildFrame name={p.component} props={p.props} context={profileContext} {nav} />
+        {/each}
+      {/snippet}
+    </TabGroup>
   {:else if !profileError}
     <!-- No player chosen yet: an identity placeholder (no steamId, so nothing to load). The shell draws at once. -->
     <div class="prof-hold" aria-hidden="true"></div>

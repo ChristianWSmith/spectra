@@ -21,8 +21,9 @@ test('Profile lists the communication tab, and ProfileView mounts its card pile'
   const tabs = read('views/PlayerProfile.svelte').match(/const PROFILE_TABS = \[([\s\S]*?)\];/)[1];
   assert.ok(/key: 'communication'/.test(tabs), 'PROFILE_TABS has the communication key');
   assert.ok(/tab === 'communication'[\s\S]*profile-comms/.test(read('builtins/profile/ProfileView.svelte')));
-  // The Profile tabs pre-mount from PROFILE_TABS (PlayerProfile premountQueue), so the key warms with its siblings.
-  assert.ok(/for \(const \{ key: t \} of PROFILE_TABS\)/.test(read('views/PlayerProfile.svelte')));
+  // The Profile tabs are one TabGroup over PROFILE_TABS, so the key warms with its siblings.
+  assert.ok(/items=\{PROFILE_ITEMS\}/.test(read('views/PlayerProfile.svelte')));
+  assert.ok(/const PROFILE_ITEMS = PROFILE_TABS\.map/.test(read('views/PlayerProfile.svelte')));
 });
 
 test('Match mounts the communication pane through the same pre-mount queue as its siblings', () => {
@@ -36,8 +37,8 @@ test('Map lists the communication tab and mounts its card pile; the Map tabs are
   const panel = read('builtins/map/MapPanel.svelte');
   assert.ok(/id: 'communication', label: S\.maps\.tabCommunication, name: 'map-comms'/.test(panel));
   assert.ok(/map-comms/.test(panel));
-  // Only the current Map tab renders (MapPanel has no pre-mount queue), so the Communication tab is cold until picked.
-  assert.equal(/staggerWarm/.test(panel), false);
+  // The Map tabs are one TabGroup: the premount walk reaches the Communication tab like its siblings.
+  assert.ok(/<TabGroup\b/.test(panel));
 });
 
 test('the Communication panels are seeded and registered, and neutral measures are never marked', () => {

@@ -33,7 +33,10 @@
     onsubselect = () => {},
     premount = true,
     walkKey = null,
+    // `replaced`: a placed component stands in for the panes (the strip stays). `placed` draws it.
+    replaced = false,
     pane,
+    placed,
   } = $props();
 
   const shownSub = (it) => shownSubOf(it, subOf(it.id));
@@ -98,6 +101,9 @@
   <SubTabs {label} items={items} selected={selected} onselect={onselect} />
 {/if}
 
+{#if replaced}
+  {@render placed?.()}
+{:else}
 {#each items as it (it.id)}
   {#if isMounted(it.id)}
     <div
@@ -124,3 +130,4 @@
     </div>
   {/if}
 {/each}
+{/if}
