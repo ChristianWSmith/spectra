@@ -411,6 +411,7 @@
     error = '';
     notes = [];
     importDone = '';
+    renderedHere = false; // the import's rows show, as a read's do
     try {
       const src = await chooseCS2DataFile();
       if (!src) return; // cancel: nothing read

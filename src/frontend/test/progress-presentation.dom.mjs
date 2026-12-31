@@ -101,7 +101,8 @@ console.log('D. Settings + Explorer: the follow-up sites (block mode, copy prese
   // the indicator, and the old inline "Extracting {step}…" sibling text
   // (now the details line) is gone from the markup.
   // The CS2 read's progress is the dialog's list now (AssetRunList); Settings
-  // keeps no run widget at all: its card opens the dialog.
+  // keeps no run widget for a read: its card opens the dialog. The export and
+  // import card draws its own list (checked below).
   check(
     'Settings: the card has no run progress widget (the dialog owns the list)',
     !sett.includes('<StatusChip block progress={mpPct} detail={mpDetail} />') &&
@@ -127,6 +128,15 @@ console.log('D. Settings + Explorer: the follow-up sites (block mode, copy prese
     'MapPackPrompt shows the run list (AssetRunList) with the overall value; Settings has no detail of its own',
     promptSrc.includes('<AssetRunList items={listRows} fraction={listFraction}') && !settDetail,
     `${JSON.stringify(settDetail.slice(0, 120))}`,
+  );
+
+  // The export and import card shows the list of its run: the last export or import
+  // snapshot (kept in xferRun, the other kinds are not taken), drawn under its buttons.
+  check(
+    'Settings: the transfer card draws the run list of an export or import',
+    sett.includes("snap?.kind === 'import' || snap?.kind === 'export'") &&
+      /\{#if xferRun\}[\s\S]*?<AssetRunList/.test(sett),
+    '',
   );
 
   // Deliberate leave-alones (owner rulings) — pinned so a later pass

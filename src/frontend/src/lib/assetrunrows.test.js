@@ -53,3 +53,11 @@ test('stateText: every Go state has a word, and an unknown one reads as waiting'
   assert.equal(rows.stateText('queued', t), 'Waiting');
   assert.equal(rows.stateText('mystery', t), 'Waiting');
 });
+
+test('stepText: an import or export phase names its own step', () => {
+  assert.equal(rows.stepText({ step: 'verify' }, t), 'Checking the archive');
+  assert.equal(rows.stepText({ step: 'unpack' }, t), 'Unpacking the archive');
+  assert.equal(rows.stepText({ step: 'hash' }, t), 'Checking the files');
+  assert.equal(rows.stepText({ step: 'write' }, t), 'Writing the archive');
+  assert.equal(rows.stepText({ step: 'promote' }, t), 'Saving the new data');
+});

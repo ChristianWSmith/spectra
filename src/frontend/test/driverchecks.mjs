@@ -980,7 +980,9 @@ export const EXPECTED = {
   // 16 under `node --test` (the liveness probe's mode); both modes agree.
   // progress-presentation 16 → 12 (2026-12-30): the feed empty-state, payload-pending
   // and Load-more checks went with the event viewer.
-  'progress-presentation.dom.mjs': 12,
+  // progress-presentation 12 → 13 (2026-12-30, transfer progress): +1 pin, the export
+  // and import card draws the run list.
+  'progress-presentation.dom.mjs': 13,
   // replay 450 → 452 (2026-11-15, help-buttons): +2 section A (the
   // header `?` rides the top bar right of the ribbon — immediately
   // left of the rail toggle — with the shared labels + glyph, and
