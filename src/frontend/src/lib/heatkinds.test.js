@@ -20,6 +20,8 @@ import {
   heatKindTimed,
   heatRegionTakesBBox,
   utilKindLabel,
+  userKindDef,
+  userKindId,
 } from './heatkinds.js';
 
 const HEAT_GRENADE_TYPES = HEAT_GRENADE_THROW_KINDS.map((k) => k.replace(/_thrown$/, ''));
@@ -140,4 +142,24 @@ test('an unknown kind has no drill and no signed cells', () => {
   assert.equal(heatRegionTakesBBox('constructor'), false, 'prototype keys are not kinds');
   assert.equal(heatRegionTakesBBox('__proto__'), false);
   assert.equal(heatKindLabel(unknown), unknown, 'an unknown id renders verbatim');
+});
+
+// A component's own kind: its id is namespaced, its definition carries the SQL, and labels travel
+// only with a polar kind (the Go run refuses a single-source kind that names them).
+test('userKindId namespaces a component kind away from the built-in ids', () => {
+  assert.equal(userKindId('deaths'), 'user:deaths');
+  assert.equal(userKindId('kills'), 'user:kills');
+});
+
+test('userKindDef: a single-source kind carries its SQL and no labels', () => {
+  assert.deepEqual(userKindDef({ id: 'd', label: 'D', sql: 'SELECT 1' }), {
+    kind: 'heatmap', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '',
+  });
+});
+
+test('userKindDef: a polar kind carries both statements and both labels', () => {
+  assert.deepEqual(
+    userKindDef({ id: 'kd', label: 'K/D', sql: 'SELECT 1', negativeSql: 'SELECT 2', positiveLabel: 'Kills', negativeLabel: 'Deaths' }),
+    { kind: 'heatmap', polar: true, positive: 'SELECT 1', negative: 'SELECT 2', positiveLabel: 'Kills', negativeLabel: 'Deaths' },
+  );
 });

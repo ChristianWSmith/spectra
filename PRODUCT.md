@@ -210,7 +210,7 @@ the service: the heatmap raster buckets raw facts server-side for
 display — never stored, never freshness-tracked, and shared with no
 other surface (DATA-BOUNDARY-EXCEPTION-6). And a component may read
 RECORDS through its query read (DATA-BOUNDARY-EXCEPTION-7); a view
-never runs SQL for a STATISTIC — a count, sum or rate is a metric.
+never runs SQL for a STATISTIC — a count, sum or rate is a metric. **DATA-BOUNDARY-EXCEPTION-12: a heatmap or zones view may show the result of SQL supplied in its configuration, run when viewed and never stored.**
 
 **Replay exemption (owner, 2026-11-28).** The replay's live values are
 exempt (DATA-BOUNDARY-EXCEPTION-8): playhead-bounded live values
@@ -262,7 +262,7 @@ into this document:
   import** swaps the bot's recorded identity for the human it covers —
   observed-identity honesty, not label precision. Rule: `AGENTS.md`
   "Import stores facts only".
-- **DATA-BOUNDARY-EXCEPTION-12: a heatmap may plot positions from a user's saved query over facts, run when viewed, bucketed for display and never stored. It plots records and is not a statistic.** Rule: `AGENTS.md` Conventions → **Heatmap raster bucketing runs in the service** (DATA-BOUNDARY-EXCEPTION-6).
+- **DATA-BOUNDARY-EXCEPTION-12: a heatmap or zones view may show the result of SQL supplied in its configuration, run when viewed and never stored.** Rule: `AGENTS.md` Conventions → **Heatmap raster bucketing runs in the service** (DATA-BOUNDARY-EXCEPTION-6).
 
 ### Defaults (violate only with strong reason)
 

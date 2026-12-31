@@ -1,7 +1,7 @@
 <script>
   import * as S from '../strings/index.js';
   import { DASH, fmt1, fmtInt } from '../fmt.js';
-  import { heatKindSigned, heatKindTimed, heatRegionTakesBBox } from '../heatkinds.js';
+  import { heatKindSigned, heatKindTimed, heatRegionTakesBBox, userKindId, userKindDef } from '../heatkinds.js';
   import { HEAT_STOPS, HEAT_STOPS_CB, DEATH_STOPS, rampCss, signedRampCss } from '../heatramp.js';
   import { colorblindOn } from '../chartcolors.svelte.js';
   import { seed, remember } from '../viewstate.svelte.js';
@@ -40,6 +40,10 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   //   showTeam      the team selector; showPlayer the player selector
   //   kindGroups    the kind selector's groups (default: every kind; the Profile
   //                 career raster passes only the kinds its Go entry point takes)
+  //   extraKinds    the component's own kinds beside the built-in ones: [{ id, label, sql, negativeSql?,
+  //                 positiveLabel?, negativeLabel? }] (a negativeSql makes it polar). Each runs when
+  //                 generated, through generate(kind, filter, def) with def the kind's definition.
+  //   extraKindsLabel the selector group the extra kinds are listed under
   //   defaultKind   the kind a card starts on when it has no record
   //   extraControls a snippet rendered as the first field of the control group (the
   //                 Profile Positioning map select, T53); absent on the Match card
@@ -65,6 +69,8 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     showTeam = true,
     showPlayer = true,
     kindGroups = KIND_GROUPS,
+    extraKinds = [],
+    extraKindsLabel = '',
     defaultKind = 'kd',
     extraControls = null,
     reserveRadar = false,
@@ -298,13 +304,21 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   // controls (fetch is on-demand, so the two can diverge). presence's
   // unit says "live play" because it IS the live-play population now:
   // the raster skips every frame inside a round's freeze window.
-  const unitKind = $derived(grid && grid.kind ? grid.kind : kind);
+  // The component's kinds: the selector groups and labels they add, their signed flag (polar) and
+  // the definition generate receives for each.
+  const userDefs = $derived(Object.fromEntries(extraKinds.map((k) => [userKindId(k.id), userKindDef(k)])));
+  const groups = $derived(
+    extraKinds.length ? [...kindGroups, { label: extraKindsLabel, kinds: extraKinds.map((k) => userKindId(k.id)) }] : kindGroups,
+  );
+  const kindLabels = $derived(Object.fromEntries(extraKinds.map((k) => [userKindId(k.id), k.label])));
+  const signedKind = (k) => (userDefs[k] ? userDefs[k].polar : heatKindSigned(k));
+  const unitKind = $derived(kind in userDefs ? kind : grid && grid.kind ? grid.kind : kind);
   const unit = $derived(
     unitKind === 'presence'
       ? S.heatmaps.timeWeighted
       : unitKind === 'comms'
         ? S.heatmaps.commsUnit
-        : heatKindSigned(unitKind)
+        : signedKind(unitKind)
           ? S.heatmaps.killsMinusDeaths
           : S.heatmaps.unitCount,
   );
@@ -427,7 +441,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     try {
       // The pack's own z band for the selected floor (see fetchFilter).
       const filter = fetchFilter({ roundFrom, roundTo, player, team, steamIds: teamIds }, l, sel);
-      const raster = await generate(kind, filter);
+      const raster = await generate(kind, filter, userDefs[kind]);
       if (run !== genRun || runKey !== heatKey) return;
       grid = raster;
       gridLayer = sel;
@@ -582,7 +596,8 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
       bind:roundTo
       bind:layer
       bind:showZones
-      {kindGroups}
+      kindGroups={groups}
+      {kindLabels}
       {players}
       {rounds}
       {roundScores}
@@ -626,7 +641,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
                renders — so legend and overlay cannot diverge. The kd legend is
                an opaque diverging bar: deaths (−) solid blue on the left,
                kills (+) amber→red→white-hot on the right. -->
-          {#if heatKindSigned(unitKind)}
+          {#if signedKind(unitKind)}
             <span class="mono heat-legend-label heat-legend-neg">−{maxLabel}</span>
             <span class="heat-ramp signed" aria-hidden="true" style={signedRampCss(DEATH_STOPS, killsRamp)}
             ></span>

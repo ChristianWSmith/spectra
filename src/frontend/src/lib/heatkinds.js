@@ -120,3 +120,25 @@ export function heatKindTimed(kind) {
 export function heatKindSigned(kind) {
   return heatKindDescriptor(kind).signed;
 }
+
+// The component's own heatmap kinds (HeatmapCard's extraKinds). An extra kind is listed and
+// selected under "user:<id>", so it cannot collide with a built-in id. Its definition is the
+// raw SQL a component passes (GetUserHeatmap): a positions statement, and for a polar kind a
+// second one with a label for each end. The raster is never stored and carries no drill.
+export function userKindId(id) {
+  return `user:${id}`;
+}
+
+// userKindDef — the definition generate receives for an extra kind. Labels travel only with a
+// polar kind (the Go run refuses a single-source kind that names them).
+export function userKindDef(k) {
+  if (!k.negativeSql) return { kind: 'heatmap', polar: false, positive: k.sql, negative: '', positiveLabel: '', negativeLabel: '' };
+  return {
+    kind: 'heatmap',
+    polar: true,
+    positive: k.sql,
+    negative: k.negativeSql,
+    positiveLabel: k.positiveLabel ?? '',
+    negativeLabel: k.negativeLabel ?? '',
+  };
+}

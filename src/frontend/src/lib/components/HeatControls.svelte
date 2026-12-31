@@ -39,6 +39,7 @@
   //                 single-floor pack
   //   layers        the pack's radar panels (empty until a pack loads): the
   //                 floor select shows only for a genuinely multi-floor pack
+  //   kindLabels    a map of kind id to selector text for the kinds a component supplies
   //   extraControls a snippet rendered as the first field of the group (the
   //                 Profile map select); absent on the Match card
   let {
@@ -51,6 +52,7 @@
     layer = $bindable(0),
     showZones = $bindable(heatDefaults().showZones),
     kindGroups = KIND_GROUPS,
+    kindLabels = {},
     players = [],
     rounds = [],
     roundScores = [],
@@ -82,7 +84,7 @@
           {#each kindGroups as group (group.label)}
             <optgroup label={group.label}>
               {#each group.kinds as k (k)}
-                <option value={k}>{heatKindLabel(k)}</option>
+                <option value={k}>{kindLabels[k] ?? heatKindLabel(k)}</option>
               {/each}
             </optgroup>
           {/each}

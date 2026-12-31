@@ -139,6 +139,8 @@ export const getRounds = (id) => { rec('getRounds', [id]); return Promise.resolv
 export const getActiveZoneSet = (map) => { rec('getActiveZoneSet', [map]); if (globalThis.__zoneReadFails > 0) { globalThis.__zoneReadFails--; return Promise.reject(new Error('scripted zone read failure')); } return Promise.resolve(d().zoneSet || null); };
 export const getHeatmap = (id, kind, filter) => { rec('getHeatmap', [id, kind, filter]); return Promise.resolve(d().grid); };
 export const getHeatmapKD = (id, filter) => { rec('getHeatmapKD', [id, filter]); return Promise.resolve(d().grid); };
+export const getUserHeatmap = (id, def, filter) => { rec('getUserHeatmap', [id, def, filter]); return Promise.resolve(d().grid); };
+export const getUserZoneValues = (id, def) => { rec('getUserZoneValues', [id, def]); return Promise.resolve([]); };
 export const errText = (e) => (e == null ? 'unknown error' : String((e && e.message) || e));
 // onEvent is a real registry: activezones.svelte.js subscribes to spectra:zone-sets-changed at
 // module load, and the driver fires the event through globalThis.__ev.
@@ -215,6 +217,15 @@ const harnessListSrc = `<script>
 <HeatmapCard {spectra} {listScope} {registryKey} {generate} map="zonefixture" players={[]} roster={[]} rounds={[]} teamLabels={{ ct: 'CT', t: 'T' }} showMap={true} showTeam={false} showPlayer={false} showRoundRange={false} defaultKind="kills" />`;
 compileTo(strip(harnessListSrc), 'harness-list.svelte', join(dir, 'harness-list.js'));
 
+// A component's own kinds (extraKinds): the card mounted with its configuration, the way a
+// user component mounts it.
+const harnessExtraSrc = `<script>
+  import HeatmapCard from './components/HeatmapCard.js';
+  let { spectra, generate, extraKinds } = $props();
+</script>
+<HeatmapCard {spectra} {generate} {extraKinds} extraKindsLabel="Mine" registryKey="heat-extra" map="zonefixture" players={[]} roster={[]} rounds={[]} teamLabels={{ ct: 'CT', t: 'T' }} showMap={true} showTeam={false} showPlayer={false} showRoundRange={false} />`;
+compileTo(strip(harnessExtraSrc), 'harness-extra.svelte', join(dir, 'harness-extra.js'));
+
 // The Maps heatmaps surface (builtins/map/MapHeatmaps.svelte): the third host of
 // the same card, mounted through its own panel so the zones-toggle default can be
 // read off it too (the three-surface pin).
@@ -228,6 +239,7 @@ compileTo(harnessMapSrc, 'harness-map.svelte', join(dir, 'harness-map.js'));
 const { mount, unmount, flushSync } = await import('svelte');
 const { default: Harness } = await import(pathToFileURL(join(dir, 'harness.js')).href);
 const { default: HarnessList } = await import(pathToFileURL(join(dir, 'harness-list.js')).href);
+const { default: HarnessExtra } = await import(pathToFileURL(join(dir, 'harness-extra.js')).href);
 const { default: HarnessMap } = await import(pathToFileURL(join(dir, 'harness-map.js')).href);
 const viewstate = await import(pathToFileURL(join(dir, 'viewstate.svelte.js')).href);
 
@@ -290,6 +302,8 @@ const stateful = Object.freeze({
   getRounds: slotOf('getRounds'),
   getHeatmap: slotOf('getHeatmap'),
   getHeatmapKD: slotOf('getHeatmapKD'),
+  getUserHeatmap: slotOf('getUserHeatmap'),
+  getUserZoneValues: slotOf('getUserZoneValues'),
 });
 const spectra = Object.freeze({
   navigate: (h) => navs.push(h),
@@ -1027,6 +1041,43 @@ console.log('L. comms: listed in the kind selector, the unit names seconds of ta
   check('an unknown voice is worded as hidden voice, never as no voice', text(target.querySelector('.heat-stale-float')) === 'Voice unknown: encrypted messages, no key, so voice may be hidden.', text(target.querySelector('.heat-stale-float')));
   check('an unknown voice shows no legend', target.querySelector('.heat-legend') === null);
   globalThis.__heat.grid = GRID;
+}
+
+console.log('D. a component-supplied kind is listed under its group and generates through its definition');
+{
+  globalThis.__calls.length = 0;
+  const extraTarget = document.createElement('div');
+  document.body.appendChild(extraTarget);
+  const extraApp = mount(HarnessExtra, {
+    target: extraTarget,
+    props: {
+      spectra,
+      generate: (kind, filter, def) => (def ? scripted.getUserHeatmap(7, def, filter) : Promise.resolve(GRID)),
+      extraKinds: [{ id: 'deaths', label: 'Deaths', sql: 'SELECT 1' }],
+    },
+  });
+  flushSync();
+  await sleep();
+  const sel = extraTarget.querySelector('#heat-kind');
+  const opt = sel ? [...sel.querySelectorAll('option')].find((o) => o.value === 'user:deaths') : null;
+  check('a component kind is an option labelled by its label, under its group',
+    !!opt && opt.textContent === 'Deaths' && opt.parentElement.label === 'Mine', opt ? opt.textContent : 'absent');
+  sel.value = 'user:deaths';
+  sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  flushSync();
+  await sleep();
+  click(extraTarget.querySelector('.heat-generate'));
+  for (let i = 0; i < 10; i++) {
+    await sleep(10);
+    flushSync();
+  }
+  const reads = globalThis.__calls.filter((c) => c.name === 'getUserHeatmap');
+  check('Generate sends the kind definition as a user heatmap read',
+    reads.length === 1 && reads[0].args[1].positive === 'SELECT 1' && reads[0].args[1].polar === false,
+    JSON.stringify(reads.map((c) => c.args)));
+  check('the built-in heatmap read is not called for a component kind', !globalThis.__calls.some((c) => c.name === 'getHeatmap'));
+  check('the component kind draws its legend', !!extraTarget.querySelector('.heat-legend'));
+  unmount(extraApp);
 }
 
 viewstate.resetViewState();

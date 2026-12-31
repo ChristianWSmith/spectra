@@ -189,6 +189,8 @@ function ownedHarness(owner, gate = null) {
     getKillTags: record('getKillTags', []),
     getHeatmap: record('getHeatmap', null),
     getHeatmapKD: record('getHeatmapKD', null),
+    getUserHeatmap: record('getUserHeatmap', null),
+    getUserZoneValues: record('getUserZoneValues', []),
     getPlayerRefs: record('getPlayerRefs', []),
     getMetricValuesForMatch: record('getMetricValuesForMatch', []),
     getMetricStates: record('getMetricStates', []),

@@ -84,6 +84,8 @@
     // Vestigial fallback (every panel binds `kind`): K/D, the default kind
     // the zones panels start on (zoneDefaults, owner 2026-12-11).
     kind = 'kd',
+    // The selector text of a kind a component supplied (its own id → label); a built-in kind reads its own label.
+    kindLabels = {},
     format = 'int',
     layer = 0,
     onLayers = () => {},
@@ -794,7 +796,7 @@
       const gap = p.px * 0.6;
       ctx.fillText(g.label, p.x, p.y - gap);
       const figure = presText(presAt(g.key));
-      if (figure) ctx.fillText(`${heatKindLabel(kindNow)}: ${figure}`, p.x, p.y + gap);
+      if (figure) ctx.fillText(`${kindLabels[kindNow] ?? heatKindLabel(kindNow)}: ${figure}`, p.x, p.y + gap);
     }
     ctx.restore();
   }

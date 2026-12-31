@@ -994,6 +994,30 @@ Three variants draw a panel that fills in piece by piece, without a spinner hold
 
 **Binds.** The \`binds\` argument is an object with \`match_id\`, \`steam_id\` and \`round\`, or with \`matchId\`, \`steamId\` and \`round\`. Left out, it takes the context's set. Given, it replaces that set as a whole, so a read given a steam id does not also take the context's match. Giving one bind twice, as \`matchId\` and \`match_id\`, is refused.
 
+# Your heatmap and zone kinds
+
+A heatmap card can take kinds of your own beside the built-in ones, given as configuration on \`HeatmapCard\`. The card lists them under the group you name in \`extraKindsLabel\`, and they are chosen like any kind.
+
+- **A heatmap kind** is \`{ id, label, sql }\`. The \`sql\` is one read-only \`SELECT\` (or \`WITH\`) over the fact tables that returns the positions shape: \`match_id\`, \`round\`, \`x\`, \`y\` and \`subject_key\` (the subject may be NULL), with \`z\` and \`weight\` optional. A weight is finite and not negative, and defaults to 1. A row with no \`x\` or \`y\` is not plotted.
+- **A polar heatmap kind** adds \`negativeSql\`, \`positiveLabel\` and \`negativeLabel\`. The grid is the positive statement minus the negative one, the way K/D is drawn.
+- **A zones kind** is \`{ id, label, sql }\` with a \`sql\` that returns \`subject_key\`, \`dim\` (written \`<map>|<zone_key>\`) and \`value\`, the rows a metric returns.
+
+Your SQL is passed in each time it runs, and it is never stored. It runs when you generate the kind, so the values are read from the library at that moment. The statement may bind \`:match_id\` only. The same gates as a metric apply: it may read only the fact tables, it may not write, and it may not name a table that holds stored values (use \`metric()\` for those).
+
+Filters. A heatmap kind takes every heatmap filter the card has: the round range, the player, the side and the floor. A zones kind takes none, so hide those fields for it with \`showTeam={false}\`, \`showPlayer={false}\` and \`showRoundRange={false}\` on \`HeatControls\`. A kind of your own has no region drill.
+
+A heatmap of the deaths on a map, with the card's generate sending your kind through the read:
+
+\`\`\`svelte
+<HeatmapCard {spectra} map={mapName} registryKey="my-deaths" {players} {roster} {rounds} {roundScores} {teamLabels} loaded
+  extraKindsLabel="Mine"
+  extraKinds={[{ id: 'deaths', label: 'Deaths', sql: \`SELECT match_id, round, pos_x AS x, pos_y AS y, victim AS subject_key
+    FROM events WHERE match_id = :match_id AND kind = 'kill'\` }]}
+  generate={(kind, filter, def) => def ? spectra.getUserHeatmap(matchId, def, filter) : spectra.getHeatmap(matchId, kind, filter)} />
+\`\`\`
+
+The \`def\` is the kind's definition, so \`generate\` gets it only for your own kinds. A zones kind is read the same way, with \`spectra.getUserZoneValues(matchId, { kind: 'zones', positive: sql })\`, which resolves to the rows a zones panel reads. A zones view of your own is a \`ZonesRadar\` with a \`HeatControls\`: give the controls \`kindGroups\` (the zone groups, plus a group of your kind ids) and \`kindLabels\` (id to label), pass the same \`kindLabels\` to the radar, and feed it the rows from \`getUserZoneValues\` as its unit.
+
 # Players
 
 - **\`spectra.isHuman(row)\`**: true unless the roster row is a bot. The row carries \`steamId\` or \`steam_id\`.
