@@ -696,16 +696,24 @@ button.chip:focus-visible {
 
 /* Destructive at REST (library-buttons wave, 2026-11-16): the colour
    rule keys on the ACTION being destructive, not on the view it sits
-   in — the Library row Delete / Delete-from-disk, Settings' remove-dir
-   buttons and ConfirmDialog's destructive confirm all read red before
-   the pointer ever lands (one spelling, the one --danger token). Hover
-   keeps painting the border too. */
+   in — the Library row Delete / Delete-from-disk and ConfirmDialog's
+   destructive confirm read red before the pointer ever lands (one
+   spelling, the one --danger token). Hover keeps painting the border
+   too. */
 .btn.danger {
   color: var(--danger);
 }
 
 .btn.danger:hover {
   border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* Trash = data loss (owner, 2026-12-31): every trash codicon is red at rest, whatever
+   button or view holds it, so no component sets its own colour. Dismissal and removal
+   stay X in the normal colour. The span's own colour wins over the button's colour
+   and its hover, and a disabled trash stays red too. */
+.codicon-trash {
   color: var(--danger);
 }
 

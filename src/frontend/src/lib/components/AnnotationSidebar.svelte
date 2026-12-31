@@ -762,7 +762,7 @@
                 <span class="codicon codicon-redo" aria-hidden="true"></span>
               </button>
               <button class="btn small draw-icon" aria-label={A.clearMarks} title={A.clearMarks} onclick={() => session.clear()} disabled={!drawMarks.length}>
-                <span class="codicon codicon-clear-all" aria-hidden="true"></span>
+                <span class="codicon codicon-close" aria-hidden="true"></span>
               </button>
             </div>
             <p class="muted draw-note">{A.drawHint}</p>
@@ -817,7 +817,7 @@
                 onclick={() => removeImage(i)}
                 disabled={editor.busy || adding}
               >
-                <span class="codicon codicon-close" aria-hidden="true"></span>
+                <span class="codicon codicon-trash" aria-hidden="true"></span>
               </button>
             </li>
           {/each}

@@ -1140,7 +1140,7 @@
           aria-label={S.library.clearFilters}
           onclick={clearFilters}
         >
-          <span class="codicon codicon-clear-all" aria-hidden="true"></span>
+          <span class="codicon codicon-close" aria-hidden="true"></span>
         </button>
       {/if}
       <span class="lib-filter-field">

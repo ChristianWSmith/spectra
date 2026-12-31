@@ -482,7 +482,8 @@ export const DEATH_MARK = Object.freeze({
 // The question mark's ink reaches this far from its anchor on every side: the hook's top and the
 // dot's bottom sit DEATH_X_HALF from the anchor, and the dark outline adds half its width. The
 // canvas clips anything past its edge, so the anchor is pinned this far inside it.
-const QUESTION_INK_HALF = DEATH_X_HALF + DEATH_OUTLINE_W / 2;
+const QUESTION_DOT_R = 0.5; // px — the dot's path radius; the stroke width fills it
+const QUESTION_INK_HALF = DEATH_X_HALF + DEATH_OUTLINE_W / 2 + QUESTION_DOT_R;
 // pinMarkInside(v, size) — the anchor coordinate v moved into [QUESTION_INK_HALF, size − QUESTION_INK_HALF],
 // so the whole question mark is on the canvas. A position already inside is returned unchanged.
 // The mark stays at the edge when its last-seen spot is off the canvas, so the dot is never cut.
@@ -5013,8 +5014,9 @@ export function createRenderer(
     ctx.beginPath();
     ctx.arc(x, y - h + 4, 4, Math.PI, 2 * Math.PI + 0.5);
     ctx.quadraticCurveTo(x, y + 1, x, y + 3.5);
-    ctx.moveTo(x, y + h);
-    ctx.lineTo(x, y + h); // a zero-length subpath: the round cap draws the dot
+    // A small circle, not a zero-length segment: WebKit drops those, and the dot with them.
+    ctx.moveTo(x + QUESTION_DOT_R, y + h);
+    ctx.arc(x, y + h, QUESTION_DOT_R, 0, 2 * Math.PI);
   }
   // drawQuestionMarks(tick) — the hidden team's last-seen marks (questionmark.js): a red '?' centred
   // on the player's last sampled position before they left every shown player's sight, fading over

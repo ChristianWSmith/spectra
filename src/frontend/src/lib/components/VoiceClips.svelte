@@ -57,7 +57,7 @@
           onclick={() => onRemove(i)}
           disabled={removeDisabled}
         >
-          <span class="codicon codicon-close" aria-hidden="true"></span>
+          <span class="codicon codicon-trash" aria-hidden="true"></span>
         </button>
       {/if}
     </li>
