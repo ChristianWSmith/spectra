@@ -8,7 +8,7 @@
   // The editor is bound to the moment it opened on and to its draft (drafts.js), which the session
   // keeps per match: a save clears the draft it wrote, whichever panel is showing it.
   import ConfirmDialog from './ConfirmDialog.svelte';
-  import ImageLightbox from './ImageLightbox.svelte';
+  import PreviewOverlay from './PreviewOverlay.svelte';
   import MarkIcon from './MarkIcon.svelte';
   import { annotations as A, fill } from '../strings/index.js';
   import * as S from '../strings/index.js';
@@ -98,7 +98,6 @@
   const own = $derived(notes.own);
   // The export is offered for a loaded list of this install's notes; with none, the panel says why it is off.
   const exportReady = $derived(notes.status === 'ready' && !notes.unidentified && own.length > 0);
-  const exportReason = $derived(notes.status === 'ready' && !notes.unidentified && !own.length ? A.noNotes : '');
   const restingIds = $derived(new Set(resting.map((r) => r.id)));
 
   // A draft the session kept for this match comes back as the open editor, locked while its save
@@ -354,9 +353,28 @@
     return A.voiceOnly;
   }
 
-  // openLarge opens one picture of a note (or of the editor) full screen: ImageLightbox shows only it.
+  // openLarge opens one picture of a note (or of the editor) full screen: PreviewOverlay shows only it.
+  // The thumb that opened it takes focus back when it closes.
+  let largeReturn = null;
   function openLarge(list, i) {
-    if (list[i]) large = { sha256: list[i].sha256, n: i + 1, total: list.length };
+    if (!list[i]) return;
+    largeReturn = document.activeElement;
+    large = { sha256: list[i].sha256, n: i + 1, total: list.length };
+  }
+  function closeLarge() {
+    large = null;
+    const back = largeReturn;
+    largeReturn = null;
+    if (back?.isConnected && typeof back.focus === 'function') back.focus();
+  }
+  // Escape closes the picture in the capture phase, so the editor under it (which cancels on Escape)
+  // and the replay never see the key.
+  function onLargeKey(e) {
+    if (large && e.key === S.common.keyEscape) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeLarge();
+    }
   }
 
   function cancelEditor() {
@@ -849,27 +867,40 @@
     {/if}
   </div>
   <footer class="notes-foot">
-    <button class="btn small ghost" onclick={onExport} disabled={!exportReady || exporting}
-      aria-describedby={exportReason ? 'rp-notes-export-reason' : undefined}>
+    <button class="btn small ghost" onclick={onExport} disabled={!exportReady || exporting}>
       <span class="codicon codicon-save" aria-hidden="true"></span>
       {exporting ? A.exporting : A.exportNotes}
     </button>
-    {#if exportReason}<span id="rp-notes-export-reason" class="muted">{exportReason}</span>{/if}
     {#if exportDone}<span class="muted" role="status">{A.exportDone}</span>{/if}
     {#if exportError}<span class="error" role="alert">{exportError}</span>{/if}
   </footer>
   <ConfirmDialog bind:this={confirmDlg} />
 </aside>
 
-<ImageLightbox
-  open={!!large}
-  src={large ? imageUrl(large.sha256) : ''}
-  alt={large ? imageAltText(large.n, large.total) : ''}
-  closeLabel={A.imageClose}
-  onClose={() => (large = null)}
-/>
+<svelte:window onkeydowncapture={onLargeKey} />
+{#if large}
+  <PreviewOverlay open title={imageAltText(large.n, large.total)} onClose={closeLarge}>
+    <div class="note-lightbox">
+      <img class="note-lightbox-img" src={imageUrl(large.sha256)} alt={imageAltText(large.n, large.total)} />
+    </div>
+  </PreviewOverlay>
+{/if}
 
 <style>
+  .note-lightbox {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .note-lightbox-img {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+  }
   .voice-rec {
     display: flex;
     align-items: center;
