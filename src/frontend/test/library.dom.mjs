@@ -2234,14 +2234,14 @@ const roleStatus = () =>
   // the criterion is "is this action destructive", never "is it in this
   // view". Delete (the match's data) and Delete from disk carry the
   // `danger` class (whose rule now paints --danger at REST, not only on
-  // hover) plus the trash glyph; Free copy evicts Spectra's managed copy
-  // rather than data, so it takes the discard glyph and NO danger class;
+  // hover) plus the trash glyph; Free copy deletes Spectra's managed copy,
+  // which may be the only one left, so it takes the (red) trash glyph;
   // Re-parse is mutating-but-safe and stays neutral.
   check(
-    'destructive family: Delete = danger + trash glyph, Free copy = discard (no danger), Re-parse neutral',
+    'destructive family: Delete = danger + trash glyph, Free copy = trash, Re-parse neutral',
     copiedBtns.some((b) => b.classList.contains('danger') && !!b.querySelector('.codicon-trash')) &&
       copiedBtns.some(
-        (b) => !b.classList.contains('danger') && !!b.querySelector('.codicon-discard'),
+        (b) => !b.classList.contains('danger') && !!b.querySelector('.codicon-trash'),
       ) &&
       plainBtns[1].classList.contains('danger') &&
       !!plainBtns[1].querySelector('.codicon-trash') &&

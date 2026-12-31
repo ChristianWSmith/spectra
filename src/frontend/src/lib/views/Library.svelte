@@ -1390,7 +1390,7 @@
                       aria-label={S.library.freeCopy}
                       onclick={(e) => onFreeCopy(m, e)}
                     >
-                      <span class="codicon codicon-discard" aria-hidden="true"></span>
+                      <span class="codicon codicon-trash" aria-hidden="true"></span>
                     </button>
                   {/if}
                   <button
