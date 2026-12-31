@@ -96,10 +96,50 @@ export const annotations = {
   exporting: 'Exporting…',
   exportDone: 'Notes exported.',
 
+  // import refusals (the bundle import in Settings, lib/components/AnnotationBundles.svelte)
+  importNotNewer: 'Those notes are not newer than the ones here. Nothing was imported.',
+
   // delete
   deleteTitle: 'Delete this note?',
   deleteMessage: 'The note and its marks are removed. This cannot be undone.',
   deleteConfirm: 'Delete',
+};
+
+// The bundle import and the notes without a demo (Settings). {name} is the annotator's nickname,
+// {when} a local date and time, {records} and {pictures} counts, {hash} a short demo id.
+export const annotationBundles = {
+  heading: 'Notes files',
+  hint: 'Import a notes file exported from a copy of the demo.',
+  importButton: 'Import notes file…',
+  checking: 'Checking the file…',
+  unnamed: 'an unnamed annotator',
+  previewSummary: 'From {name}, exported {when}: {records} notes and {pictures} pictures.',
+  previewOwn: 'These notes are from this install.',
+  previewOther: 'These notes are from another annotator; the replay shows only yours.',
+  previewMatched: 'The demo is in this library, so the notes show on its match.',
+  previewOrphan: 'The demo is not in this library yet, so the notes wait below.',
+  decisionNew: 'No notes from this annotator are here yet. They will be imported.',
+  decisionReplace: 'This file is newer than the notes here. Importing replaces them.',
+  localWhen: 'Notes here last changed {when}.',
+  decisionOlder: 'The notes here are newer than this file. Nothing is imported.',
+  decisionEqual: 'The notes here are as new as this file. Nothing is imported.',
+  commit: 'Import',
+  cancel: 'Cancel',
+  close: 'Close',
+  imported: 'Notes imported.',
+  importFailed: "Couldn't import the notes.",
+  orphanHeading: 'Notes without a demo',
+  orphanHint: 'Notes for demos not in this library; they show once imported.',
+  orphanNone: 'No notes are waiting for a demo.',
+  orphanRow: '{name}, {records} notes, changed {when}, demo {hash}',
+  orphanDelete: 'Delete',
+  orphanDeleteAll: 'Delete all',
+  orphanDeleted: 'Notes deleted.',
+  orphanDeleteTitle: 'Delete these notes?',
+  orphanDeleteMessage: 'The notes and their marks are removed. This cannot be undone.',
+  orphanDeleteAllTitle: 'Delete all notes without a demo?',
+  orphanDeleteAllMessage: 'Every note without a demo is removed. This cannot be undone.',
+  orphanDeleteAllConfirm: 'Delete all',
 };
 
 // The copy with placeholders, filled with S.fill at the call site: {n} a number, {clock} a round

@@ -51,6 +51,10 @@
       sounds: t.runNameSounds,
       weapons: t.runNameWeapons,
       promote: t.runNamePromote,
+      verify: t.runNameVerify,
+      unpack: t.runNameUnpack,
+      hash: t.runNameHash,
+      write: t.runNameWrite,
     }[it.kind] || it.id;
   };
   // A running row names its step in place of the state word; every other

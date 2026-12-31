@@ -192,7 +192,7 @@ func runExportData(path string) {
 		log.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
-	sum, err := exportCS2Data(st, path)
+	sum, err := exportCS2Data(st, path, transferProgress{})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "export-data: %v\n", err)
 		os.Exit(1)
@@ -212,7 +212,7 @@ func runImportData(path string) {
 		log.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
-	sum, err := importCS2Data(st, path, nil)
+	sum, err := importCS2Data(st, path, nil, transferProgress{})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "import-data: %v\n", err)
 		os.Exit(1)

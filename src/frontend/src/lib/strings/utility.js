@@ -168,7 +168,6 @@ export const utility = {
   libKindHe: 'HE',
   libKindFire: 'Fire',
   libKindDecoy: 'Decoy',
-  libEmpty: 'No pinned throws of this kind yet.',
   libColMatch: 'Match',
   libColMap: 'Map',
   // The library's filter rows: the map toggles and the kind toggles (a toggle off hides its rows).

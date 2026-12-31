@@ -62,7 +62,7 @@ ship with Spectra.
 - A read waits for the demo imports that are already running. The window says **Waiting for running imports to finish**, and the time left starts when that wait ends. No new import starts while the read runs. A second read cannot start while one runs, and a read cannot start while a video export is open; the window says so and nothing changes.
 
 - **Export data** in **Settings → CS2 data** saves all the extracted CS2 data as one zip file. It holds the maps you have read (their radars, high-res renders and map shapes, with the data that belongs to them), the icons, the sounds and the weapon data. It does not hold your matches, demos, player pictures or settings.
-- **Import data** reads such a zip and replaces the maps it holds; the other maps stay. To set up another machine, export on one and import on the other, in **Settings → CS2 data** or on the first-start screen, where **Import data** sits beside **Read CS2 data**, so a new machine need not read the game files. Use a zip only on your own machines.
+- **Import data** reads such a zip and replaces the maps it holds; the other maps stay. To set up another machine, export on one and import on the other, in **Settings → CS2 data** or on the first-start screen, where **Import data** sits beside **Read CS2 data**, so a new machine need not read the game files. Use a zip only on your own machines. While a zip is written or read, the CS2 data window and the Settings card list its steps and how far each has got: an export checks the files and writes the zip; an import checks the zip, unpacks it and then saves the new data.
 - After a CS2 update, read the CS2 data again on each machine. A zip holds the data as it was read, so export again after that read.
 
 **2. Import a demo.** See **Importing demos** below.
@@ -374,7 +374,10 @@ The **Communication** tab shows the voice talk of each player, one row per playe
 the seconds a player spoke, and talk time per round divides it by the rounds the player was in, with the CT and T
 rounds apart. Share of team talk is the player's talk as a share of their own team's talk. Call-outs are the separate
 stretches of speech, and call-out length is their average length. Talking over teammates is the share of call-outs that
-started while a teammate was already talking in the same round. No measure here is better or worse when it is higher.
+started while a teammate was already talking in the same round. Freeze-time talk is the seconds a player spoke in
+segments that start before the round's freeze time ends; after-death talk is the seconds spoken once the player was
+dead in the round, to the end of the round. Neither is shown on the Positioning heatmaps or zones. No measure here is
+better or worse when it is higher.
 
 A demo with no voice, or with encrypted voice and no key, shows one sentence in place of the table. A demo with no
 voice does not prove that nobody spoke, so no talk is shown for it.`,
@@ -420,9 +423,9 @@ centred, and the smart camera keeps players clear of them. The exit button stays
 
 # Camera
 
-- **Smart** keeps every player and the bomb on screen. Dragging or scrolling switches to Free.
+- **Smart** keeps every player and the bomb on screen. Panning or scrolling switches to Free.
 - **Free** is fully manual.
-- **Follow** locks onto one player. Pick the player from the list. Dragging releases the camera.
+- **Follow** locks onto one player. Pick the player from the list. Panning releases the camera.
 - The camera button shows a video-camera icon. Its tooltip names the current mode.
 
 # On stage
@@ -501,7 +504,9 @@ A note can carry any number of images. Choose **Add image** in the editor, or pa
 
 Notes are kept with the match's demo, so every copy of the same demo shows the same notes. A match that cannot hold notes says so. Re-parse it in the Library to make it able to hold them.
 
-**Export notes** at the foot of the panel writes your notes on the match to one file you choose, with the extension .spectra-annot. The file holds each note's moment, text, marks and pictures, and it stays usable after the demo is deleted. It is disabled while the match has no notes. Importing such a file is not available yet.
+**Export notes** at the foot of the panel writes your notes on the match to one file you choose, with the extension .spectra-annot. The file holds each note's moment, text, marks and pictures, and it stays usable after the demo is deleted. It is disabled while the match has no notes.
+
+**Import notes file** in **Settings → Notes files** reads a file made by **Export notes**. Spectra checks the whole file first and changes nothing until you confirm. The preview says whose notes they are, how many notes and pictures they hold, and what the import will do. A file is imported only when it is newer than the notes of that annotator already stored for the same demo; an older or equal file is refused and nothing changes. Notes whose demo is not in your library wait under **Notes without a demo** in the same settings panel. They show on the match as soon as its demo is imported. **Delete** removes one of those waiting notes after a confirmation, and **Delete all** removes every one of them. A note's pictures stay for a day after their note is removed, then go.
 
 # Keyboard shortcuts
 
@@ -543,7 +548,7 @@ Click a row to open that player's profile. Each row shows the player's profile p
 
 A profile opens with a back button, the player's name and Steam ID, and a search box to jump to someone else. A row
 of tabs sits below the header: **Overview · Aim · Utility · Positioning · Combat · Economy · Others · Communication · Matches · Reports**.
-**Communication** is a card pile of the player's talk across the matches with readable voice, all time: talk per round (in all rounds, and on CT and on T), share of team talk, call-outs per round, call-out length and talking over teammates. A line above it reads how many of the player's matches had readable voice.
+**Communication** is a card pile of the player's talk across the matches with readable voice, all time: talk per round (in all rounds, and on CT and on T), freeze-time talk per round, after-death talk per round, share of team talk, call-outs per round, call-out length and talking over teammates. A line above it reads how many of the player's matches had readable voice.
 Each tab shows its own panels, and the address records the tab you are on. Tabs with more than one panel have
 sub-tabs in a row under the tab; each tab remembers its own sub-tab for the player while the app is open.
 
@@ -647,7 +652,7 @@ A map page opens with a back button to the list, then the map's logo and name, a
 card shows the rounds (or plants) it is drawn from beside its value. A percent ring draws its share on the 0 to 100
 scale, and the CT and T rings are coloured in the CT and T colours.
 
-**Communication** is a card pile of the map's talk across its ready matches with readable voice: talk per round (in all rounds, on CT and on T), call-outs per round, call-out length and talking over teammates. A map has no single player or team to take a share of, so it has no share-of-team-talk card. A line above it reads how many of the map's matches had readable voice.
+**Communication** is a card pile of the map's talk across its ready matches with readable voice: talk per round (in all rounds, on CT and on T), freeze-time talk per round, after-death talk per round, call-outs per round, call-out length and talking over teammates. A map has no single player or team to take a share of, so it has no share-of-team-talk card. A line above it reads how many of the map's matches had readable voice.
 
 The page remembers the tab you are on while the app is open.`,
   },

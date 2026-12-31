@@ -90,6 +90,7 @@ function setup({ panThrows = false, draw } = {}) {
   });
   return {
     canvas,
+    engine,
     input,
     errors,
     calls,
@@ -108,7 +109,8 @@ function setup({ panThrows = false, draw } = {}) {
   };
 }
 
-const ev = (x, y) => ({ button: 0, pointerId: 1, clientX: x, clientY: y });
+// A pan is a middle-button drag (the pan of every radar view).
+const ev = (x, y) => ({ button: 1, pointerId: 1, clientX: x, clientY: y, preventDefault() {} });
 
 test('a throwing pan move releases the drag: pointerup still releases capture', () => {
   const t = setup({ panThrows: true });
@@ -296,9 +298,9 @@ test('draw mode: a left press starts a mark, its moves and release go to the dra
 test('draw mode: a middle press and a Shift press pan, as before', () => {
   const { adapter, log } = drawAdapter(true);
   const s = setup({ draw: adapter });
-  s.canvas.fire('pointerdown', { button: 1, pointerId: 2, clientX: 0, clientY: 0, shiftKey: false });
-  s.canvas.fire('pointermove', { button: 1, pointerId: 2, clientX: 5, clientY: 6 });
-  s.canvas.fire('pointerup', { button: 1, pointerId: 2, clientX: 5, clientY: 6 });
+  s.canvas.fire('pointerdown', { button: 1, pointerId: 2, clientX: 0, clientY: 0, shiftKey: false, preventDefault() {} });
+  s.canvas.fire('pointermove', { button: 1, pointerId: 2, clientX: 5, clientY: 6, preventDefault() {} });
+  s.canvas.fire('pointerup', { button: 1, pointerId: 2, clientX: 5, clientY: 6, preventDefault() {} });
   s.canvas.fire('pointerdown', { button: 0, pointerId: 3, clientX: 0, clientY: 0, shiftKey: true });
   s.canvas.fire('pointermove', { button: 0, pointerId: 3, clientX: 2, clientY: 0 });
   s.canvas.fire('pointerup', { button: 0, pointerId: 3, clientX: 2, clientY: 0 });
@@ -307,14 +309,53 @@ test('draw mode: a middle press and a Shift press pan, as before', () => {
   s.restore();
 });
 
-test('draw mode off: the press pans and releases follow, the adapter hears nothing', () => {
+test('draw mode off: a left press is not a pan and the adapter hears nothing', () => {
   const { adapter, log } = drawAdapter(false);
   const s = setup({ draw: adapter });
   s.follows.length = 0;
   s.canvas.fire('pointerdown', { button: 0, pointerId: 4, clientX: 1, clientY: 1, shiftKey: false });
-  s.canvas.fire('pointerup', { button: 0, pointerId: 4, clientX: 1, clientY: 1 });
+  s.canvas.fire('pointermove', { button: 0, pointerId: 4, clientX: 9, clientY: 9 });
+  s.canvas.fire('pointerup', { button: 0, pointerId: 4, clientX: 9, clientY: 9 });
   assert.deepEqual(log, []);
   assert.equal(s.calls.panned.length, 0);
+  assert.equal(s.follows.length, 0, 'a left press releases nothing');
+  s.restore();
+});
+
+test('a plain left-button drag does not pan and does not release follow', () => {
+  const s = setup();
+  s.follows.length = 0;
+  s.canvas.fire('pointerdown', { button: 0, pointerId: 6, clientX: 10, clientY: 10, shiftKey: false });
+  s.canvas.fire('pointermove', { button: 0, pointerId: 6, clientX: 40, clientY: 40 });
+  s.canvas.fire('pointerup', { button: 0, pointerId: 6, clientX: 40, clientY: 40 });
+  assert.equal(s.calls.panned.length, 0);
+  assert.equal(s.follows.length, 0);
+  s.restore();
+});
+
+test('a middle-button press pans, releases follow and suppresses the browser autoscroll', () => {
+  const s = setup();
+  s.engine.state.followSlot = 3;
+  s.follows.length = 0;
+  let prevented = false;
+  s.canvas.fire('pointerdown', { button: 1, pointerId: 7, clientX: 0, clientY: 0, preventDefault: () => (prevented = true) });
+  s.canvas.fire('pointermove', { button: 1, pointerId: 7, clientX: 4, clientY: -3, preventDefault() {} });
+  s.canvas.fire('pointerup', { button: 1, pointerId: 7, clientX: 4, clientY: -3, preventDefault() {} });
+  assert.equal(prevented, true, 'the middle press prevents autoscroll');
+  assert.deepEqual(s.calls.panned, [[4, -3]]);
+  assert.deepEqual(s.follows, [null], 'the pan releases follow');
+  s.restore();
+});
+
+test('Shift+left-button and a touch drag pan too (trackpad and touch screens)', () => {
+  const s = setup();
+  s.canvas.fire('pointerdown', { button: 0, pointerId: 8, clientX: 0, clientY: 0, shiftKey: true });
+  s.canvas.fire('pointermove', { button: 0, pointerId: 8, clientX: 3, clientY: 1, shiftKey: true });
+  s.canvas.fire('pointerup', { button: 0, pointerId: 8, clientX: 3, clientY: 1, shiftKey: true });
+  s.canvas.fire('pointerdown', { button: 0, pointerId: 9, clientX: 0, clientY: 0, shiftKey: false, pointerType: 'touch' });
+  s.canvas.fire('pointermove', { button: 0, pointerId: 9, clientX: 6, clientY: 2, shiftKey: false, pointerType: 'touch' });
+  s.canvas.fire('pointerup', { button: 0, pointerId: 9, clientX: 6, clientY: 2, shiftKey: false, pointerType: 'touch' });
+  assert.deepEqual(s.calls.panned, [[3, 1], [6, 2]]);
   s.restore();
 });
 

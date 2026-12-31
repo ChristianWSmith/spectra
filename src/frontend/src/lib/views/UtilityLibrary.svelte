@@ -332,11 +332,7 @@
     <p class="error" role="alert">{error}</p>
   {/if}
 
-  {#if loaded && pins.length === 0 && !error}
-    <div class="empty">
-      <p class="empty-title" role="status">{S.utility.libEmpty}</p>
-    </div>
-  {:else if pins.length}
+  {#if loaded || pins.length}
     <div class="util-filters">
       {#if mapOptions.length}
         <div class="util-filter-row util-map-filter" role="group" aria-label={S.utility.libMapFilterLabel}>
@@ -372,7 +368,7 @@
       </div>
     </div>
 
-    {#if visible.length === 0}
+    {#if visible.length === 0 && pins.length > 0}
       <p class="muted util-no-match" role="status">{S.utility.libNoMatch}</p>
     {:else}
     <DataTable wrapClass="sql-results utility-library-results">

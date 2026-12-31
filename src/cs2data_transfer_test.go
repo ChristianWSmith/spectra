@@ -122,7 +122,7 @@ func TestCS2DataRoundTripIntoEmptyFolder(t *testing.T) {
 	seedDataRows(t, st, []string{"de_dust2"}, 2700)
 	want := dataFiles(t)
 	zip := filepath.Join(t.TempDir(), "spectra-cs2-data.zip")
-	if _, err := exportCS2Data(st, zip); err != nil {
+	if _, err := exportCS2Data(st, zip, transferProgress{}); err != nil {
 		t.Fatalf("export: %v", err)
 	}
 
@@ -131,7 +131,7 @@ func TestCS2DataRoundTripIntoEmptyFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	st2 := openMemStore(t)
-	sum, err := importCS2Data(st2, zip, nil)
+	sum, err := importCS2Data(st2, zip, nil, transferProgress{})
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -181,7 +181,7 @@ func TestCS2DataImportKeepsMapsNotInArchive(t *testing.T) {
 	seedDataMap(t, "de_dust2", "a")
 	seedDataRows(t, st, []string{"de_dust2"}, 2700)
 	zip := filepath.Join(t.TempDir(), "a.zip")
-	if _, err := exportCS2Data(st, zip); err != nil {
+	if _, err := exportCS2Data(st, zip, transferProgress{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -194,7 +194,7 @@ func TestCS2DataImportKeepsMapsNotInArchive(t *testing.T) {
 	seedDataMap(t, "de_dust2", "old")
 	seedDataRows(t, st2, []string{"de_nuke", "de_dust2"}, 2700)
 	nukeBefore := fileDigests(t, filepath.Join(data.MapsDir(), "de_nuke"))
-	if _, err := importCS2Data(st2, zip, nil); err != nil {
+	if _, err := importCS2Data(st2, zip, nil, transferProgress{}); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 	if got := fileDigests(t, filepath.Join(data.MapsDir(), "de_nuke")); !equalDigests(got, nukeBefore) {
@@ -229,7 +229,7 @@ func TestCS2DataExportLeavesOutUserData(t *testing.T) {
 		t.Fatal(err)
 	}
 	zip := filepath.Join(t.TempDir(), "a.zip")
-	if _, err := exportCS2Data(st, zip); err != nil {
+	if _, err := exportCS2Data(st, zip, transferProgress{}); err != nil {
 		t.Fatal(err)
 	}
 	a, err := cs2data.Open(zip)
@@ -268,7 +268,7 @@ func TestCS2DataRefusesDamagedArchiveAndKeepsLiveData(t *testing.T) {
 	seedDataMap(t, "de_dust2", "a")
 	seedDataRows(t, st, []string{"de_dust2"}, 2700)
 	zip := filepath.Join(t.TempDir(), "a.zip")
-	if _, err := exportCS2Data(st, zip); err != nil {
+	if _, err := exportCS2Data(st, zip, transferProgress{}); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(zip)
@@ -289,7 +289,7 @@ func TestCS2DataRefusesDamagedArchiveAndKeepsLiveData(t *testing.T) {
 	seedDataMap(t, "de_dust2", "old")
 	seedDataRows(t, st2, []string{"de_dust2"}, 100)
 	before := dataFiles(t)
-	if _, err := importCS2Data(st2, zip, nil); err == nil {
+	if _, err := importCS2Data(st2, zip, nil, transferProgress{}); err == nil {
 		t.Fatal("a damaged archive must be refused")
 	}
 	if !equalDigests(dataFiles(t), before) {
@@ -308,7 +308,7 @@ func TestCS2DataExportRefusesWithoutCompleteData(t *testing.T) {
 	}
 	st := openMemStore(t)
 	zip := filepath.Join(t.TempDir(), "a.zip")
-	if _, err := exportCS2Data(st, zip); err == nil {
+	if _, err := exportCS2Data(st, zip, transferProgress{}); err == nil {
 		t.Fatal("an export with no complete data must be refused")
 	}
 	if _, err := os.Stat(zip); err == nil {
@@ -328,7 +328,7 @@ func TestCS2DataChangedPricesCarryFingerprints(t *testing.T) {
 	seedDataMap(t, "de_dust2", "a")
 	seedDataRows(t, st, []string{"de_dust2"}, 2700)
 	zip := filepath.Join(t.TempDir(), "a.zip")
-	if _, err := exportCS2Data(st, zip); err != nil {
+	if _, err := exportCS2Data(st, zip, transferProgress{}); err != nil {
 		t.Fatal(err)
 	}
 	useTempXDG(t)
@@ -337,7 +337,7 @@ func TestCS2DataChangedPricesCarryFingerprints(t *testing.T) {
 	}
 	st2 := openMemStore(t)
 	seedDataRows(t, st2, []string{"de_dust2"}, 100)
-	sum, err := importCS2Data(st2, zip, nil)
+	sum, err := importCS2Data(st2, zip, nil, transferProgress{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,7 +399,7 @@ func TestCS2DataExportLeavesOutAHalfDrawnRender(t *testing.T) {
 	seedDataRows(t, st, []string{"de_dust2"}, 2700)
 	writeFile(t, filepath.Join(data.MapRendersDir(), "de_dust2", "default", "0_0.webp"), "half")
 	zip := filepath.Join(t.TempDir(), "a.zip")
-	if _, err := exportCS2Data(st, zip); err != nil {
+	if _, err := exportCS2Data(st, zip, transferProgress{}); err != nil {
 		t.Fatal(err)
 	}
 	a, err := cs2data.Open(zip)
@@ -427,15 +427,15 @@ func TestCS2DataImportChangedOnlyPastTheCommit(t *testing.T) {
 	seedDataMap(t, "de_dust2", "a")
 	seedDataRows(t, st, []string{"de_dust2"}, 2700)
 	zip := filepath.Join(t.TempDir(), "a.zip")
-	if _, err := exportCS2Data(st, zip); err != nil {
+	if _, err := exportCS2Data(st, zip, transferProgress{}); err != nil {
 		t.Fatal(err)
 	}
 	damaged := filepath.Join(t.TempDir(), "bad.zip")
 	writeFile(t, damaged, "not a zip")
-	if sum, err := importCS2Data(st, damaged, nil); err == nil || sum.Changed {
+	if sum, err := importCS2Data(st, damaged, nil, transferProgress{}); err == nil || sum.Changed {
 		t.Fatalf("damaged archive: changed=%v err=%v, want changed false and an error", sum.Changed, err)
 	}
-	sum, err := importCS2Data(st, zip, nil)
+	sum, err := importCS2Data(st, zip, nil, transferProgress{})
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}

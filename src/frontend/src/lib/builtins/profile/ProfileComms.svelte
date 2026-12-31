@@ -14,11 +14,13 @@
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
-  // The cards, in display order (the talk pair first, then the call-outs).
+  // The cards, in display order (the talk cards first, then freeze-time and after-death talk, then the call-outs).
   const ROWS = [
     'career_comm_talk_per_round',
     'career_comm_talk_per_round_ct',
     'career_comm_talk_per_round_t',
+    'career_comm_freeze_talk_per_round',
+    'career_comm_after_death_talk_per_round',
     'career_comm_share_of_team_talk',
     'career_comm_callouts_per_round',
     'career_comm_callout_seconds',

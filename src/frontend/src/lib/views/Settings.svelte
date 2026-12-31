@@ -1,6 +1,7 @@
 <script>
   import { createLoadState } from '../loadstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
+  import AssetRunList from '../components/AssetRunList.svelte';
   import InfoPopover from '../components/InfoPopover.svelte';
   import * as S from '../strings/index.js';
   import { onMount, onDestroy, untrack } from 'svelte';
@@ -72,6 +73,7 @@
   } from '../cssoverrides-apply.js';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
+  import AnnotationBundles from '../components/AnnotationBundles.svelte';
   import PluginBuildDialog from '../components/PluginBuildDialog.svelte';
   import HelpButton from '../components/HelpButton.svelte';
 
@@ -575,8 +577,10 @@
   });
   // The read's state from Go: a read running anywhere (the CS2 data dialog
   // or Replay's background icons) reads as Reading here; its end re-reads the status.
+  // An export or import run (kind from Go) also feeds the transfer list below.
   $effect(() => {
     const off = onAssetRun((snap) => {
+      if (snap?.kind === 'import' || snap?.kind === 'export') xferRun = snap;
       const was = mpBusy;
       mpBusy = !!snap?.active;
       if (was && !mpBusy) refreshCS2();
@@ -602,14 +606,18 @@
   let xferBusy = $state(''); // '' | 'export' | 'import'
   let xferError = $state('');
   let xferDone = $state('');
+  // The transfer's run (its rows, as the CS2 data dialog shows them): the last export or import, live while it goes.
+  let xferRun = $state(null);
   async function exportData() {
     xferError = '';
     xferDone = '';
+    xferRun = null;
     xferBusy = 'export';
     try {
       const dest = await saveFile(await cs2DataDefaultName(), ['zip']);
       if (!dest) return; // cancel: nothing written
       const r = await exportCS2Data(dest);
+      if (r.run) xferRun = r.run;
       if (r.error) xferError = r.error;
       else {
         const n = r.maps?.length || 0;
@@ -629,11 +637,13 @@
   async function importData() {
     xferError = '';
     xferDone = '';
+    xferRun = null;
     xferBusy = 'import';
     try {
       const src = await chooseCS2DataFile();
       if (!src) return; // cancel: nothing read
       const r = await importCS2Data(src);
+      if (r.run) xferRun = r.run;
       if (r.error) xferError = r.error;
       else {
         const n = r.maps?.length || 0;
@@ -1354,6 +1364,8 @@
   </section>
   </div>
 
+  <AnnotationBundles />
+
   <!-- Two panels side by side: background work and the CS2 data (its map list starts collapsed). -->
   <div class="sett-pair">
   <section class="panel">
@@ -1466,6 +1478,17 @@
         </button>
       </span>
     </div>
+    {#if xferRun}
+      <div class="sett-xfer-list">
+        <AssetRunList
+          items={xferRun.items || []}
+          fraction={xferRun.fraction || 0}
+          startedAt={xferRun.active ? xferRun.workStarted || 0 : 0}
+          waiting={xferRun.waiting || ''}
+          running={!!xferRun.active}
+        />
+      </div>
+    {/if}
     {#if xferError}
       <ErrorBanner ondismiss={() => (xferError = '')} dismissLabel={S.common.dismissErrorLine}>{xferError}</ErrorBanner>
     {/if}
@@ -1614,3 +1637,16 @@
        Escape/outside-click/focus-return ride Dialog.svelte. -->
   <PluginBuildDialog open={buildOpen} onClose={() => (buildOpen = false)} />
 </div>
+
+<style>
+  /* The export or import's rows: this wrapper is the one scroll area (AssetRunList follows the running row in it). */
+  .sett-xfer-list {
+    max-height: 16rem;
+    overflow-y: auto;
+    margin-top: 8px;
+  }
+  .sett-xfer-list :global(.arl-rows) {
+    flex: none;
+    overflow: visible;
+  }
+</style>
