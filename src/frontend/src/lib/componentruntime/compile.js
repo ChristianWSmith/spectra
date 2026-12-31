@@ -416,6 +416,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     EChart: 'a chart over ECharts (a component)',
     RoundStrip: 'the round progression strip, one cell per round (a component)',
     SubTabs: 'the second-level tab bar of a view: its items, the selected id and onselect (a component)',
+    TabGroup: 'the one tab group: a tab strip (level top) or subtab strip (level sub), the panes of its items (each with optional subtabs), mount-on-first-show then kept warm-hidden, and the premount walk; the caller keeps the picks (selected, subOf) and draws each pane (a snippet pane(id, sub))',
     staggerWarm: 'the staggered warm walk: apply one item per step over a queue built once by the caller (apply, isCurrent, flush); the gap after each item is adaptive (measured cost, shared frame); returns the cancel the effect cleanup runs',
     warmGap: 'the adaptive warm gap in ms after a step that cost mountMs (the floor in frames, or the share of that cost)',
     runWhenInputIdle: 'run a callback now, or once pending input is handled (the warm walk defers its next step while a click or key waits)',

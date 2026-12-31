@@ -1346,6 +1346,20 @@ buy_loadouts precedent). The mechanism, end to end:
   users, and a new heatmap or zones built-in declares its scope rather than
   writing its own generate, key or map pick.
 
+- **Tab groups, subtab groups and content groups** (owner, 2026-12-31): each built-in
+  component is exactly one of three kinds, and a component never mixes two.
+  A **tab group** (`components/TabGroup.svelte`, the one primitive, `level="top"`)
+  owns its strip, its panes and the warm walk for its items; an item may hold a
+  **subtab group** (the same primitive, `level="sub"`, rendered inside the item's
+  pane) and nothing else. A **content group** draws panels or rows and holds no tab
+  and no subtab state. The caller keeps each pick where it is stored today (the URL
+  or a view-registry record); the primitive holds none. Panes mount on first show,
+  then stay mounted and warm-hidden (never `display: none`). Warming is one walk
+  (`staggerWarm` through `tabgroup.js`'s `tabWarmQueue`): every tab and subtab pane
+  not shown, the overview included when another tab is deep-linked. A one-item subtab
+  is never drawn. A content component that branches on a `sub` prop is split into one
+  content component per subtab (the wrapper passes no `sub`).
+
 ### Adopting principles (meta)
 
 - **Adoption means migration:** adopting a principle includes converting the
