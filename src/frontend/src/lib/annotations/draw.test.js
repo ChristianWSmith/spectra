@@ -55,7 +55,7 @@ const CSS_H = 600;
 
 const circle = (layer, center, radius, extra = {}) => ({ id: ID, kind: 'circle', layer, color: 'c1', center, radius, ...extra });
 const label = (layer, at, text = '7') => ({ id: ID, kind: 'label', layer, color: 'c3', at, text });
-const line = (layer, points, extra = {}) => ({ id: ID, kind: 'line', layer, color: 'c2', curved: false, arrow: false, points, ...extra });
+const line = (layer, points, extra = {}) => ({ id: ID, kind: 'line', layer, color: 'c2', arrow: false, points, ...extra });
 
 const panelsOf = (tf) => panelLayout(tf).panels;
 const arcOf = (log) => log.find((e) => e[0] === 'arc');

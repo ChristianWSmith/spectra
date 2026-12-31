@@ -140,7 +140,7 @@ test('the projection moves up the screen for larger world Y', () => {
 // --- Hit tests (world units) ----------------------------------------------------
 
 const ID = '0b6f6a7e-3c1d-4f5a-9b8e-1a2b3c4d5e70';
-const line = (over = {}) => ({ id: ID, kind: 'line', layer: 'default', color: 'c1', curved: false, arrow: false, points: [[0, 0], [100, 0]], ...over });
+const line = (over = {}) => ({ id: ID, kind: 'line', layer: 'default', color: 'c1', arrow: false, points: [[0, 0], [100, 0]], ...over });
 
 test('a straight line is hit within tolerance of the segment, not beyond it', () => {
   const m = line();
@@ -148,13 +148,6 @@ test('a straight line is hit within tolerance of the segment, not beyond it', ()
   assert.equal(hitMark(m, 50, 6, 5), false);
   assert.equal(hitMark(m, 105, 0, 5), true, 'past the end by 5');
   assert.equal(hitMark(m, 106, 0, 5), false);
-});
-
-test('a curved line is hit along its curve, not along its chord', () => {
-  // Control point (50, 100): the curve's midpoint is (50, 50), well off the chord at y = 0.
-  const m = line({ curved: true, points: [[0, 0], [50, 100], [100, 0]] });
-  assert.equal(hitMark(m, 50, 50, 1), true);
-  assert.equal(hitMark(m, 50, 0, 5), false, 'the chord is not the curve');
 });
 
 test('a circle is hit on its outline only', () => {
@@ -219,17 +212,6 @@ test('bounds of each kind', () => {
   assert.deepEqual(label, { minX: 5 - LABEL_R, minY: 5 - LABEL_R, maxX: 5 + LABEL_R, maxY: 5 + LABEL_R });
 });
 
-test('a curve bound contains every sampled point of the curve', () => {
-  const m = line({ curved: true, points: [[0, 0], [50, 100], [100, 0]] });
-  const b = boundsOf(m);
-  for (let i = 0; i <= 20; i++) {
-    const t = i / 20;
-    const x = (1 - t) * (1 - t) * 0 + 2 * (1 - t) * t * 50 + t * t * 100;
-    const y = 2 * (1 - t) * t * 100;
-    assert.ok(x >= b.minX - EPS && x <= b.maxX + EPS && y >= b.minY - EPS && y <= b.maxY + EPS);
-  }
-});
-
 test('boundsOfAll is the union, and null for no marks', () => {
   assert.equal(boundsOfAll([]), null);
   const u = boundsOfAll([line(), { id: ID, kind: 'circle', layer: 'default', color: 'c1', center: [0, 200], radius: 10 }]);
@@ -245,26 +227,6 @@ test('a straight arrow points along the chord, its head length is the size passe
   near(a.right[0], 6, 'base x');
   near(a.left[1], 2, 'left y');
   near(a.right[1], -2, 'right y');
-});
-
-test('a curved arrow points along the end tangent, not the chord', () => {
-  // Chord is (0,0)->(100,0) but the end tangent runs up-right from control (50,0) to (100,50).
-  const m = line({ curved: true, arrow: true, points: [[0, 0], [50, 0], [100, 50]] });
-  const a = arrowhead(m, 10);
-  assert.deepEqual(a.tip, [100, 50]);
-  // The head's base is the midpoint of its two wings; tip minus base is the tangent direction, length size.
-  const bx = (a.left[0] + a.right[0]) / 2;
-  const by = (a.left[1] + a.right[1]) / 2;
-  near(a.tip[0] - bx, a.tip[1] - by, 'direction is 45 degrees, as the tangent (50,50) is');
-  near(Math.hypot(a.tip[0] - bx, a.tip[1] - by), 10, 'head length');
-});
-
-test('a curve whose control point sits on its end takes its direction from the chord', () => {
-  // Control equals the end: the end tangent is zero, so the chord (0,0)->(100,0) sets the direction.
-  const m = line({ curved: true, arrow: true, points: [[0, 0], [100, 0], [100, 0]] });
-  const a = arrowhead(m, 3);
-  assert.deepEqual(a.tip, [100, 0]);
-  near(a.left[0], 97, 'base x');
 });
 
 test('no arrowhead without the arrow flag, for a shape, or for a non-positive size', () => {

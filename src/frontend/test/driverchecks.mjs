@@ -1099,8 +1099,9 @@ export const EXPECTED = {
   // annotation-sidebar 100 → 129 (2026-12-30, draw mode: sections Q, Q2 and Q3 — the toolbar's tools,
   // colours, undo and redo, delete, the save with its marks, Escape, play and leaving the moment,
   // Draw pausing and seeking while playing, and a note taking many marks). Measured by a plain run:
-  // 129 checks, ALL PASS. The note text counter's checks left with the limit.
-  'annotation-sidebar.dom.mjs': 129,
+  // 129 checks, ALL PASS. The note text counter's checks left with the limit. The tool grid, its icon-only
+  // actions and the full-screen picture (ImageLightbox) took the count to 139.
+  'annotation-sidebar.dom.mjs': 139,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

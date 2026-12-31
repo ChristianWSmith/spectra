@@ -14,9 +14,6 @@ import { layerIndexForZ } from '../replay/layers.js';
 // Image px between side-by-side panels. The renderer imports it.
 export const LAYER_GAP = 32;
 
-// Samples per curved line when a curve is flattened to a polyline for hit tests.
-export const CURVE_SAMPLES = 48;
-
 // Half the width of an arrowhead as a fraction of its length (the size passed in).
 export const ARROW_HALF_WIDTH = 0.5;
 
@@ -117,22 +114,6 @@ export function distanceToSegment(px, py, ax, ay, bx, by) {
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
-// quadraticPoint(p0, c, p2, t) → the point of the quadratic Bezier at t in [0, 1].
-export function quadraticPoint(p0, c, p2, t) {
-  const u = 1 - t;
-  return [u * u * p0[0] + 2 * u * t * c[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * c[1] + t * t * p2[1]];
-}
-
-// linePolyline(mark) → the line as points: its two ends, or the curve sampled CURVE_SAMPLES times.
-export function linePolyline(mark) {
-  const pts = mark.points;
-  if (!mark.curved) return pts.slice();
-  const [p0, c, p2] = pts;
-  const out = [];
-  for (let i = 0; i <= CURVE_SAMPLES; i++) out.push(quadraticPoint(p0, c, p2, i / CURVE_SAMPLES));
-  return out;
-}
-
 // squareCorners(center, size) → four corners, counter-clockwise.
 export function squareCorners(center, size) {
   const h = size / 2;
@@ -203,7 +184,7 @@ function distanceToPolygonEdges(corners, x, y) {
 export function hitMark(mark, x, y, tol, labelRadius) {
   switch (mark.kind) {
     case 'line': {
-      const pts = linePolyline(mark);
+      const pts = mark.points;
       for (let i = 0; i + 1 < pts.length; i++) {
         const [ax, ay] = pts[i];
         const [bx, by] = pts[i + 1];
@@ -245,9 +226,7 @@ export function hitTest(marks, layer, x, y, tol, labelRadius) {
 
 // --- Bounds and arrowheads -----------------------------------------------------
 
-// boundsOf(mark, labelRadius) → { minX, minY, maxX, maxY } in world units. A curve's bounds are the
-// bounds of its control points (the convex hull), which contain the curve: conservative, never too
-// small. A label's box is its badge, labelRadius world units around the anchor.
+// boundsOf(mark, labelRadius) → { minX, minY, maxX, maxY } in world units. A label's box is its badge, labelRadius world units around the anchor.
 export function boundsOf(mark, labelRadius) {
   let pts;
   switch (mark.kind) {
@@ -315,16 +294,15 @@ function extent(pts) {
 
 // arrowhead(mark, size) → { tip, left, right } in world units for a line with the arrow flag, or null.
 // The head is derived, never stored. Its direction is the end tangent: for a straight line the
-// chord from the first point to the last; for a curve the tangent at the end, which is the last point
-// minus the control point (the chord when the control point sits on the end). size is the head's
+// chord from the first point to the last. size is the head's
 // length in world units, passed by the caller so the arrow scales with what it is drawn at.
 export function arrowhead(mark, size) {
   if (mark.kind !== 'line' || !mark.arrow) return null;
   if (!Number.isFinite(size) || size <= 0) return null;
   const pts = mark.points;
   const end = pts[pts.length - 1];
-  let dx = end[0] - (mark.curved ? pts[1][0] : pts[0][0]);
-  let dy = end[1] - (mark.curved ? pts[1][1] : pts[0][1]);
+  let dx = end[0] - pts[0][0];
+  let dy = end[1] - pts[0][1];
   if (dx === 0 && dy === 0) {
     dx = end[0] - pts[0][0];
     dy = end[1] - pts[0][1];
