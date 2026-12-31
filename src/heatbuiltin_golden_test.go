@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -11,8 +12,12 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
+// builtinKillsSQLRe reads the kills statement out of HEAT_BUILTIN_SQL (heatkinds.js), the
+// one place the built-in kind's SQL is written.
+var builtinKillsSQLRe = regexp.MustCompile("HEAT_BUILTIN_SQL = \\{\\s*kills: `([^`]*)`")
+
 // TestBuiltinKillsSQLGoldenGrids reads the kills statement the built-in kills kind
-// ships (frontend/src/lib/heatsql/kills.sql) through the sideloaded read, and pins
+// ships (HEAT_BUILTIN_SQL in frontend/src/lib/heatkinds.js) through the sideloaded read, and pins
 // its grid to the built-in kills hashes of TestHeatmapGoldenGrids, filter by filter,
 // on the same fixture. Kind is a label, so it is set to the built-in's before hashing.
 //
@@ -20,10 +25,15 @@ import (
 // (GetCareerHeatmap, GetMapHeatmap) are compared to the sideloaded read in the same
 // scope, filter by filter, on the same fixture.
 func TestBuiltinKillsSQLGoldenGrids(t *testing.T) {
-	sql, err := os.ReadFile(filepath.Join("frontend", "src", "lib", "heatsql", "kills.sql"))
+	src, err := os.ReadFile(filepath.Join("frontend", "src", "lib", "heatkinds.js"))
 	if err != nil {
-		t.Fatalf("read kills.sql: %v", err)
+		t.Fatalf("read heatkinds.js: %v", err)
 	}
+	m := builtinKillsSQLRe.FindSubmatch(src)
+	if m == nil {
+		t.Fatal("heatkinds.js declares no HEAT_BUILTIN_SQL kills statement")
+	}
+	sql := m[1]
 	useTempXDG(t)
 	st, err := store.Open(filepath.Join(t.TempDir(), "golden.db"))
 	if err != nil {

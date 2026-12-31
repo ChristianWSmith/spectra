@@ -59,8 +59,17 @@
   // (heatmap.go GetHeatmapKD), called on the binding directly; every other kind
   // shares getHeatmap. One runWork around the whole fetch marks the heatmap source
   // busy on EITHER path (lib/workstate.svelte.js).
-  const generate = (kind, filter) =>
-    runWork('heatmap', settledValue(kind === 'kd' ? spectra.stateful.getHeatmapKD(id, filter) : spectra.stateful.getHeatmap(id, kind, filter)));
+  const generate = (kind, filter, def) =>
+    runWork(
+      'heatmap',
+      settledValue(
+        def
+          ? spectra.stateful.getUserHeatmap({ kind: 'match', matchId: id }, def, filter)
+          : kind === 'kd'
+            ? spectra.stateful.getHeatmapKD(id, filter)
+            : spectra.stateful.getHeatmap(id, kind, filter),
+      ),
+    );
 
   // Region drill: a drag or click lists the region's events in the full-screen popup
   // (listScope: GetMatchHeatmapEvents for this match), the same as Maps and Profile. Rows in the

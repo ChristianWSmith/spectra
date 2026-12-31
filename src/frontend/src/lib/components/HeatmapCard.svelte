@@ -1,7 +1,7 @@
 <script>
   import * as S from '../strings/index.js';
   import { DASH, fmt1, fmtInt } from '../fmt.js';
-  import { heatKindSigned, heatKindTimed, heatRegionTakesBBox, isSideloadId, sideloadId, sideloadDef } from '../heatkinds.js';
+  import { builtinDef, heatKindSigned, heatKindTimed, heatRegionTakesBBox, isSideloadId, sideloadId, sideloadDef } from '../heatkinds.js';
   import { HEAT_STOPS, HEAT_STOPS_CB, DEATH_STOPS, rampCss, signedRampCss } from '../heatramp.js';
   import { colorblindOn } from '../chartcolors.svelte.js';
   import { seed, remember } from '../viewstate.svelte.js';
@@ -444,9 +444,10 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     try {
       // The pack's own z band for the selected floor (see fetchFilter).
       const filter = fetchFilter({ roundFrom, roundTo, player, team, steamIds: teamIds }, l, sel);
-      const raster = await generate(kind, filter, userDefs[kind]);
+      const def = userDefs[kind] ?? builtinDef(kind);
+      const raster = await generate(kind, filter, def);
       if (run !== genRun || runKey !== heatKey) return;
-      grid = raster;
+      grid = def && !userDefs[kind] ? { ...raster, kind } : raster;
       gridLayer = sel;
       lastKey = filterKey(`${sent.kind}#${sent.params}`, sent.player, sent.team, sent.finalTeam, sent.roundFrom, sent.roundTo, sel);
       // …and the population that fetch selected travels WITH the raster
