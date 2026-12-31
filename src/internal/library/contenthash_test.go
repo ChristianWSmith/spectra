@@ -78,7 +78,7 @@ func importAndWait(t *testing.T, im *Importer, st *store.Store, path string) int
 
 // TestContentHashIsTheDecompressedStream pins the identity: a .dem and its .dem.zst give the same
 // content hash and different raw hashes, and a parser that stops early still gets the whole
-// stream hashed (the drain after the parse).
+// stream hashed (the hash stage reads the whole file).
 func TestContentHashIsTheDecompressedStream(t *testing.T) {
 	payload := demoPayload()
 	dir := t.TempDir()
@@ -93,21 +93,21 @@ func TestContentHashIsTheDecompressedStream(t *testing.T) {
 	im, st := newTestImporterWith(t, Options{Parse: prefixParse, CopyEnabled: func() bool { return false }})
 
 	rawID := importAndWait(t, im, st, rawPath)
-	zstID := importAndWait(t, im, st, zstPath)
 	want := sha256Hex(payload)
-	for _, id := range []int64{rawID, zstID} {
-		got, err := st.ContentSHA256(id)
-		if err != nil {
-			t.Fatalf("ContentSHA256(%d): %v", id, err)
-		}
-		if got != want {
-			t.Errorf("match %d content hash = %s, want the decompressed stream's %s", id, got, want)
-		}
+	got, err := st.ContentSHA256(rawID)
+	if err != nil {
+		t.Fatalf("ContentSHA256(%d): %v", rawID, err)
 	}
-	rawM, _ := st.GetMatch(rawID)
-	zstM, _ := st.GetMatch(zstID)
-	if rawM.SHA256 == zstM.SHA256 {
-		t.Errorf("raw hashes are equal (%s); the .dem and .dem.zst should differ", rawM.SHA256)
+	if got != want {
+		t.Errorf("match %d content hash = %s, want the decompressed stream's %s", rawID, got, want)
+	}
+	// The .dem.zst is the same demo: its content is already in the library, so it is refused.
+	job := waitStatus(t, st, im.Enqueue([]string{zstPath})[0], models.JobFailed)
+	if want := "already imported (match " + itoa(rawID) + ")"; job.Error != want {
+		t.Errorf("the .dem.zst error = %q, want %q", job.Error, want)
+	}
+	if fileSHA256(t, rawPath) == fileSHA256(t, zstPath) {
+		t.Errorf("raw file hashes are equal; the .dem and .dem.zst should differ")
 	}
 }
 
@@ -130,10 +130,11 @@ type errReader struct{ err error }
 
 func (e errReader) Read([]byte) (int, error) { return 0, e.err }
 
-// TestImportRefusesTruncatedZstAfterParse pins the import's answer to a damaged tail: the parse
-// finished, the drain hits a truncated zstd frame, and the import fails with the file named as
-// unreadable to its end, with no match data stored.
-func TestImportRefusesTruncatedZstAfterParse(t *testing.T) {
+// TestImportRefusesTruncatedZstBeforeParse pins the import's answer to a damaged tail: the hash
+// stage reads the stream to its end before anything else, so a truncated zstd frame fails the
+// import with the file named as unreadable to its end, and no match row, copy or parse happens.
+// The repaired file at the same path then imports.
+func TestImportRefusesTruncatedZstBeforeParse(t *testing.T) {
 	zst := zstdBytes(t, demoPayload())
 	path := filepath.Join(t.TempDir(), "cut.dem.zst")
 	if err := os.WriteFile(path, zst[:len(zst)*3/4], 0o644); err != nil {
@@ -145,18 +146,16 @@ func TestImportRefusesTruncatedZstAfterParse(t *testing.T) {
 	if !strings.Contains(job.Error, "could not be read to its end") {
 		t.Errorf("job error = %q, want the unreadable-to-its-end message", job.Error)
 	}
+	if job.MatchID != 0 {
+		t.Errorf("a truncated demo linked match %d, want no match", job.MatchID)
+	}
 
-	// The match never got any data, so the repaired file at the same path is accepted.
 	if err := os.WriteFile(path, zst, 0o644); err != nil {
 		t.Fatalf("write whole zst: %v", err)
 	}
-	reID, err := im.Reprocess(job.MatchID)
-	if err != nil {
-		t.Fatalf("Reprocess repaired: %v", err)
-	}
-	waitStatus(t, st, reID, models.JobDone)
-	if got, _ := st.ContentSHA256(job.MatchID); got != sha256Hex(demoPayload()) {
-		t.Errorf("identity after the repair = %s, want the whole stream's hash", got)
+	id := importAndWait(t, im, st, path)
+	if got, _ := st.ContentSHA256(id); got != sha256Hex(demoPayload()) {
+		t.Errorf("identity of the repaired import = %s, want the whole stream's hash", got)
 	}
 }
 
@@ -265,15 +264,8 @@ func TestContentHashOfGoldenDemo(t *testing.T) {
 		t.Fatalf("close dem: %v", err)
 	}
 
-	ctx := context.Background()
-	zstHash, err := contentSHA256(ctx, zstPath)
-	if err != nil {
-		t.Fatalf("contentSHA256(.zst): %v", err)
-	}
-	demHash, err := contentSHA256(ctx, demPath)
-	if err != nil {
-		t.Fatalf("contentSHA256(.dem): %v", err)
-	}
+	zstHash := hashDemoPath(t, zstPath).content
+	demHash := hashDemoPath(t, demPath).content
 	if zstHash != demHash {
 		t.Errorf("content hashes differ: .zst %s, .dem %s", zstHash, demHash)
 	}
@@ -282,6 +274,21 @@ func TestContentHashOfGoldenDemo(t *testing.T) {
 	if rawZst == rawDem {
 		t.Errorf("raw hashes are equal (%s); they should differ between .dem and .dem.zst", rawZst)
 	}
+}
+
+// hashDemoPath runs the import's hash stage over the file at path.
+func hashDemoPath(t *testing.T, path string) demoHashes {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatalf("open %s: %v", path, err)
+	}
+	defer f.Close()
+	h, err := hashDemoFile(context.Background(), f, nil)
+	if err != nil {
+		t.Fatalf("hash %s: %v", path, err)
+	}
+	return h
 }
 
 // fileSHA256 is the raw SHA-256 of a file's bytes (the matches.sha256 of an import).
