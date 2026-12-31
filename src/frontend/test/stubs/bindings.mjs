@@ -277,6 +277,9 @@ export const UtilityService = {
 export const UserKindService = {
   GetUserHeatmap: rec('GetUserHeatmap'),
   GetUserZoneValues: rec('GetUserZoneValues'),
+  GetUserHeatmapEvents: rec('GetUserHeatmapEvents'),
+  GetUserZoneEvents: rec('GetUserZoneEvents'),
+  UserZoneFilters: rec('UserZoneFilters'),
   CancelUserKindRuns: rec('CancelUserKindRuns'),
 };
 export const DialogService = {};

@@ -8,11 +8,15 @@
   //   scope    { kind:'career', steamId, window, map, side }, { kind:'map', map } or
   //            { kind:'match', matchId }
   //   request  { kind, box, filter } of the click; a NEW object opens the popup at
-  //            its first page. null = nothing requested, nothing shown.
+  //            its first page. null = nothing requested, nothing shown. A sideloaded zones
+  //            kind's click adds def (its zones config, heatkinds.js sideloadDef) and zone (the
+  //            zone's dim, '<map>|<zone_key>'): its rows are the kind's events statement's rows
+  //            of that zone (getUserZoneEvents), listed by UserEventsPreview.
   //   spectra  the frame's service handle (the popup's own open-replay path)
   import { untrack } from 'svelte';
-  import { errText, getCareerHeatmapEvents, getMapHeatmapEvents, getMatchHeatmapEvents } from '../services.js';
+  import { errText, getCareerHeatmapEvents, getMapHeatmapEvents, getMatchHeatmapEvents, getUserZoneEvents } from '../services.js';
   import HeatEventsPreview from './HeatEventsPreview.svelte';
+  import UserEventsPreview from './UserEventsPreview.svelte';
 
   let { spectra, scope, request = null } = $props();
 
@@ -37,8 +41,9 @@
     error = '';
     result = null;
     const s = scope;
-    const rows =
-      s.kind === 'match'
+    const rows = req.def
+      ? getUserZoneEvents(s, req.def, req.zone, req.filter, PAGE, off)
+      : s.kind === 'match'
         ? getMatchHeatmapEvents(s.matchId, req.kind, req.filter, req.box, PAGE, off)
         : s.kind === 'career'
           ? getCareerHeatmapEvents(s.steamId, s.window, s.map, s.side, req.kind, req.filter, req.box, PAGE, off)
@@ -71,7 +76,20 @@
   }
 </script>
 
-{#if request}
+{#if request && request.def}
+  <UserEventsPreview
+    {open}
+    {spectra}
+    kind={request.kind}
+    {loading}
+    {error}
+    {result}
+    {offset}
+    pageSize={PAGE}
+    onPage={page}
+    onClose={() => (open = false)}
+  />
+{:else if request}
   <HeatEventsPreview
     {open}
     {spectra}

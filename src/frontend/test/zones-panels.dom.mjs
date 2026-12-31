@@ -129,6 +129,20 @@ export const getActiveZoneSet = (map) => {
   return gate ? gate.then(() => set) : Promise.resolve(set);
 };
 export const invalidate = () => {};
+// A component's own zones kind (services.js): the rows the driver scripts, the binds the statement
+// reads, and the list reads, recorded.
+export const getUserZoneValues = (scope, def, filter) => {
+  (globalThis.__userZoneReads = globalThis.__userZoneReads || []).push({ scope, def, filter });
+  return Promise.resolve(globalThis.__userZoneRows || []);
+};
+export const getUserZoneFilters = (def) => {
+  (globalThis.__userZoneFilterReads = globalThis.__userZoneFilterReads || []).push(def);
+  return Promise.resolve(globalThis.__userZoneBinds || []);
+};
+export const getUserZoneEvents = (scope, def, zone, filter, limit, offset) => {
+  (globalThis.__userZoneEventReads = globalThis.__userZoneEventReads || []).push({ scope, def, zone, filter, limit, offset });
+  return Promise.resolve({ rows: [], total: 0, truncated: false, limit: 50, offset: 0 });
+};
 const listeners = (globalThis.__zoneEvents = globalThis.__zoneEvents || {});
 export const onEvent = (name, cb) => {
   (listeners[name] = listeners[name] || []).push(cb);
@@ -207,12 +221,35 @@ const keyHeatSrc = `<script>
 </script>
 <div class="hc"><HeatmapCard {spectra} map="de_mirage" registryKey={key} generate={globalThis.__heatGenerate} showMap={false} showTeam={false} showPlayer={false} kindGroups={KIND_GROUPS} defaultKind="kd" showRoundRange={false} /></div>`;
 compileTo(strip(keyHeatSrc), 'keyheat.svelte', join(dir, 'keyheat.js'));
+// A component's zones view (the custom-view composition): the card's controls, the radar, and the
+// rows the view reads through getUserZoneValues as the radar's unit.
+const userZonesSrc = `<script>
+  import ZonesRadar from './components/ZonesRadar.js';
+  import HeatControls from './components/HeatControls.js';
+  import { subscribeActiveZones } from './activezones.svelte.js';
+  import { getUserZoneValues } from './services.js';
+  import { zoneUnit } from './builtins/match/panelhelpers.js';
+  let { map, scope, def, kinds } = $props();
+  let zoneMeta = $state(null);
+  let unit = $state([]);
+  let kind = $state('user:zz');
+  $effect(() => subscribeActiveZones(map, (m) => { zoneMeta = m; }));
+  $effect(() => {
+    getUserZoneValues(scope, def, { roundFrom: -1, roundTo: -1 }).then((rows) => { unit = zoneUnit(rows); });
+  });
+</script>
+<div class="uz">
+  <HeatControls bind:kind {kinds} kindsLabel="Mine" showMap={true} showTeam={true} showPlayer={true} showRoundRange={true} />
+  <ZonesRadar {map} {zoneMeta} {unit} subject="" kind={kind} format="count" />
+</div>`;
+compileTo(strip(userZonesSrc), 'userzones.svelte', join(dir, 'userzones.js'));
 
 const { mount, unmount, flushSync } = await import('svelte');
 const viewstate = await import(pathToFileURL(join(dir, 'viewstate.svelte.js')).href);
 const { default: Harness } = await import(pathToFileURL(join(dir, 'harness.js')).href);
 const { default: KeyHarness } = await import(pathToFileURL(join(dir, 'keyharness.js')).href);
 const { default: KeyHeat } = await import(pathToFileURL(join(dir, 'keyheat.js')).href);
+const { default: UserZones } = await import(pathToFileURL(join(dir, 'userzones.js')).href);
 
 const sleep = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
@@ -1860,6 +1897,32 @@ console.log('P. the heatmap card: a control changed after a key change is rememb
   globalThis.__heatGate = null;
   unmount(heatApp);
 }
+
+console.log('U. a sideloaded zones value reaches ZonesRadar, and the view shows only the filters its statement reads');
+{
+  const target = document.createElement('div');
+  document.body.appendChild(target);
+  const zzKinds = [{ id: 'zz', label: 'Zone share', kind: 'zones', sql: 'SELECT 1' }];
+  const def = { kind: 'zones', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '', events: '', params: {} };
+  globalThis.__userZoneRows = [{ subject: '', dim: `${MAP}|0`, value: 7 }];
+  globalThis.__userZoneBinds = [':round_from', ':z_min'];
+  globalThis.__userZoneReads = [];
+  const app = mount(UserZones, { target, props: { map: MAP, scope: { kind: 'map', map: MAP }, def, kinds: zzKinds } });
+  await settle(40);
+  const items = [...target.querySelectorAll('.zr-list li')].map((li) => text(li));
+  check('the sideloaded zones rows reach the radar: the zone list shows its figure',
+    items.filter((t) => /7$/.test(t)).length === 1 && items.filter((t) => /—$/.test(t)).length === 2, items.join(' | '));
+  check('the read was the zones read of the kind, with the view filter', globalThis.__userZoneReads.length >= 1 &&
+    globalThis.__userZoneReads[0].def.positive === 'SELECT 1' && globalThis.__userZoneReads[0].filter.roundFrom === -1,
+    JSON.stringify(globalThis.__userZoneReads[0] && globalThis.__userZoneReads[0].filter));
+  check('the controls show the round range and the floor only (the binds the statement reads)',
+    !!target.querySelector('#heat-from') && !target.querySelector('#heat-side') && !target.querySelector('#heat-player') && !target.querySelector('#heat-team'),
+    ['heat-from', 'heat-side', 'heat-player', 'heat-team'].map((id) => id + '=' + !!target.querySelector('#' + id)).join(' '));
+  unmount(app);
+  target.remove();
+}
+globalThis.__userZoneRows = null;
+globalThis.__userZoneBinds = null;
 
 check('no uncaught error or rejection', errors.length === 0, errors.map(String).join(' | '));
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURE(S)`);

@@ -24,7 +24,9 @@ import (
 // (subject_key may be NULL, which is the empty subject), z and weight optional. It plots
 // records; it is not a statistic.
 
-// PositionRow is one validated record of a positions source.
+// PositionRow is one validated record of a positions source. Tick and Seq are the
+// optional event columns: a row that names its event (the demo tick it happened at, and the
+// event's seq in its match) can open the replay; a row without them is listed without a link.
 type PositionRow struct {
 	MatchID int64
 	Round   int
@@ -32,6 +34,8 @@ type PositionRow struct {
 	Z       *float64
 	Subject string
 	Weight  float64
+	Tick    *int64
+	Seq     *int64
 }
 
 // UserScope is the scope a user statement runs in, named the way the built-in reads name
@@ -54,8 +58,25 @@ const (
 	UserScopeMap    = "map"
 )
 
-// positionsRequired are the columns every positions statement returns.
+// positionsRequired are the columns every positions statement returns. The optional columns are
+// z, weight (the raster's), and tick and seq (the event a row names, for the region drill's replay link).
 var positionsRequired = []string{"match_id", "round", "x", "y", "subject_key"}
+
+// userFilterBinds are the view's filter binds a zones statement may read (the zone view's round
+// range, player, team and floor). The values are the view's own filter, passed by the read; a bind
+// the filter does not set is NULL, so a statement tests it with IS NULL OR. A positions statement
+// reads none of them: the raster applies the filter itself.
+const (
+	rawBindRoundFrom = ":round_from"
+	rawBindRoundTo   = ":round_to"
+	rawBindSteamID   = ":steam_id"
+	rawBindSteamIDs  = ":steam_ids"
+	rawBindSideRound = ":side_rounds"
+	rawBindZMin      = ":z_min"
+	rawBindZMax      = ":z_max"
+)
+
+var userFilterBinds = []string{rawBindRoundFrom, rawBindRoundTo, rawBindSteamID, rawBindSteamIDs, rawBindSideRound, rawBindZMin, rawBindZMax}
 
 // userScopeBinds are the binds a scope can supply, the metric machinery's names (raw.go).
 var userScopeBinds = []string{rawBindMatch, rawBindMatchIDs, rawBindSteam, rawBindWindow, rawBindMap, rawBindSide, rawBindMapName}
@@ -133,8 +154,8 @@ func GateUserSQL(expr string, params []string, sc UserScope, positions bool) (Ga
 		if !userParamRe.MatchString(p) {
 			return Gate{}, gateErr(0, "a param's name is lower-case letters, digits and _, starting with a letter (not %q)", p), nil
 		}
-		if slices.Contains(userScopeBinds, ":"+p) {
-			return Gate{}, gateErr(0, "param %s is a bind the view's scope supplies; pick another name", p), nil
+		if slices.Contains(userScopeBinds, ":"+p) || slices.Contains(userFilterBinds, ":"+p) {
+			return Gate{}, gateErr(0, "param %s is a bind the view supplies; pick another name", p), nil
 		}
 	}
 	expanded, err := store.ExpandMetricMacros(expr)
@@ -146,12 +167,20 @@ func GateUserSQL(expr string, params []string, sc UserScope, positions bool) (Ga
 		return Gate{}, &GateError{Message: gerr.Message, Pos: gerr.Pos}, nil
 	}
 	allowed := sc.binds(positions)
+	if !positions {
+		for _, b := range userFilterBinds {
+			allowed[b] = true
+		}
+	}
 	for _, p := range params {
 		allowed[":"+p] = true
 	}
 	for _, b := range st.Binds {
 		if allowed[b] {
 			continue
+		}
+		if slices.Contains(userFilterBinds, b) {
+			return Gate{}, gateErr(0, "bind %s is a filter of a zones view; a positions statement is filtered by the raster", b), nil
 		}
 		if b == rawBindMatch {
 			return Gate{}, gateErr(0, "bind :match_id isn't available to a zones kind in a %s view: a zones statement runs once for its whole scope, so select the scope's matches with :match_ids", sc.Kind), nil
@@ -168,18 +197,23 @@ func GateUserSQL(expr string, params []string, sc UserScope, positions bool) (Ga
 }
 
 // userArgs supplies a gated statement's binds: a scope bind takes the scope's value (matchID for
-// :match_id), and every other bind is the param of that name. A param must be text, a number or
-// a flag.
-func userArgs(g Gate, sc UserScope, matchID int64, matchIDs []int64, params map[string]any) ([]any, error) {
+// :match_id), a filter bind takes the view's filter value (filt; nil when the view does not set it),
+// and every other bind is the param of that name. A param must be text, a number or a flag.
+func userArgs(g Gate, sc UserScope, matchID int64, matchIDs []int64, params map[string]any, filt map[string]any) ([]any, error) {
 	seen := map[string]bool{}
 	var args []any
+	own := sc.binds(true)
 	for _, b := range g.Binds {
 		if seen[b] {
 			continue
 		}
 		seen[b] = true
-		if slices.Contains(userScopeBinds, b) {
+		if own[b] && slices.Contains(userScopeBinds, b) {
 			args = append(args, sql.Named(strings.TrimPrefix(b, ":"), sc.value(b, matchID, matchIDs)))
+			continue
+		}
+		if slices.Contains(userFilterBinds, b) {
+			args = append(args, sql.Named(strings.TrimPrefix(b, ":"), filt[b]))
 			continue
 		}
 		name := strings.TrimPrefix(b, ":")
@@ -218,7 +252,7 @@ func positionsExpanded(ctx context.Context, st *store.Store, expr string, sc Use
 	if err != nil || perr != nil {
 		return Gate{}, perr, err
 	}
-	args, err := userArgs(g, sc, 0, matchIDs, params)
+	args, err := userArgs(g, sc, 0, matchIDs, params, nil)
 	if err != nil {
 		return Gate{}, gateErr(0, "%s", err.Error()), nil
 	}
@@ -255,6 +289,65 @@ func CheckUserZones(expr string, sc UserScope, params map[string]any) (*GateErro
 	return perr, err
 }
 
+// UserFilter is a zone view's filter as the filter binds of a zones statement take it. A nil field
+// is NULL: the view does not set that filter, and the statement tests it with IS NULL OR.
+// SideRounds is the player-rounds on the chosen side (the team filter at the round), nil when
+// the view has no side filter.
+type UserFilter struct {
+	RoundFrom, RoundTo *int64
+	SteamID            *string
+	SteamIDs           []string
+	SideRounds         []RoundPlayer
+	ZMin, ZMax         *float64
+}
+
+// RoundPlayer is one player's side in one round of one match.
+type RoundPlayer struct {
+	MatchID int64
+	Round   int
+	SteamID string
+}
+
+// binds is the filter as the statement's bind values: the list binds are JSON arrays of text (the
+// match-id list's shape), and a side list is an array of [match_id, round, steam_id].
+func (u UserFilter) binds() (map[string]any, error) {
+	out := map[string]any{}
+	if u.RoundFrom != nil {
+		out[rawBindRoundFrom] = *u.RoundFrom
+	}
+	if u.RoundTo != nil {
+		out[rawBindRoundTo] = *u.RoundTo
+	}
+	if u.SteamID != nil {
+		out[rawBindSteamID] = *u.SteamID
+	}
+	if u.SteamIDs != nil {
+		b, err := json.Marshal(u.SteamIDs)
+		if err != nil {
+			return nil, err
+		}
+		out[rawBindSteamIDs] = string(b)
+	}
+	if u.SideRounds != nil {
+		triples := make([][]any, 0, len(u.SideRounds))
+		for _, p := range u.SideRounds {
+			triples = append(triples, []any{p.MatchID, p.Round, p.SteamID})
+		}
+		b, err := json.Marshal(triples)
+		if err != nil {
+			return nil, err
+		}
+		out[rawBindSideRound] = string(b)
+	}
+	if u.ZMin != nil {
+		out[rawBindZMin] = *u.ZMin
+	}
+	if u.ZMax != nil {
+		out[rawBindZMax] = *u.ZMax
+	}
+	return out, nil
+}
+
 // RunPositions runs a positions statement over a scope's match set and validates every row. A
 // statement that binds :match_id runs once per match of the set; one that does not runs once
 // over the scope's binds, and its rows are kept only for the matches in the set (the row's own
@@ -282,7 +375,7 @@ func RunPositions(ctx context.Context, st *store.Store, expr string, sc UserScop
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		args, err := userArgs(g, sc, id, matchIDs, params)
+		args, err := userArgs(g, sc, id, matchIDs, params, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -302,7 +395,7 @@ func RunPositions(ctx context.Context, st *store.Store, expr string, sc UserScop
 // RunUserZones runs a zones statement once for its scope and returns its rows as a metric's rows
 // (subject_key, dim, value), validated the way a metric run validates them. The rows are the
 // statement's own: a zones statement is never run per match, so nothing is summed or averaged.
-func RunUserZones(ctx context.Context, st *store.Store, expr string, sc UserScope, matchIDs []int64, params map[string]any) ([]store.RawMetricRow, error) {
+func RunUserZones(ctx context.Context, st *store.Store, expr string, sc UserScope, matchIDs []int64, params map[string]any, f UserFilter) ([]store.RawMetricRow, error) {
 	g, perr, err := GateUserSQL(expr, paramNames(params), sc, false)
 	if err != nil {
 		return nil, err
@@ -310,7 +403,11 @@ func RunUserZones(ctx context.Context, st *store.Store, expr string, sc UserScop
 	if perr != nil {
 		return nil, errors.New(perr.Message)
 	}
-	args, err := userArgs(g, sc, sc.MatchID, matchIDs, params)
+	filt, err := f.binds()
+	if err != nil {
+		return nil, err
+	}
+	args, err := userArgs(g, sc, sc.MatchID, matchIDs, params, filt)
 	if err != nil {
 		return nil, err
 	}
@@ -319,6 +416,28 @@ func RunUserZones(ctx context.Context, st *store.Store, expr string, sc UserScop
 		return nil, err
 	}
 	return rawResultRows(res)
+}
+
+// ZoneFilterBinds lists the view's filter binds (userFilterBinds) a zones statement reads, sorted,
+// so the view offers only the filters the statement honours. It gates the statement's text alone:
+// the scope and the params are the run's concern.
+func ZoneFilterBinds(expr string) ([]string, *GateError, error) {
+	expanded, err := store.ExpandMetricMacros(expr)
+	if err != nil {
+		return nil, gateErr(0, "%s", err.Error()), nil
+	}
+	st, gerr := store.AnalyzeMetricSQL(expanded, nil)
+	if gerr != nil {
+		return nil, &GateError{Message: gerr.Message, Pos: gerr.Pos}, nil
+	}
+	var out []string
+	for _, b := range st.Binds {
+		if slices.Contains(userFilterBinds, b) {
+			out = append(out, b)
+		}
+	}
+	sort.Strings(out)
+	return out, nil, nil
 }
 
 // positionRows validates one result: the record the positions shape names, dropping rows with no
@@ -330,6 +449,8 @@ func positionRows(res store.ROResult, want map[int64]bool) ([]PositionRow, error
 	}
 	zc, hasZ := idx["z"]
 	wc, hasW := idx["weight"]
+	tc, hasTick := idx["tick"]
+	qc, hasSeq := idx["seq"]
 	out := make([]PositionRow, 0, len(res.Rows))
 	for n, r := range res.Rows {
 		row := n + 1
@@ -370,6 +491,20 @@ func positionRows(res store.ROResult, want map[int64]bool) ([]PositionRow, error
 				return nil, fmt.Errorf("row %d: weight must be a finite number, not negative", row)
 			}
 			p.Weight = w
+		}
+		if hasTick && r[tc] != nil {
+			t, ok := asInt(r[tc])
+			if !ok {
+				return nil, fmt.Errorf("row %d: tick must be a whole number", row)
+			}
+			p.Tick = &t
+		}
+		if hasSeq && r[qc] != nil {
+			q, ok := asInt(r[qc])
+			if !ok {
+				return nil, fmt.Errorf("row %d: seq must be a whole number", row)
+			}
+			p.Seq = &q
 		}
 		out = append(out, p)
 	}
