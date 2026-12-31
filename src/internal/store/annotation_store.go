@@ -320,6 +320,16 @@ func (s *Store) AnnotationsOf(matchID int64, annotatorUUID string) (*models.Anno
 	return document, records, nil
 }
 
+// AnnotationMatchHash returns the content hash a match's notes are keyed by. A match with no
+// identity is refused as match_unidentified.
+func (s *Store) AnnotationMatchHash(matchID int64) (string, error) {
+	m, err := annotationMatchOf(fencedReads{s}, matchID)
+	if err != nil {
+		return "", err
+	}
+	return m.Hash, nil
+}
+
 // MatchIDsOfContent returns every match that shares matchID's content hash (a .dem and its
 // .dem.zst), so a change to the notes can name every match whose view shows them.
 func (s *Store) MatchIDsOfContent(matchID int64) ([]int64, error) {
