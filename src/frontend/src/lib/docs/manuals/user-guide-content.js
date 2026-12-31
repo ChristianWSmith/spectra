@@ -504,7 +504,9 @@ A note can carry any number of images. Choose **Add image** in the editor, or pa
 
 Notes are kept with the match's demo, so every copy of the same demo shows the same notes. A match that cannot hold notes says so. Re-parse it in the Library to make it able to hold them.
 
-**Export notes** at the foot of the panel writes your notes on the match to one file you choose, with the extension .spectra-annot. The file holds each note's moment, text, marks and pictures, and it stays usable after the demo is deleted. It is disabled while the match has no notes. Importing such a file is not available yet.
+**Export notes** at the foot of the panel writes your notes on the match to one file you choose, with the extension .spectra-annot. The file holds each note's moment, text, marks and pictures, and it stays usable after the demo is deleted. It is disabled while the match has no notes.
+
+**Import notes file** in **Settings → Notes files** reads a file made by **Export notes**. Spectra checks the whole file first and changes nothing until you confirm. The preview says whose notes they are, how many notes and pictures they hold, and what the import will do. A file is imported only when it is newer than the notes of that annotator already stored for the same demo; an older or equal file is refused and nothing changes. Notes whose demo is not in your library wait under **Notes without a demo** in the same settings panel. They show on the match as soon as its demo is imported. **Delete** removes one of those waiting notes after a confirmation, and **Delete all** removes every one of them. A note's pictures stay for a day after their note is removed, then go.
 
 # Keyboard shortcuts
 
