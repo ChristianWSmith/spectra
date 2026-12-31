@@ -37,15 +37,14 @@
 
 <ul class="voice-clips" aria-label={label}>
   {#each clips as c, i (c.sha256 + ':' + i)}
-    {@const on = playing === c.sha256}
     <li class="voice-clip">
       <button
         class="btn small ghost voice-clip-play"
-        aria-label={on ? A.voicePause : A.voicePlay}
-        title={on ? A.voicePause : A.voicePlay}
+        aria-label={playing === c.sha256 ? A.voicePause : A.voicePlay}
+        title={playing === c.sha256 ? A.voicePause : A.voicePlay}
         onclick={() => onToggle?.(c.sha256)}
       >
-        <span class={["codicon", on ? "codicon-debug-pause" : "codicon-play"]} aria-hidden="true"></span>
+        <span class={["codicon", playing === c.sha256 ? "codicon-debug-pause" : "codicon-play"]} aria-hidden="true"></span>
       </button>
       <span class="voice-clip-time mono">{progressText(c)}</span>
       <span class="voice-clip-by muted">{who}</span>
