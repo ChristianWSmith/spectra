@@ -42,6 +42,11 @@ const ACTIONS = [
   // The start question before a user-started CS2 read: a live answer from the budget's memory rule,
   // not a database read, so it is never queued behind the drainer.
   'lowMemoryWarning',
+  // Voice notes: the input device list and the recorder's commands and status live in the capture
+  // source (internal/capture) and the recording file, never the database. Listing devices and asking
+  // the recorder for its state are live answers; starting, stopping and discarding are commands.
+  'getAudioInput', 'setAudioInputDevice', 'startVoiceNote', 'stopVoiceNote', 'startTestRecording', 'stopTestRecording',
+  'getRecordingStatus', 'discardRecording',
   // The start-up notice of a session that ended during heavy work: a live answer from the app's
   // marker state (heavymarker.go), not a database read, and the close that tells the backend so.
   'getCrashNotice', 'dismissCrashNotice',

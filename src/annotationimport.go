@@ -28,6 +28,7 @@ type BundleImportPreview struct {
 	ExportedAt   time.Time                  `json:"exportedAt"`
 	RecordCount  int                        `json:"recordCount"`
 	PictureCount int                        `json:"pictureCount"`
+	VoiceCount   int                        `json:"voiceCount"`
 	MatchCount   int                        `json:"matchCount"`
 	LocalUpdated *time.Time                 `json:"localUpdatedAt"`
 	// Decision is what a commit does: "new" (no local document), "replace" (the bundle is newer),
@@ -78,7 +79,8 @@ func (a *AnnotationService) PreviewBundleImport(path string) (BundleImportPrevie
 		OwnAnnotator: bundle.Manifest.Annotator.UUID == uuid,
 		ExportedAt:   bundle.Manifest.ExportedAt,
 		RecordCount:  len(bundle.Records),
-		PictureCount: len(bundle.Pictures),
+		PictureCount: countStaged(bundle.Pictures, "image"),
+		VoiceCount:   countStaged(bundle.Pictures, "audio"),
 		MatchCount:   len(ids),
 		Decision:     "new",
 	}
@@ -127,12 +129,12 @@ func (a *AnnotationService) CommitBundleImport() error {
 		return err
 	}
 	for _, pic := range b.Pictures {
-		in.Media = append(in.Media, store.AnnotationMedia{SHA256: pic.SHA256, Kind: "image", Mime: pic.Mime,
+		in.Media = append(in.Media, store.AnnotationMedia{SHA256: pic.SHA256, Kind: pic.Kind, Mime: pic.Mime,
 			Size: pic.Size, Width: pic.Width, Height: pic.Height})
 	}
 	for _, r := range b.Records {
 		in.Records = append(in.Records, store.AnnotationImportRecord{ID: r.ID, Tick: r.Tick, Commentary: r.Commentary,
-			Marks: r.Marks, Images: r.Images, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt})
+			Marks: r.Marks, Images: r.Images, Audio: r.Audio, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt})
 	}
 	if err := a.st.ImportAnnotationDocument(in); err != nil {
 		return err
@@ -188,13 +190,26 @@ func (m *AnnotationMediaService) storeStaged(pics []annotation.StagedPicture) er
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("couldn't save the picture: %w", err)
 		}
-		data, err := os.ReadFile(pic.Path)
+		f, err := os.Open(pic.Path)
 		if err != nil {
 			return fmt.Errorf("couldn't save the picture: %w", err)
 		}
-		if err := writeFileAtomic(m.dir, dst, data); err != nil {
+		err = writeFileAtomic(m.dir, dst, f)
+		_ = f.Close()
+		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// countStaged counts the staged files of one kind ('image' or 'audio').
+func countStaged(files []annotation.StagedPicture, kind string) int {
+	n := 0
+	for _, f := range files {
+		if f.Kind == kind {
+			n++
+		}
+	}
+	return n
 }

@@ -44,10 +44,17 @@
     chooseCS2DataFile,
     exportCS2Data,
     importCS2Data,
+    getAudioInput,
+    setAudioInputDevice,
+    startTestRecording,
+    stopTestRecording,
+    discardRecording,
+    getRecordingStatus,
   } from '../services.js';
   import { openCS2Setup } from '../cs2setup.svelte.js';
   import { invalidateTiles } from '../components/radartiles.js';
   import { probeAudio } from '../replay/audio.js';
+  import { createVoiceRecorder, formatElapsed, meterPercent, bytesOf, playClip, recordingErrorText } from '../annotations/voice.js';
   import {
     AUDIO_VOL_DEFAULT,
     FOOTSTEPS_VOL_DEFAULT,
@@ -753,6 +760,72 @@
     audioRunning = false;
   }
 
+  // Audio & voice: the input device a voice note records from, and the test that records a few
+  // seconds from it, shows the level, and plays the recording back. The test recording is never
+  // stored: the Go side drops it when it is read.
+  const TEST_SECONDS = 5;
+  let input = $state(null); // null until read: { device, devices, missing, available }
+  let inputError = $state('');
+  let micRec = $state({ recording: false, elapsedMs: 0, level: 0, fellBack: false, device: '', error: '' });
+  let micNotice = $state('');
+  let micError = $state('');
+  let micClip = $state(null); // the test recording's bytes while they play, else null
+  let micTimer = null;
+  let clipHandle = null;
+  const micRecorder = createVoiceRecorder(
+    { start: startTestRecording, stop: stopTestRecording, discard: discardRecording, status: getRecordingStatus },
+    (st) => (micRec = st),
+  );
+
+  $effect(() => {
+    getAudioInput()
+      .then((r) => (input = r))
+      .catch((err) => (inputError = recordingErrorText(err, S.settings.audioTestFailed)));
+    return () => {
+      clearTimeout(micTimer);
+      clipHandle?.stop();
+      micRecorder.destroy();
+    };
+  });
+
+  async function chooseInput(e) {
+    inputError = '';
+    try {
+      await setAudioInputDevice(e.currentTarget.value);
+      input = await getAudioInput();
+    } catch (err) {
+      inputError = recordingErrorText(err, S.settings.audioTestFailed);
+      input = await getAudioInput().catch(() => input);
+    }
+  }
+
+  async function startMicTest() {
+    micError = '';
+    micNotice = '';
+    clipHandle?.stop();
+    micClip = null;
+    try {
+      await micRecorder.start();
+      if (micRec.fellBack) micNotice = S.settings.audioInputFellBack;
+      micTimer = setTimeout(stopMicTest, TEST_SECONDS * 1000);
+    } catch (err) {
+      micError = recordingErrorText(err, S.settings.audioTestFailed);
+    }
+  }
+
+  async function stopMicTest() {
+    clearTimeout(micTimer);
+    if (!micRec.recording) return;
+    try {
+      const bytes = bytesOf(await micRecorder.stop());
+      micClip = bytes;
+      clipHandle = playClip(bytes);
+      await clipHandle.ready;
+    } catch (err) {
+      micError = recordingErrorText(err, S.settings.audioTestFailed);
+    }
+  }
+
   // Settings → Data: refresh keeps info (and the copy count/bytes it
   // shows) current after a free; jobsPending gates the bulk free so a
   // sweep can never race an import that is mid-copy (the frontend gate —
@@ -1063,6 +1136,52 @@
         {audioRunning ? 'Testing…' : 'Run audio self-test'}
       </button>
     </div>
+    <div class="row-between">
+      <span class="sett-row-head">
+        <span class="muted">{S.settings.audioInputLabel}</span>
+        <InfoPopover name={S.settings.audioInputLabel} text={S.settings.audioInputHint} />
+      </span>
+      {#if input?.available}
+        <select value={input.device} onchange={chooseInput} aria-label={S.settings.audioInputLabel} disabled={micRec.recording}>
+          <option value="">{S.settings.audioInputDefault}</option>
+          {#each input.devices as d (d.id)}
+            <option value={d.id}>{d.name}</option>
+          {/each}
+        </select>
+      {:else if input}
+        <span class="muted">{S.settings.audioInputUnavailable}</span>
+      {/if}
+    </div>
+    {#if input?.missing}
+      <p class="muted" role="status">{S.settings.audioInputMissing}</p>
+    {/if}
+    {#if inputError}<p class="error" role="alert">{inputError}</p>{/if}
+    {#if input?.available}
+      <div class="row-between">
+        <span class="sett-row-head">
+          <span class="muted">{S.settings.audioTestMicLabel}</span>
+          <InfoPopover name={S.settings.audioTestMicLabel} text={S.settings.audioTestMicHint} />
+        </span>
+        {#if micRec.recording}
+          <span class="sett-mic-live">
+            <span class="codicon codicon-record voice-dot" aria-hidden="true"></span>
+            <span class="mono">{formatElapsed(micRec.elapsedMs)}</span>
+            <span class="voice-meter" role="meter" aria-label={S.settings.audioInputLevel} aria-valuemin="0" aria-valuemax="100" aria-valuenow={meterPercent(micRec.level)}>
+              <span class="voice-meter-fill" style="width: {meterPercent(micRec.level)}%"></span>
+            </span>
+            <button class="btn" onclick={stopMicTest}>{S.settings.audioTestMicStop}</button>
+          </span>
+        {:else}
+          <button class="btn" onclick={startMicTest} disabled={audioRunning}>
+            <span class="codicon codicon-mic" aria-hidden="true"></span>
+            {S.settings.audioTestMicStart}
+          </button>
+        {/if}
+      </div>
+      {#if micNotice}<p class="muted" role="status">{micNotice}</p>{/if}
+      {#if micClip}<p class="muted" role="status">{S.settings.audioTestMicPlayed}</p>{/if}
+      {#if micError}<p class="error" role="alert">{micError}</p>{/if}
+    {/if}
     {#if audioProbe}
       {#if audioProbe.ok}
         <p class="sett-audio-ok" role="status">

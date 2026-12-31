@@ -11,6 +11,10 @@ import {
   saveFile,
   getAnnotatorIdentity as readAnnotatorIdentity,
   setAnnotatorNickname as writeAnnotatorNickname,
+  startVoiceNote,
+  stopVoiceNote,
+  discardRecording,
+  getRecordingStatus,
   onEvent,
 } from '../services.js';
 import { MarkError, encodeMarks } from './marks.js';
@@ -45,8 +49,8 @@ export function imageUrl(sha256) {
 // saveRecord creates a record (no id) or replaces one (the id of a record from this list) and
 // resolves to the record as stored. Marks are checked and canonicalised here first, so a bad mark
 // is refused before the call: the refusal reads "invalid_mark <rule> <index>", as the Go side does.
-// images is the note's image hashes in order.
-export async function saveRecord(matchId, { id = '', tick, commentary = '', marks = [], images = [] }) {
+// images and audio are the note's picture and voice-note hashes in order.
+export async function saveRecord(matchId, { id = '', tick, commentary = '', marks = [], images = [], audio = [] }) {
   let text;
   try {
     text = encodeMarks(marks);
@@ -54,8 +58,11 @@ export async function saveRecord(matchId, { id = '', tick, commentary = '', mark
     if (e instanceof MarkError) throw new Error(`invalid_mark ${e.code} ${e.index}`);
     throw e;
   }
-  return saveAnnotationRecord(matchId, id, tick, commentary, text, images);
+  return saveAnnotationRecord(matchId, id, tick, commentary, text, images, audio);
 }
+
+// voiceNoteOps are the recorder's calls for a voice note (voice.js createVoiceRecorder).
+export const voiceNoteOps = { start: startVoiceNote, stop: stopVoiceNote, discard: discardRecording, status: getRecordingStatus };
 
 // getAnnotatorIdentity resolves to { uuid, nickname } of this install; the nickname is '' until one
 // is set. setAnnotatorNickname stores it (the save that refused for want of one is retried after).

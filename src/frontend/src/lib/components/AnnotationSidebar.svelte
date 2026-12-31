@@ -13,7 +13,8 @@
   import { annotations as A, fill } from '../strings/index.js';
   import * as S from '../strings/index.js';
   import { annotationTemplates as T, annotationBundles as B } from '../strings/annotations.js';
-  import { saveRecord, deleteRecord, deleteOtherDocument, getAnnotatorIdentity, setAnnotatorNickname, uploadImage, imageUrl, exportBundle } from '../annotations/api.js';
+  import { saveRecord, deleteRecord, deleteOtherDocument, getAnnotatorIdentity, setAnnotatorNickname, uploadImage, imageUrl, exportBundle, voiceNoteOps } from '../annotations/api.js';
+  import { createVoiceRecorder, createNotePlayer, formatElapsed, meterPercent, onReplayAudioStop, recordingErrorText } from '../annotations/voice.js';
   import { parseMarks } from '../annotations/marks.js';
   import { compareRecords, isNicknameRequired, refusalText } from '../annotations/records.js';
   import {
@@ -22,6 +23,7 @@
     previewText,
     restingRecords,
     imagesOf,
+    audioOf,
     imageAltText,
   } from '../annotations/notes.js';
   import { draftOf, newDraftKey, setDraft, subscribeDraft } from '../annotations/drafts.js';
@@ -53,6 +55,15 @@
   let editor = $state(null);
   // adding: an image is being uploaded for the editor (Save is locked meanwhile)
   let adding = $state(false);
+  // rec: the voice note recorder's state (voice.js); voiceError and voiceNotice are the last
+  // recording message (a refusal, or the fallback to the default input); playError a playback failure
+  let rec = $state({ recording: false, elapsedMs: 0, level: 0, fellBack: false, device: '', error: '' });
+  let voiceError = $state('');
+  let voiceNotice = $state('');
+  let playError = $state('');
+  let playingSha = $state('');
+  const recorder = createVoiceRecorder(voiceNoteOps, (s) => (rec = s));
+  const player = createNotePlayer({ onChange: (sha) => (playingSha = sha) });
   let fileEl = $state(null);
   // large: the picture open in the full-screen view, { sha256, n, total }, or null
   let large = $state(null);
@@ -103,8 +114,29 @@
   // The draft's changes: a cleared draft closes the editor showing it; a saving flag locks it.
   $effect(() => subscribeDraft(matchId, onDraft));
 
+  // The replay's start stops a recording and any note playing; leaving the panel does the same.
+  $effect(() => {
+    const off = onReplayAudioStop(stopVoiceAndPlay);
+    return () => {
+      off();
+      stopVoiceAndPlay();
+      recorder.destroy();
+    };
+  });
+
+  // Switching match ends a recording and any note playing (the panel may stay mounted).
+  $effect(() => {
+    void matchId;
+    return () => stopVoiceAndPlay();
+  });
+
+  function stopVoiceAndPlay() {
+    player.stop();
+    void recorder.discard();
+  }
+
   function editorFromDraft(d) {
-    return { key: d.key, id: d.id, tick: d.tick, text: d.text, images: d.images ?? [], busy: d.saving, error: '', askNick: false };
+    return { key: d.key, id: d.id, tick: d.tick, text: d.text, images: d.images ?? [], audio: d.audio ?? [], busy: d.saving, error: '', askNick: false };
   }
 
   // persist writes the editor's text and images to its draft, as they change.
@@ -119,13 +151,17 @@
       tick: editor.tick,
       text: editor.text,
       images: editor.images,
+      audio: editor.audio,
       ...extra,
     });
   }
 
   function onDraft(d) {
     if (!editor) return;
-    if (d === null || d.key !== editor.key) editor = null;
+    if (d === null || d.key !== editor.key) {
+      editor = null;
+      stopVoiceAndPlay();
+    }
     else if (editor.busy !== d.saving) editor = { ...editor, busy: d.saving };
   }
 
@@ -183,7 +219,7 @@
     choice = false;
     const key = newDraftKey();
     const tick = ticks.length ? ticks[Math.min(Math.max(0, frame), ticks.length - 1)] : 0;
-    editor = { key, id: '', tick, text: '', images: [], busy: false, error: '', askNick: false };
+    editor = { key, id: '', tick, text: '', images: [], audio: [], busy: false, error: '', askNick: false };
     persist({ marks: [] });
   }
 
@@ -191,7 +227,7 @@
     if (r.foreign) return;
     choice = false;
     const key = newDraftKey();
-    editor = { key, id: r.id, tick: r.tick, text: r.commentary || '', images: imagesOf(r), busy: false, error: '', askNick: false };
+    editor = { key, id: r.id, tick: r.tick, text: r.commentary || '', images: imagesOf(r), audio: audioOf(r), busy: false, error: '', askNick: false };
     persist({ marks: marksOf(r) });
   }
 
@@ -260,9 +296,62 @@
     persist();
   }
 
+  // startVoice begins a voice note in the editor. The replay stops first, so the recording is the
+  // only thing playing. A fallback to the default input is said, not refused.
+  async function startVoice() {
+    if (!editor || editor.busy || adding || rec.recording) return;
+    player.stop();
+    voiceError = '';
+    voiceNotice = '';
+    try {
+      await recorder.start();
+      if (rec.fellBack) voiceNotice = A.voiceFellBack;
+    } catch (err) {
+      voiceError = recordingErrorText(err, A.voiceStartFailed);
+    }
+  }
+
+  // stopVoice ends the recording and adds it to the editor as a voice note. An editor closed while
+  // it ran drops the note (the file is kept by the store only once a save names it).
+  async function stopVoice() {
+    if (!editor || !rec.recording) return;
+    const key = editor.key;
+    try {
+      const info = await recorder.stop();
+      if (!editor || editor.key !== key) return;
+      editor = { ...editor, audio: [...editor.audio, { sha256: info.sha256, mime: info.mime }], error: '' };
+      if (info.lost) voiceNotice = A.voiceLost;
+      persist();
+    } catch (err) {
+      voiceError = recordingErrorText(err, A.voiceStopFailed);
+    }
+  }
+
+  function discardVoice() {
+    voiceNotice = '';
+    void recorder.discard();
+  }
+
+  function removeVoice(i) {
+    if (!editor || editor.busy || rec.recording) return;
+    if (playingSha === editor.audio[i]?.sha256) player.stop();
+    editor = { ...editor, audio: editor.audio.filter((_, j) => j !== i), error: '' };
+    persist();
+  }
+
+  // togglePlayVoice starts or pauses one voice note by a press. A failure is shown beside the list.
+  function togglePlayVoice(sha) {
+    playError = '';
+    player.toggle(sha).catch(() => {
+      playError = A.voicePlayFailed;
+    });
+  }
+
   // wordless is what the list says for a note with no text.
   function wordless(r) {
-    return marksCount(r) ? A.marksOnly : A.imagesOnly;
+    if (marksCount(r)) return A.marksOnly;
+    if (imagesOf(r).length) return A.imagesOnly;
+    return A.voiceOnly;
   }
 
   // openLarge opens one picture of a note (or of the editor) full screen: ImageLightbox shows only it.
@@ -272,6 +361,9 @@
 
   function cancelEditor() {
     if (!editor || editor.busy) return;
+    stopVoiceAndPlay();
+    voiceError = '';
+    voiceNotice = '';
     editor = null;
     setDraft(matchId, null);
   }
@@ -291,7 +383,7 @@
   // (even when this panel is gone); a failure keeps the draft and unlocks it.
   async function save() {
     const e = editor;
-    if (!e || e.busy || adding) return;
+    if (!e || e.busy || adding || rec.recording) return;
     // The marks are read at the save and must not change while it is in flight: draw mode ends here.
     session?.exit();
     const text = normaliseCommentary(e.text);
@@ -299,7 +391,7 @@
     persist({ saving: true });
     try {
       const marks = draftOf(matchId)?.marks ?? [];
-      await saveRecord(matchId, { id: e.id, tick: e.tick, commentary: text, marks, images: e.images.map((im) => im.sha256) });
+      await saveRecord(matchId, { id: e.id, tick: e.tick, commentary: text, marks, images: e.images.map((im) => im.sha256), audio: e.audio.map((a) => a.sha256) });
       if (draftOf(matchId)?.key === e.key) setDraft(matchId, null);
       notes.reload();
     } catch (err) {
@@ -569,6 +661,52 @@
           {/each}
         </ul>
       {/if}
+      {#if editor.audio.length}
+        <ul class="note-voices-edit" aria-label={A.voiceNote}>
+          {#each editor.audio as va, i (va.sha256 + ':' + i)}
+            <li class="note-voice-edit">
+              <button
+                class="btn small ghost"
+                aria-label={playingSha === va.sha256 ? A.voicePause : A.voicePlay}
+                title={playingSha === va.sha256 ? A.voicePause : A.voicePlay}
+                onclick={() => togglePlayVoice(va.sha256)}
+              >
+                <span class={["codicon", playingSha === va.sha256 ? "codicon-debug-pause" : "codicon-play"]} aria-hidden="true"></span>
+              </button>
+              <span class="muted">{A.voiceAdded} {i + 1}</span>
+              <button
+                class="btn small ghost"
+                aria-label={A.voiceRemove}
+                title={A.voiceRemove}
+                onclick={() => removeVoice(i)}
+                disabled={editor.busy || rec.recording}
+              >
+                <span class="codicon codicon-close" aria-hidden="true"></span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if rec.recording}
+        <div class="voice-rec" role="group" aria-label={A.voiceRecording}>
+          <span class="codicon codicon-record voice-dot" aria-hidden="true"></span>
+          <span>{A.voiceRecording}</span>
+          <span class="mono" aria-live="off">{formatElapsed(rec.elapsedMs)}</span>
+          <span class="voice-meter" role="meter" aria-label={A.voiceLevel} aria-valuemin="0" aria-valuemax="100" aria-valuenow={meterPercent(rec.level)}>
+            <span class="voice-meter-fill" style="width: {meterPercent(rec.level)}%"></span>
+          </span>
+          <span class="spacer"></span>
+          <button class="btn small" onclick={stopVoice} title={A.voiceStop} aria-label={A.voiceStop}>
+            <span class="codicon codicon-debug-stop" aria-hidden="true"></span>
+          </button>
+          <button class="btn small ghost" onclick={discardVoice} title={A.voiceDiscard} aria-label={A.voiceDiscard}>
+            <span class="codicon codicon-trash" aria-hidden="true"></span>
+          </button>
+        </div>
+      {/if}
+      {#if rec.recording && rec.error}<p class="error" role="alert">{rec.error}</p>{/if}
+      {#if voiceNotice}<p class="muted" role="status">{voiceNotice}</p>{/if}
+      {#if voiceError}<p class="error" role="alert">{voiceError}</p>{/if}
       <div class="notes-editor-foot">
         <input
           type="file"
@@ -586,15 +724,26 @@
           <span class="codicon codicon-file-media" aria-hidden="true"></span>
           {adding ? A.addingImage : A.addImage}
         </button>
+        <button
+          class="btn small"
+          onclick={startVoice}
+          disabled={editor.busy || adding || rec.recording}
+          aria-label={A.voiceNote}
+          title={A.voiceNote}
+        >
+          <span class="codicon codicon-mic" aria-hidden="true"></span>
+          {A.voiceNote}
+        </button>
         <span class="spacer"></span>
         <button class="btn small" onclick={cancelEditor} disabled={editor.busy}>{A.cancel}</button>
-        <button class="btn small primary" onclick={save} disabled={editor.busy || adding}>{A.save}</button>
+        <button class="btn small primary" onclick={save} disabled={editor.busy || adding || rec.recording}>{A.save}</button>
       </div>
       {#if editor.error}<p class="error" role="alert">{editor.error}</p>{/if}
     </div>
   {/if}
 
   {#if actionError}<p class="error" role="alert">{actionError}</p>{/if}
+  {#if playError}<p class="error" role="alert">{playError}</p>{/if}
   {#if notes.status === 'ready' && !notes.unidentified && notes.foreignSets.length}
     <ul class="notes-others" aria-label={A.othersLabel}>
       {#each notes.foreignSets as set (set.annotator.uuid)}
@@ -648,7 +797,27 @@
                   {imagesOf(r).length}
                 </span>
               {/if}
+              {#if audioOf(r).length}
+                <span class="note-voices muted" title={A.voiceNoteCount}>
+                  <span class="codicon codicon-mic" aria-hidden="true"></span>
+                  {audioOf(r).length}
+                </span>
+              {/if}
             </button>
+            {#if (restingIds.has(r.id) || r.foreign) && audioOf(r).length}
+              <span class="note-voices-play">
+                {#each audioOf(r) as va, i (va.sha256 + ':' + i)}
+                  <button
+                    class="btn small ghost"
+                    aria-label={playingSha === va.sha256 ? A.voicePause : A.voicePlay}
+                    title={playingSha === va.sha256 ? A.voicePause : A.voicePlay}
+                    onclick={() => togglePlayVoice(va.sha256)}
+                  >
+                    <span class={["codicon", playingSha === va.sha256 ? "codicon-debug-pause" : "codicon-play"]} aria-hidden="true"></span>
+                  </button>
+                {/each}
+              </span>
+            {/if}
             {#if restingIds.has(r.id) && imagesOf(r).length}
               <span class="note-pictures">
                 {#each imagesOf(r) as im, i (im.sha256 + ':' + i)}
@@ -699,3 +868,44 @@
   closeLabel={A.imageClose}
   onClose={() => (large = null)}
 />
+
+<style>
+  .voice-rec {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    margin: 0.4em 0;
+  }
+  .voice-dot {
+    color: var(--danger, #d33);
+  }
+  .voice-meter {
+    display: inline-block;
+    width: 8em;
+    height: 0.5em;
+    border-radius: 0.25em;
+    background: var(--surface-2, rgba(128, 128, 128, 0.25));
+    overflow: hidden;
+  }
+  .voice-meter-fill {
+    display: block;
+    height: 100%;
+    background: var(--accent, #4a9);
+    transition: width 100ms linear;
+  }
+  .note-voices-edit,
+  .note-voices-play {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25em;
+    list-style: none;
+    padding: 0;
+    margin: 0.3em 0;
+  }
+  .note-voice-edit {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2em;
+  }
+</style>

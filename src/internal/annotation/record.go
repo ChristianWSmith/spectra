@@ -31,6 +31,8 @@ const (
 	CodeImageUnreadable   = "image_unreadable"
 	CodeImageAnimated     = "image_animated"
 	CodeImageNotFound     = "image_not_found"
+	CodeAudioUnreadable   = "audio_unreadable"
+	CodeAudioNotFound     = "audio_not_found"
 	CodeNoNotes           = "no_notes"
 	CodeImportNotNewer    = "import_not_newer"
 )
@@ -90,10 +92,10 @@ func DecodeMarks(data string) ([]Mark, error) {
 	return marks, nil
 }
 
-// CheckRecordContent refuses a record that has neither commentary, marks nor an
-// image: a moment with nothing in it has nothing to show when playback reaches it.
-func CheckRecordContent(commentary string, marks []Mark, images int) error {
-	if commentary == "" && len(marks) == 0 && images == 0 {
+// CheckRecordContent refuses a record that has neither commentary, marks, a picture nor a voice
+// note: a moment with nothing in it has nothing to show when playback reaches it.
+func CheckRecordContent(commentary string, marks []Mark, images, audio int) error {
+	if commentary == "" && len(marks) == 0 && images == 0 && audio == 0 {
 		return &Refusal{Code: CodeEmptyRecord}
 	}
 	return nil

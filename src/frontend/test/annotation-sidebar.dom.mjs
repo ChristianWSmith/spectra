@@ -110,15 +110,16 @@ bindings.handlers.SetAnnotatorNickname = (name) => {
   nickname = String(name).trim();
   return nickname;
 };
-bindings.handlers.SaveAnnotationRecord = (matchId, id, tick, commentary, marksJSON, images = []) => {
+bindings.handlers.SaveAnnotationRecord = (matchId, id, tick, commentary, marksJSON, images = [], audio = []) => {
   if (!nickname) throw new Error('nickname_required');
   const at = new Date().toISOString();
   const pics = images.map((sha256) => ({ sha256, mime: 'image/png', width: 8, height: 6 }));
+  const voices = audio.map((sha256) => ({ sha256, mime: 'audio/wav', width: 0, height: 0 }));
   if (id) {
-    records = records.map((r) => (r.id === id ? { ...r, tick, commentary, marks: marksJSON, images: pics } : r));
+    records = records.map((r) => (r.id === id ? { ...r, tick, commentary, marks: marksJSON, images: pics, audio: voices } : r));
     return records.find((r) => r.id === id);
   }
-  const rec = { id: `new-${records.length + 1}`, tick, commentary, marks: marksJSON, images: pics, createdAt: at, updatedAt: at };
+  const rec = { id: `new-${records.length + 1}`, tick, commentary, marks: marksJSON, images: pics, audio: voices, createdAt: at, updatedAt: at };
   records = [...records, rec];
   return rec;
 };
@@ -935,6 +936,109 @@ console.log('Y. another annotator\'s notes: read only, labelled, one set removed
   await unmountPanel(p);
   others = [];
   records = [];
+}
+
+console.log('V. voice notes: record, stop, discard, play, read-only playback, device loss');
+{
+  // The recorder's calls: a start names the device, the status is polled while it runs, stop stores a
+  // note (its sha and whether the device was lost), discard drops the take.
+  const VOICE = 'a'.repeat(64);
+  const VOICE2 = 'b'.repeat(64);
+  let started = 0;
+  let statusReply = { recording: false, elapsedMs: 0, level: 0, error: '' };
+  let stopReply = { sha256: VOICE, mime: 'audio/wav', lost: false };
+  let startError = null;
+  let startReply = { device: 'Mic', fellBack: false };
+  bindings.handlers.StartVoiceNote = () => {
+    if (startError) throw new Error(startError);
+    started += 1;
+    return startReply;
+  };
+  bindings.handlers.Status = () => statusReply;
+  bindings.handlers.StopVoiceNote = () => stopReply;
+  bindings.handlers.DiscardRecording = () => {};
+  nickname = 'Ann';
+  records = [];
+  const p = await mountPanel();
+  const voiceBtn = () => $('.notes-editor button').find((b) => b.getAttribute('aria-label') === 'Voice note');
+  const stopBtn = () => $('.voice-rec button').find((b) => b.getAttribute('aria-label') === 'Stop recording');
+  const discardBtn = () => $('.voice-rec button').find((b) => b.getAttribute('aria-label') === 'Discard recording');
+  buttonByText('Add note').click();
+  await flush();
+  check('the editor has a voice note button', !!voiceBtn());
+  check('no recording row before a voice note starts', !$('.voice-rec')[0]);
+  click(voiceBtn());
+  await flush();
+  check('a voice note starts one recording', started === 1 && callsOf('StartVoiceNote').length === 1);
+  statusReply = { recording: true, elapsedMs: 65000, level: 0.5, error: '' };
+  await sleep(250);
+  check('the recording row shows the clock', $('.voice-rec')[0]?.textContent.includes('1:05'), $('.voice-rec')[0]?.textContent);
+  check('the recording row has a level meter', !!$('.voice-rec [role="meter"]')[0]);
+  check('Stop and Discard are offered while recording', !!stopBtn() && !!discardBtn());
+  check('the voice note button is off while recording', voiceBtn()?.disabled === true);
+  check('Save is locked while recording', buttonByText('Save')?.disabled === true);
+  statusReply = { recording: true, elapsedMs: 70000, level: 0.2, error: 'Microphone disconnected. Press Stop to keep what was recorded.' };
+  await sleep(250);
+  check('a lost device shows its message while recording', $('.notes-editor .error')[0]?.textContent.includes('Microphone disconnected'));
+  statusReply = { recording: true, elapsedMs: 70000, level: 0.2, error: '' };
+  click(stopBtn());
+  await flush();
+  check('Stop stores the note in the editor', $('.note-voice-edit').length === 1);
+  check('Stop calls the service once', callsOf('StopVoiceNote').length === 1);
+  check('the recording row goes away after Stop', !$('.voice-rec')[0]);
+  check('an ordinary stop says nothing lost', !$('[role="status"]').some((n) => n.textContent.includes('The part recorded before that is kept.')));
+  check('the note has its play button', !!$('.note-voice-edit [aria-label="Play voice note"]')[0]);
+  click(voiceBtn());
+  await flush();
+  check('a second voice note records again', started === 2);
+  statusReply = { recording: true, elapsedMs: 900, level: 0.1, error: '' };
+  stopReply = { sha256: VOICE2, mime: 'audio/wav', lost: true };
+  await sleep(250);
+  click(stopBtn());
+  await flush();
+  check('a lost take is kept and the editor says so', $('.note-voice-edit').length === 2 && $('[role="status"]').some((n) => n.textContent.includes('The part recorded before that is kept.')));
+  stopReply = { sha256: VOICE, mime: 'audio/wav', lost: false };
+  click(voiceBtn());
+  await flush();
+  statusReply = { recording: true, elapsedMs: 1000, level: 0.1, error: '' };
+  await sleep(250);
+  click(discardBtn());
+  await flush();
+  check('Discard drops the take and releases the device', callsOf('DiscardRecording').length >= 1 && !$('.voice-rec')[0]);
+  check('a discard keeps the stored notes', $('.note-voice-edit').length === 2);
+  statusReply = { recording: false, elapsedMs: 0, level: 0, error: '' };
+  startError = 'recording is not available';
+  click(voiceBtn());
+  await flush();
+  check('a platform without recording says so', $('.notes-editor .error').some((n) => n.textContent === 'Recording is not available on this computer.'));
+  startError = null;
+  setText($('.notes-editor textarea')[0], 'with sound');
+  await flush();
+  buttonByText('Save')?.click();
+  await flush();
+  const saved = callsOf('SaveAnnotationRecord').at(-1);
+  check('the save carries the voice notes in order', saved?.args[6]?.join() === [VOICE, VOICE2].join(), String(saved?.args[6]));
+  check('the saved note lists its voice notes', !!$('.note-item')[0]?.querySelector('.note-voices'));
+  check('a note with only a voice note is kept', rows().length === 1);
+  const playBtn = $('.note-item .note-voices-play button')[0];
+  check('a resting note shows its play button', !!playBtn);
+  click(playBtn);
+  await flush();
+  await sleep(60);
+  check('a failed playback is said beside the list', $('.error').some((n) => n.textContent === "Couldn't play that voice note."));
+  await unmountPanel(p);
+
+  // Another annotator's voice note: read only, playable, no edit or delete.
+  others = [{ document: { annotatorUuid: 'uuid-cal', annotatorNickname: 'Cal', matchLabel: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+    records: [{ id: ID4, tick: 2100, commentary: 'theirs', marks: '[]', images: [], audio: [{ sha256: VOICE2, mime: 'audio/wav', width: 0, height: 0 }], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }] }];
+  records = [];
+  const q = await mountPanel();
+  const theirs = $('.note-item').find((r) => r.dataset.noteId === ID4);
+  check('their voice note has a play button', !!theirs?.querySelector('.note-voices-play button'));
+  check('their voice note has no edit or delete', !theirs?.querySelector('[aria-label="Edit note"]') && !theirs?.querySelector('[aria-label="Delete note"]'));
+  await unmountPanel(q);
+  others = [];
+  bindings.handlers.StartVoiceNote = () => { started += 1; return startReply; };
 }
 
 if (live) await unmountPanel(live);

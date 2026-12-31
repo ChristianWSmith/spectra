@@ -361,6 +361,7 @@ export const onAnnotationsChanged = () => () => {};
 export const uploadImage = async () => { throw new Error('image_unreadable'); };
 export const imageUrl = (sha256) => '/api/annotation-media/' + sha256;
 export const exportBundle = async () => null;
+export const voiceNoteOps = { start: async () => ({ device: '', fellBack: false }), stop: async () => ({ sha256: '', mime: 'audio/wav' }), discard: async () => {}, status: async () => ({ recording: false, elapsedMs: 0, level: 0, error: '' }) };
 `,
 );
 writeFileSync(

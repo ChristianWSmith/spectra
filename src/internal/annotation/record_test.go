@@ -70,14 +70,17 @@ func TestDecodeMarksNamesRuleAndIndex(t *testing.T) {
 }
 
 func TestCheckRecordContent(t *testing.T) {
-	if err := CheckRecordContent("", nil, 0); refusalOf(err) != CodeEmptyRecord {
+	if err := CheckRecordContent("", nil, 0, 0); refusalOf(err) != CodeEmptyRecord {
 		t.Errorf("empty record = %v, want empty_record", err)
 	}
-	if err := CheckRecordContent("words", nil, 0); err != nil {
+	if err := CheckRecordContent("words", nil, 0, 0); err != nil {
 		t.Errorf("commentary only refused: %v", err)
 	}
-	if err := CheckRecordContent("", []Mark{{Kind: "circle"}}, 0); err != nil {
+	if err := CheckRecordContent("", []Mark{{Kind: "circle"}}, 0, 0); err != nil {
 		t.Errorf("marks only refused: %v", err)
+	}
+	if err := CheckRecordContent("", nil, 0, 1); err != nil {
+		t.Errorf("voice note only refused: %v", err)
 	}
 }
 

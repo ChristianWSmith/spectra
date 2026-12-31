@@ -1108,7 +1108,11 @@ export const EXPECTED = {
   // annotation-sidebar 139 → 150 (2026-12-30, another annotator's notes: section Y — the row label,
   // no edit or delete on theirs, one tick order, a head per set, the set delete with its confirm).
   // Measured by a plain run: 150 checks, ALL PASS.
-  'annotation-sidebar.dom.mjs': 150,
+  // annotation-sidebar 150 → 176 (2026-12-30, voice notes: section V — the editor's voice note button,
+  // record with the clock and meter, Stop and Discard, a lost device's message and a lost take kept, a
+  // platform without recording, the fallback notice, the saved voice notes in order, the play button and
+  // its failure beside the list, another annotator's voice note read only). Measured by a plain run: 176, ALL PASS.
+  'annotation-sidebar.dom.mjs': 176,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when
@@ -1401,7 +1405,10 @@ export const EXPECTED = {
   // refusal, the buttons off without complete data).
   // 206 → 221 (2026-12-28): the import reset after a failed import past its promote (P2): the card's
   // archive section and the services wrapper's reset.
-  'settings.dom.mjs': 221,
+  // 221 → 237 (2026-12-30, voice notes: section V — the input device selector and the missing-device note,
+  // the stored device, the test microphone's record, meter, stop and playback, and a platform without recording).
+  // Measured by a plain run: 237, ALL PASS.
+  'settings.dom.mjs': 237,
   // sfx-engine.dom.mjs is NEW at 5 (2026-11-17, first-load audio resume):
   // the sound-effect engine's liveness contract, mirroring voice-engine
   // — A: a suspended-at-construction context starts SILENTLY on the
