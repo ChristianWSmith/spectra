@@ -56,8 +56,11 @@ const (
 	// demo dir (skipped when the copy already exists, and never emitted
 	// when the copy_on_import setting is off: hash hands over to decompress
 	// with no copy stage in between).
-	StageCopy       = "copy"
-	StageQueued     = "queued"
+	StageCopy   = "copy"
+	StageQueued = "queued"
+	// StageMemory is a queued job parked by the memory allowance: it has a
+	// token's place in line but waits for free memory (budget.MemoryShort).
+	StageMemory     = "memory"
 	StageDecompress = "decompress"
 	StageParse      = "parse"
 	StageStore      = "store"

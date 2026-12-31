@@ -76,6 +76,8 @@
     // Waiting for the shared analysis lock (a recompute may hold it).
     analyze_wait: 'analysis queued',
     queued: 'waiting',
+    // A queued import parked until the allowance admits it (budget.MemoryShort).
+    memory: 'waiting for memory',
     load: 'reading replay data',
     raster: 'building heatmap',
     // A metric's units are being computed in a read (metrics.StageCompute).
