@@ -297,92 +297,109 @@ func heatEventList(st *store.Store, sc metrics.UserScope, matchIDs []int64, kind
 	out.Truncated = out.Total > offset+len(page)
 
 	for _, c := range page {
-		row := c.mr.Row
-		m := info[c.mr.MatchID]
-		r := HeatmapEventRow{
-			EventID:       row.ID,
-			MatchID:       c.mr.MatchID,
-			Map:           m.Map,
-			ScoreCT:       m.ScoreCT,
-			ScoreT:        m.ScoreT,
-			ExtractedAt:   m.ExtractedAt,
-			CTName:        m.CTName,
-			TName:         m.TName,
-			Round:         row.Round,
-			Tick:          row.Tick,
-			TickRate:      m.TickRate,
-			Kind:          c.kind,
-			Weapon:        row.Weapon,
-			Headshot:      row.Headshot,
-			Wallbang:      row.Wallbang,
-			ThroughSmoke:  row.ThroughSmoke,
-			AttackerBlind: row.AttackerBlind,
-			Damage:        row.Dmg,
-			Pos:           c.pt,
-			seq:           row.Seq,
-		}
-		if row.Attacker != "" {
-			r.Attacker = &HeatmapEventPlayer{SteamID: row.Attacker, Name: row.AttackerName, Side: sideAt(c.mr.MatchID, row.Attacker, row.Round)}
-		}
-		if row.Victim != "" {
-			r.Victim = &HeatmapEventPlayer{SteamID: row.Victim, Name: row.VictimName, Side: sideAt(c.mr.MatchID, row.Victim, row.Round)}
-		}
-		if _, util := eventHeatmapKind(c.kind); util == "" {
-			// A kill-shaped row carries BOTH parties' points: the victim's
-			// (the event's own hit position — the point the victim's stored
-			// zone names) and the attacker's (analytics.AttackerLinkPoint —
-			// the point the attacker's stored zone names, the same rule the
-			// linkage was written under). A party the event never recorded
-			// keeps nil beside its absent zone — the cell draws no
-			// coordinates, never a guess.
-			if row.Victim != "" && row.PosX != nil && row.PosY != nil {
-				r.VictimPos = &HeatmapPoint{X: *row.PosX, Y: *row.PosY, Z: row.PosZ}
-			}
-			if row.Attacker != "" {
-				if x, y, z := analytics.AttackerLinkPoint(models.EventFromRow(row)); x != nil && y != nil {
-					r.AttackerPos = &HeatmapPoint{X: *x, Y: *y, Z: z}
-				}
-			}
-		} else {
-			detail, err := st.EventDetailJSON(row.ID)
-			if err != nil {
-				return out, err
-			}
-			r.DetailJSON = detail
+		r, err := richHeatRow(st, info[c.mr.MatchID], c.mr.MatchID, c.mr.Row, c.kind, c.pt, sideAt)
+		if err != nil {
+			return out, err
 		}
 		out.Rows = append(out.Rows, r)
 	}
+	rosters, err := finishHeatRows(st, out.Rows)
+	out.Rosters = rosters
+	return out, err
+}
+
+// richHeatRow is one event's rich list row: the event's own fields (the names, flags, weapon, the
+// victim and attacker points and the stored damage), the match's fields, the point the row was
+// admitted at (pt), and the side each party played that round. The built-in lists and a sideloaded
+// row that names its event build their rows here, so the two read the same.
+func richHeatRow(st *store.Store, m store.MatchListOrder, matchID int64, row models.EventRow, kind string, pt HeatmapPoint, sideAt func(int64, string, int) string) (HeatmapEventRow, error) {
+	r := HeatmapEventRow{
+		EventID:       row.ID,
+		MatchID:       matchID,
+		Map:           m.Map,
+		ScoreCT:       m.ScoreCT,
+		ScoreT:        m.ScoreT,
+		ExtractedAt:   m.ExtractedAt,
+		CTName:        m.CTName,
+		TName:         m.TName,
+		Round:         row.Round,
+		Tick:          row.Tick,
+		TickRate:      m.TickRate,
+		Kind:          kind,
+		Weapon:        row.Weapon,
+		Headshot:      row.Headshot,
+		Wallbang:      row.Wallbang,
+		ThroughSmoke:  row.ThroughSmoke,
+		AttackerBlind: row.AttackerBlind,
+		Damage:        row.Dmg,
+		Pos:           pt,
+		seq:           row.Seq,
+	}
+	if row.Attacker != "" {
+		r.Attacker = &HeatmapEventPlayer{SteamID: row.Attacker, Name: row.AttackerName, Side: sideAt(matchID, row.Attacker, row.Round)}
+	}
+	if row.Victim != "" {
+		r.Victim = &HeatmapEventPlayer{SteamID: row.Victim, Name: row.VictimName, Side: sideAt(matchID, row.Victim, row.Round)}
+	}
+	if _, util := eventHeatmapKind(kind); util == "" {
+		// A kill-shaped row carries BOTH parties' points: the victim's
+		// (the event's own hit position — the point the victim's stored
+		// zone names) and the attacker's (analytics.AttackerLinkPoint —
+		// the point the attacker's stored zone names, the same rule the
+		// linkage was written under). A party the event never recorded
+		// keeps nil beside its absent zone — the cell draws no
+		// coordinates, never a guess.
+		if row.Victim != "" && row.PosX != nil && row.PosY != nil {
+			r.VictimPos = &HeatmapPoint{X: *row.PosX, Y: *row.PosY, Z: row.PosZ}
+		}
+		if row.Attacker != "" {
+			if x, y, z := analytics.AttackerLinkPoint(models.EventFromRow(row)); x != nil && y != nil {
+				r.AttackerPos = &HeatmapPoint{X: *x, Y: *y, Z: z}
+			}
+		}
+	} else {
+		detail, err := st.EventDetailJSON(row.ID)
+		if err != nil {
+			return r, err
+		}
+		r.DetailJSON = detail
+	}
+	return r, nil
+}
+
+// finishHeatRows is the shared enrichment of a page of rich rows, in place: the score line's team
+// names (one batched roster read for the matches that recorded none, returned as the rosters), the
+// grenade pairing, and the stored zones of each row's parties.
+func finishHeatRows(st *store.Store, rows []HeatmapEventRow) (map[int64][]models.PlayerRef, error) {
 	// The score line's `team_<player>` input: ONE batched read for this page's
 	// matches that recorded no team clan name (the ListMatchesPage precedent) —
 	// never a per-row or per-match read.
 	var needRoster []int64
 	seenRoster := map[int64]bool{}
-	for _, r := range out.Rows {
+	for _, r := range rows {
 		if (r.CTName == "" || r.TName == "") && !seenRoster[r.MatchID] {
 			seenRoster[r.MatchID] = true
 			needRoster = append(needRoster, r.MatchID)
 		}
 	}
+	var rosters map[int64][]models.PlayerRef
 	if len(needRoster) > 0 {
-		ros, rosterErr := st.RostersForMatches(needRoster)
-		if rosterErr != nil {
-			return out, rosterErr
+		ros, err := st.RostersForMatches(needRoster)
+		if err != nil {
+			return nil, err
 		}
-		out.Rosters = ros
+		rosters = ros
 	}
-	pairs, err := loadGrenadePairs(st, out.Rows)
+	pairs, err := loadGrenadePairs(st, rows)
 	if err != nil {
-		return out, err
+		return rosters, err
 	}
-	for i := range out.Rows {
-		if err := pairs.enrich(st, &out.Rows[i]); err != nil {
-			return out, err
+	for i := range rows {
+		if err := pairs.enrich(st, &rows[i]); err != nil {
+			return rosters, err
 		}
 	}
-	if err := fillHeatEventZones(st, out.Rows); err != nil {
-		return out, err
-	}
-	return out, nil
+	return rosters, fillHeatEventZones(st, rows)
 }
 
 // grenadeUtilKind splits a grenade heatmap kind (<util>_thrown / <util>_det)

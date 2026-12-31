@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -236,6 +237,59 @@ func TestUserGuideZoneExampleRuns(t *testing.T) {
 	}
 	if _, err := us.GetUserZoneEvents(mapScope, def, "de_test|1", HeatmapFilter{RoundFrom: -1, RoundTo: -1}, 0, 0); err != nil {
 		t.Fatalf("the guide's events statement: %v", err)
+	}
+}
+
+// TestUserEventsRichRows: a sideloaded row that names its event carries the rich row a built-in list
+// shows for that event (the same HeatmapEventRow, from the same enrichment), and a row that names none
+// stays plain. The kill is the kills built-in's row for the same kill and scope.
+func TestUserEventsRichRows(t *testing.T) {
+	st := openUserScopeStore(t, "userevents-rich")
+	us := &UserKindService{st: st}
+	f := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+	career := metrics.UserScope{Kind: metrics.UserScopeCareer, SteamID: "100", Window: "all", Map: "de_test", Side: "all"}
+	around := HeatmapBBox{MinX: 50, MinY: 50, MaxX: 150, MaxY: 150}
+
+	got, err := us.GetUserHeatmapEvents(career, UserKindDef{Kind: UserKindHeatmap, Positive: userKillsWithEvent}, f, around, 0, 0)
+	if err != nil || got.Total != 1 {
+		t.Fatalf("GetUserHeatmapEvents: total %d err %v, want one kill", got.Total, err)
+	}
+	if got.Rows[0].Event == nil {
+		t.Fatalf("a row that names its event carries no rich row: %+v", got.Rows[0])
+	}
+	ids, err := us.scopeMatchIDs(career, true)
+	if err != nil {
+		t.Fatalf("scopeMatchIDs: %v", err)
+	}
+	built, err := heatEventList(st, career, ids, "kills", f, around, 0, 0)
+	if err != nil || len(built.Rows) != 1 {
+		t.Fatalf("built-in kills list: rows %d err %v, want one", len(built.Rows), err)
+	}
+	// The user statement selects no z column, so its point has no Z; the built-in row's Z is the
+	// statement's own. Every other field is the same event read the same way.
+	user, want := *got.Rows[0].Event, built.Rows[0]
+	user.Pos.Z, want.Pos.Z = nil, nil
+	if !reflect.DeepEqual(user, want) {
+		t.Errorf("user kill row differs from the built-in kills row:\nuser  %+v\nbuilt %+v", user, want)
+	}
+	if got.Rosters == nil && built.Rosters != nil {
+		t.Errorf("user list has no rosters, the built-in list has some")
+	}
+
+	plain, err := us.GetUserHeatmapEvents(career, UserKindDef{Kind: UserKindHeatmap, Positive: userKillsPerMatch}, f, around, 0, 0)
+	if err != nil || plain.Total != 1 || plain.Rows[0].Event != nil {
+		t.Errorf("a row with no event columns: %+v err %v, want one plain row", plain, err)
+	}
+
+	zone, err := us.GetUserZoneEvents(metrics.UserScope{Kind: metrics.UserScopeMap, Map: "de_test"},
+		UserKindDef{Kind: UserKindZones, Events: userKillEvents}, "de_test|A", f, 0, 0)
+	if err != nil || zone.Total != 3 {
+		t.Fatalf("zone A events: total %d err %v, want 3", zone.Total, err)
+	}
+	for _, r := range zone.Rows {
+		if r.Event == nil || r.Event.Attacker == nil || r.Event.Attacker.SteamID != r.Subject || r.Event.Kind != "kills" {
+			t.Errorf("zone row %+v: want its kill's rich row with the attacker", r)
+		}
 	}
 }
 

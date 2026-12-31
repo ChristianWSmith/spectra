@@ -1058,6 +1058,8 @@ WHERE p.x IS NOT NULL AND p.y IS NOT NULL
 
 Its values equal the built-in kills zone figures under every filter the zone views send (the worked example is pinned to them by \`TestZoneEventsOnlyCounts\`, \`src/userevents_test.go\`).
 
+Rich rows. A row of a region drill or a zone list that names its event (its \`match_id\` and \`seq\` are a kill, damage or grenade event of the match) is listed with the same details a built-in list shows: the match and its score, the killer and the victim with their sides, the weapon and flags, the stored zones, and for a grenade its pairing. A list whose every row names its event is shown in the built-in list's table. A row that names no event is listed with its own columns only. A grenade event counts only in a match whose grenade derivations are current.
+
 \`\`\`svelte
 <script>
   import { HeatmapCard } from 'spectra/helpers';
