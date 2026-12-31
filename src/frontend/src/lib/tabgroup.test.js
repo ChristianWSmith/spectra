@@ -5,7 +5,7 @@
 //   (c) the premount queue holds every tab not shown (the overview included when another is
 //       shown) and every subtab pane not shown and not mounted, in order, tab then its subs;
 //   (d) mounted records drop their steps from the queue;
-//   (e) the component walks on staggerWarm, keeps its panes (warm-hidden) and exports through
+//   (e) the component walks on its warm queue (one staggerWarm walk), keeps its panes (warm-hidden) and exports through
 //       spectra/helpers and the BUILTIN_HELPERS allowlist.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -71,7 +71,8 @@ test('(d) mounted records drop their steps', () => {
 
 test('(e) TabGroup walks on staggerWarm, keeps panes warm-hidden, and is exported', () => {
   const src = read('components/TabGroup.svelte');
-  assert.match(src, /staggerWarm\(queue, \{/);
+  assert.match(src, /provideWarmQueue\(warm\);/);
+  assert.match(src, /warm\.push\(\(\) => mountStep\(step\)\);/);
   assert.match(src, /"warm-hidden": it\.id !== selected/);
   assert.match(src, /tab-subpane/);
   assert.doesNotMatch(src, /from 'svelte'[^\n]*flushSync/);

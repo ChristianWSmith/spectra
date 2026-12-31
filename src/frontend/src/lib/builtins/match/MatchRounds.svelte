@@ -1,6 +1,6 @@
 <script>
   import { DataTable } from 'spectra/helpers';
-  import { openReplay, matchPath, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S, toggleExpanded, seedExpanded, zoneEpoch, warmGap, runWhenInputIdle, flushRender } from 'spectra/helpers';
+  import { openReplay, matchPath, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S, toggleExpanded, seedExpanded, zoneEpoch, createWarmQueue, enclosingWarmQueue } from 'spectra/helpers';
   import { sideSwitchesOf } from 'spectra/helpers';
   import { roundPlayRange } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
@@ -130,44 +130,11 @@
   // before the write must not write its retired labels back afterwards.
   let detailsEpoch = zoneEpoch();
 
-  // The warm walk's pending step: one timer, owned by ONE walk generation.
-  // cancelWarm supersedes the walk in flight (its step resolves false, so the
-  // loop stops without another read) and takes the timer — the load effect's
-  // cleanup below calls it on unmount and on a match change, and a restart (a
-  // zone-set write) supersedes the walk it replaces. A superseded walk never
-  // registers a timer again (warmStep's generation check), so two walks in
-  // flight cannot share the pending step.
-  let warmGen = 0;
-  let warmTimer = 0;
-  let warmResume = null;
-  function cancelWarm() {
-    warmGen += 1;
-    clearTimeout(warmTimer);
-    warmTimer = 0;
-    const resume = warmResume;
-    warmResume = null;
-    if (resume) resume(false);
-  }
-  // One paced step for the walk of generation `gen`: the adaptive warm gap after the
-  // round just applied (costMs, its measured render) before the next round's read,
-  // resolving false when the walk was superseded.
-  function warmStep(gen, costMs) {
-    return new Promise((resolve) => {
-      if (gen !== warmGen) {
-        resolve(false);
-        return;
-      }
-      warmTimer = setTimeout(() => {
-        warmTimer = 0;
-        // a click or key waiting defers the step; a walk superseded meanwhile stops
-        runWhenInputIdle(() => {
-          warmResume = null;
-          resolve(gen === warmGen);
-        });
-      }, warmGap(costMs));
-      warmResume = resolve;
-    });
-  }
+  // The round details warm on the warm queue of the enclosing TabGroup (one walk for the view, after
+  // its tabs), one read at a time: a step's read settles before the next paced gap. With no TabGroup
+  // above, the panel's own queue walks. A step whose match or zone epoch has gone does nothing.
+  const sharedWarm = enclosingWarmQueue();
+  const warm = sharedWarm ?? createWarmQueue();
 
   $effect(() => {
     const stop = whileCurrent((isCurrent) => {
@@ -204,7 +171,7 @@
           apply: ({ rows, spans }) => {
             rounds = rows.map(roundOf).map((r) => ({ ...r, durationS: spans.has(r.number) ? spans.get(r.number) : null }));
             loadKills(id, rounds, isCurrent);
-            prewarm({ id, rounds }, isCurrent);
+            queueDetails({ id, rounds }, isCurrent);
           },
           fail: failed,
         },
@@ -219,7 +186,7 @@
     // issued after this panel is gone or its match changed.
     return () => {
       stop();
-      cancelWarm();
+      if (!sharedWarm) warm.drop();
     };
   });
 
@@ -239,7 +206,7 @@
     // Nothing loaded yet (or no match): the reads still to come issue fresh.
     if (id == null || !rs) return;
     details = {};
-    void prewarm({ id, rounds: rs }, (cur) => cur && matchId === id && detailsEpoch === epoch);
+    queueDetails({ id, rounds: rs }, () => matchId === id && detailsEpoch === epoch);
   });
 
   // Open the round the URL asks for, once per request (a user's own collapse
@@ -330,24 +297,16 @@
     );
   }
 
-  // Warm every round's details, one read at a time and one adaptive warm gap
-  // apart, so an expansion is already there without the walk competing with
-  // the reads the table draws from. isCurrent is the load's guard: a view that has
-  // gone (or a match that changed) stops the loop, and the load effect's cleanup
-  // cancels the pending step. Only the walk is paced: the on-demand read a click
-  // starts (toggleRound → ensureDetail) is untouched, so a row opens at once even
-  // while the walk is still going.
-  async function prewarm(d, isCurrent) {
-    cancelWarm(); // one walk at a time: a restart (a zone-set write) supersedes the one in flight
-    const gen = warmGen;
-    const rs = d.rounds;
-    for (let i = 0; i < rs.length; i++) {
-      if (gen !== warmGen || !isCurrent() || matchId !== d.id) return;
-      await ensureDetail(rs[i].number);
-      // the round's render is the mount cost the gap follows (flushRender times it)
-      const t0 = performance.now();
-      flushRender();
-      if (i + 1 < rs.length && !(await warmStep(gen, performance.now() - t0))) return;
+  // Warm every round's details: one step per round on the warm queue. A step reads the round through
+  // ensureDetail (once per round, however many steps name it), and the queue paces the steps by the
+  // adaptive gap after each read settles, so an expansion is already there without the walk competing
+  // with the reads the table draws. isCurrent is the load's guard (a view gone, a match changed, a zone
+  // write superseded this walk); a step past it does nothing. Only the walk is paced: the on-demand read
+  // a click starts (toggleRound → ensureDetail) is untouched, so a row opens at once.
+  function queueDetails(d, isCurrent) {
+    for (const r of d.rounds) {
+      const n = r.number;
+      warm.push(() => (isCurrent() && matchId === d.id ? ensureDetail(n) : undefined));
     }
   }
 

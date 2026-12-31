@@ -5,7 +5,7 @@
   import { EmptyNote } from 'spectra/helpers';
   import { WinnerCell, SideChip, sideClassOf, teamClass, PENDING_READ, valueRead, zipLongest } from 'spectra/helpers';
   import { openRow, CONTROL_SELECTOR, toggleExpanded, seedExpanded, loadThen, openPlayer, WeaponCell } from 'spectra/helpers';
-  import { staggerWarm, knownNumber } from 'spectra/helpers';
+  import { createWarmQueue, enclosingWarmQueue, knownNumber } from 'spectra/helpers';
   import {
   fmtInt,
   fmtMoney,
@@ -195,25 +195,24 @@
     for (const round of rounds) warmGear(round);
   });
 
-  // The background warm (owner request): every round's gear reads one
-  // adaptive warm gap after the previous, starting when the rows arrive,
-  // so a row the user opens renders at once — in a hidden pre-mounted sub-tab
-  // too, which is the point of the warm. It reads DATA ONLY: which row is
-  // expanded stays the user's and the route's (?round=N seeds `open` below), so
-  // the warm never opens a row. A round opened mid-warm is not read twice
-  // (gearStarted), a round warmed before it is opened is already there, and the
-  // queue is built once here: a walk the rows' next arrival replaces is
-  // cancelled by this effect's cleanup and resumes over what gearStarted has
-  // not started yet.
+  // The background warm (owner request): every round's gear read is pushed onto the warm queue of the
+  // enclosing TabGroup (one walk for the whole view, after its tabs), so the reads come one adaptive
+  // warm gap apart, starting when the rows arrive. A row the user opens renders at once — in a hidden
+  // pre-mounted sub-tab too, which is the point of the warm. It reads DATA ONLY: which row is expanded
+  // stays the user's and the route's (?round=N seeds `open` below), so the warm never opens a row. A
+  // round opened mid-warm is not read twice (gearStarted, checked when the step runs), and a step whose
+  // match has gone does nothing (gearCurrent). With no TabGroup above, the panel's own queue walks.
+  const sharedWarm = enclosingWarmQueue();
+  const warm = sharedWarm ?? createWarmQueue();
+  $effect(() => () => {
+    if (!sharedWarm) warm.drop();
+  });
   $effect(() => {
-    const list = rows.map((r) => r.round); // tracked: the walk starts when the rows arrive
-    const matchId = context.matchId;
-    if (matchId == null || list.length === 0) return;
-    const queue = list.filter((n) => !gearStarted.has(n));
-    return staggerWarm(queue, {
-      apply: warmGear,
-      isCurrent: () => gearCurrent(),
-    });
+    const list = rows.map((r) => r.round); // tracked: the rows' arrival queues their warms
+    if (context.matchId == null) return;
+    for (const round of list) {
+      if (!gearStarted.has(round)) warm.push(() => gearCurrent() && warmGear(round));
+    }
   });
 
   // The URL asks a round open (?round=N), seeded once its rows are here; a user's

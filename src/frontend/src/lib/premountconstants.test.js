@@ -28,7 +28,7 @@ test('(a) warm.js exports the adaptive gap and no fixed step', () => {
 
 test('(b) the curated surface lists and exports the adaptive walk', () => {
   const barrel = read('builtinhelpers.js');
-  assert.match(barrel, /export \{ staggerWarm, warmGap, runWhenInputIdle \} from '\.\/warm\.js';/);
+  assert.match(barrel, /export \{ staggerWarm, warmGap, runWhenInputIdle, createWarmQueue, enclosingWarmQueue \} from '\.\/warm\.js';/);
   const compile = read('componentruntime/compile.js');
   assert.match(compile, /^\s+staggerWarm: '/m);
   assert.match(compile, /^\s+warmGap: '/m);
@@ -65,7 +65,11 @@ test('(e) the expandable-row tables pace on the shared adaptive gap', () => {
   const econ = stripComments(read('builtins/econ/EconRounds.svelte'));
   assert.doesNotMatch(match, /PREMOUNT_|\bstepMs\b/, 'MatchRounds still names a fixed step');
   assert.doesNotMatch(econ, /PREMOUNT_|\bstepMs\b/, 'EconRounds still names a fixed step');
-  assert.match(match, /warmGap\(costMs\)/, 'MatchRounds paces its walk with warmGap');
-  assert.match(econ, /\bstaggerWarm\b/, 'EconRounds walks every round on the shared stagger walk');
+  // The row tables hand their warms to the enclosing TabGroup's queue (one walk per view): they run no
+  // walk and no gap of their own.
+  assert.match(match, /enclosingWarmQueue\(\)/, 'MatchRounds pushes its detail warms into the enclosing queue');
+  assert.match(econ, /enclosingWarmQueue\(\)/, 'EconRounds pushes its gear warms into the enclosing queue');
+  assert.doesNotMatch(match, /\bstaggerWarm\b|\bwarmGap\b|\brunWhenInputIdle\b/, 'MatchRounds runs no walk of its own');
+  assert.doesNotMatch(econ, /\bstaggerWarm\b|\bwarmGap\b/, 'EconRounds runs no walk of its own');
   assert.doesNotMatch(econ, /from 'svelte'/, 'EconRounds imports nothing from svelte (default flush in warm.js)');
 });

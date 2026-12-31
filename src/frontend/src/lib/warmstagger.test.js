@@ -10,10 +10,15 @@
 //       false isCurrent stops it too;
 //   (d) a cancelled walk is superseded by a fresh one (an effect re-run restarts it);
 //   (e) a re-run queue the caller dedupes applies each item exactly once;
-//   (f) flush runs inside the timed step, so a render counts toward the gap.
+//   (f) flush runs inside the timed step, so a render counts toward the gap;
+//   (g) a pushable queue (createWarmQueue) drains in push order through one walk: a push
+//       while the walk runs joins it, a push after it ended restarts it, and drop() empties
+//       the queue and stops the walk in flight;
+//   (h) a falsy item (0, '') is a step, not the end of the queue;
+//   (i) an apply that returns a promise paces the next step after it settles.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { staggerWarm } from './warm.js';
+import { staggerWarm, createWarmQueue } from './warm.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // setTimeout may fire up to ~2 ms early (libuv's high-resolution clock truncates
@@ -136,4 +141,66 @@ test('(f) flush runs inside the timed step, so a render counts toward the gap', 
   await wait(150);
   assert.deepEqual(at.map(([x]) => x), ['a', 'b']);
   assert.ok(at[1][1] - at[0][1] >= 30 - SLACK_MS, `the flushed render is the gap's cost (${at[1][1] - at[0][1]} ms)`);
+});
+
+test('(g) a pushable queue drains in push order, and a push after the walk ended restarts it', async () => {
+  const q = createWarmQueue({ flush: () => {} });
+  const applied = [];
+  q.push(() => applied.push('a'));
+  q.push(() => applied.push('b'));
+  await wait(60);
+  assert.deepEqual(applied, ['a', 'b']);
+  assert.equal(q.pending, 0, 'the drained queue holds nothing');
+  q.push(() => applied.push('c'));
+  await wait(60);
+  assert.deepEqual(applied, ['a', 'b', 'c'], 'a push after the walk ended starts a new one');
+});
+
+test('(g) a push made during the walk joins it, behind the steps already queued', async () => {
+  const q = createWarmQueue({ flush: () => {} });
+  const applied = [];
+  q.push(() => {
+    applied.push('tab-1');
+    q.push(() => applied.push('row-1'));
+  });
+  q.push(() => applied.push('tab-2'));
+  await wait(80);
+  assert.deepEqual(applied, ['tab-1', 'tab-2', 'row-1']);
+});
+
+test('(g) drop empties the queue and stops the walk in flight', async () => {
+  const q = createWarmQueue({ flush: () => {} });
+  const applied = [];
+  q.push(() => applied.push('a'));
+  q.push(() => applied.push('b'));
+  q.push(() => applied.push('c'));
+  q.drop();
+  await wait(60);
+  assert.deepEqual(applied, [], 'nothing queued before the drop applies');
+  assert.equal(q.pending, 0);
+});
+
+test('(h) a falsy item is a step: the walk applies 0 and an empty string', async () => {
+  const applied = [];
+  staggerWarm([0, '', 'x'], { apply: (x) => applied.push(x) });
+  await wait(80);
+  assert.deepEqual(applied, [0, '', 'x']);
+  const q = createWarmQueue({ flush: () => {} });
+  const pushed = [];
+  q.push(() => pushed.push(0));
+  q.push(() => pushed.push(0));
+  await wait(60);
+  assert.deepEqual(pushed, [0, 0]);
+});
+
+test('(i) an apply that returns a promise paces the next step after it settles', async () => {
+  const at = [];
+  const t0 = performance.now();
+  const q = createWarmQueue({ flush: () => {} });
+  q.push(() => new Promise((r) => setTimeout(() => (at.push(['a', performance.now() - t0]), r()), 50)));
+  q.push(() => at.push(['b', performance.now() - t0]));
+  await wait(200);
+  assert.deepEqual(at.map(([x]) => x), ['a', 'b']);
+  assert.ok(at[1][1] - at[0][1] >= 0, 'b starts after a settled');
+  assert.ok(at[0][1] >= 50 - SLACK_MS, 'a took its full promise');
 });
