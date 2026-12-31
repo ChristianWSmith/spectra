@@ -342,7 +342,7 @@ Pick a **Player** for that player's own figure, or leave it on **All players** f
 player. A zone with no figure is outlined only and labelled with a dash. On a multi-floor map a **Floor** selector
 picks the floor the figures are counted on. Press **Generate**. Changing a control, or a change to the zone set,
 marks the figures as out of date; press **Regenerate** to update them. **Save image** writes the radar and the zones
-to a file. **Clear** removes the figures.
+to a file. **Clear** removes the figures. Clicking a zone lists the events inside it, in the same table as a heatmap box: the events the zone's own figure counts, for the kind and filters you chose.
 
 Scroll the mouse wheel over a radar to zoom in and out, and hold the middle mouse button and drag to move it around —
 both the heatmap radar and the zones radar pan and zoom this way.

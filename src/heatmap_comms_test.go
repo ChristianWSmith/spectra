@@ -240,15 +240,16 @@ func TestCommsPoolAddsNothingWithoutVoice(t *testing.T) {
 	if empty.Samples != 0 || empty.Kind != heatmapKindComms || !reflect.DeepEqual(empty.Cells, emptyHeatGrid(heatmapKindComms).Cells) {
 		t.Errorf("pool of voice-less matches is not the empty comms grid: samples=%d", empty.Samples)
 	}
-	if _, err := heatEventList(st, []int64{present}, heatmapKindComms, none, HeatmapBBox{}, 0, 0); err == nil {
+	if _, err := heatEventList(st, heatTestScope, []int64{present}, heatmapKindComms, none, HeatmapBBox{}, 0, 0); err == nil {
 		t.Error("comms must be refused as an event list")
 	}
 }
 
-// TestCommsIsNotAZoneKind: the zones reads take no comms population.
+// TestCommsIsNotAZoneKind: the zones reads take no comms population: no built-in zone statement
+// is declared for comms.
 func TestCommsIsNotAZoneKind(t *testing.T) {
-	if err := validZoneValuesKind(heatmapKindComms); err == nil {
-		t.Error("comms must be refused by the zone-value read")
+	if _, ok := builtinZoneStatements(t)[heatmapKindComms]; ok {
+		t.Error("comms must have no built-in zone statement")
 	}
 }
 

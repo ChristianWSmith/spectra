@@ -550,19 +550,6 @@ func eventHeatStream(rows eventRowStream, kinds []string) heatStream {
 	}
 }
 
-// admitEventPoint is the one admit rule for an event heatmap kind, with the
-// admitted row handed back too: the event heatmap's point and the list read
-// (GetMapHeatmapEvents) share this one rule, so a listed row is exactly one the
-// raster deposits. ok=false returns a zero row.
-func admitEventPoint(mr store.MatchEventRow, kind string, f HeatmapFilter,
-	sideAt func(matchID int64, steamID string, round int) string) (row models.EventRow, x, y float64, ok bool) {
-	p, ok := eventHeatPoint(mr, kind)
-	if !ok || !p.admit(f, sideAt) {
-		return models.EventRow{}, 0, 0, false
-	}
-	return mr.Row, p.X, p.Y, true
-}
-
 // eventHeatPoint is the population of an event heatmap kind: the point one row
 // plots, before any filter, or ok=false when the row is not part of the kind.
 // A grenade kind keeps only rows whose weapon normalizes to its utility kind

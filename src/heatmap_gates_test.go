@@ -31,7 +31,7 @@ func TestHeatRoundBoundsParityAcrossListAndRaster(t *testing.T) {
 	for name, f := range windows {
 		for _, kind := range []string{"kills", "deaths", "damage", "smoke_thrown", "smoke_det", "kd"} {
 			want := bruteEventIDs(t, st, ids, kind, f, huge)
-			list, err := heatEventList(st, ids, kind, f, huge, 100000, 0)
+			list, err := heatEventList(st, heatTestScope, ids, kind, f, huge, 100000, 0)
 			if err != nil {
 				t.Fatalf("%s/%s list: %v", name, kind, err)
 			}
@@ -53,14 +53,14 @@ func TestHeatRoundBoundsParityAcrossListAndRaster(t *testing.T) {
 
 	// The fixture's round-2 kill is the only kills row past round 1, so a
 	// window starting at round 2 keeps exactly that one row.
-	from2, err := heatEventList(st, ids, "kills", HeatmapFilter{RoundFrom: 2, RoundTo: -1}, huge, 100000, 0)
+	from2, err := heatEventList(st, heatTestScope, ids, "kills", HeatmapFilter{RoundFrom: 2, RoundTo: -1}, huge, 100000, 0)
 	if err != nil {
 		t.Fatalf("from2 kills: %v", err)
 	}
 	if from2.Total != 1 {
 		t.Errorf("kills from round 2: total=%d, want 1", from2.Total)
 	}
-	empty, err := heatEventList(st, ids, "kills", HeatmapFilter{RoundFrom: 3, RoundTo: -1}, huge, 100000, 0)
+	empty, err := heatEventList(st, heatTestScope, ids, "kills", HeatmapFilter{RoundFrom: 3, RoundTo: -1}, huge, 100000, 0)
 	if err != nil {
 		t.Fatalf("from3 kills: %v", err)
 	}
