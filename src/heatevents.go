@@ -272,8 +272,6 @@ func heatEventList(st *store.Store, sc metrics.UserScope, matchIDs []int64, kind
 		return m[round][steamID]
 	}
 
-	kinds := []string{kind}
-	eventKind, _ := eventHeatmapKind(kind)
 	var buf []heatEventCand
 	trim := func() {
 		sort.SliceStable(buf, func(i, j int) bool { return heatEventLess(buf[i], buf[j]) })
@@ -281,35 +279,7 @@ func heatEventList(st *store.Store, sc metrics.UserScope, matchIDs []int64, kind
 			buf = buf[:keep]
 		}
 	}
-	if heatStatementKind(kind) {
-		err = heatStatementWalk(st, sc, ids, kind, f, box, zoneOf, rank, sideAt, &buf, &out.Total, keep, trim)
-	} else {
-		err = st.ForEachEventsForMatches(models.EventFilter{Kind: eventKind, SteamID: f.SteamID}, ids, func(batch []store.MatchEventRow) error {
-			for _, mr := range batch {
-				for ki, k := range kinds {
-					row, x, y, ok := admitEventPoint(mr, k, f, sideAt)
-					if !ok {
-						continue
-					}
-					z := pointZ(row, k)
-					if box.Zone != nil {
-						if zoneOf.Resolve(x, y, z) != *box.Zone {
-							continue
-						}
-					} else if !box.contains(x, y) {
-						continue
-					}
-					out.Total++
-					buf = append(buf, heatEventCand{rank: rank[mr.MatchID], kindIdx: ki, mr: mr,
-						pt: HeatmapPoint{X: x, Y: y, Z: z}, kind: k})
-				}
-			}
-			if len(buf) > 2*keep {
-				trim()
-			}
-			return nil
-		})
-	}
+	err = heatStatementWalk(st, sc, ids, kind, f, box, zoneOf, rank, sideAt, &buf, &out.Total, keep, trim)
 	if err != nil {
 		return out, err
 	}

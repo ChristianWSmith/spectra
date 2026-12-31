@@ -10,20 +10,11 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/zones"
 )
 
-// heatStatementKind reports whether a built-in kind's list reads the statement rows: the
-// kill-shaped kinds (kills, deaths, damage) and kd, which is the kills and deaths statements.
-func heatStatementKind(kind string) bool {
-	switch kind {
-	case "kills", "deaths", "damage", "kd":
-		return true
-	}
-	return false
-}
-
-// heatStatementWalk fills buf with the admitted in-box candidates of a kill-shaped kind. Each
-// statement row carries the event's columns (Cols) and its plotted point (X, Y, Z); the row is
-// admitted by heatPoint.admit and the box or zone test the raster's rule names. kd runs the kills
-// statement then the deaths statement, so a kill row is listed as a kill and as a death.
+// heatStatementWalk fills buf with the admitted in-box candidates of a built-in kind: the rows of
+// its statement (kd runs the kills statement then the deaths statement, so a kill row is listed as
+// a kill and as a death). Each statement row carries the event's columns (Cols) and its plotted
+// point (X, Y, Z); the row is admitted by heatPoint.admit and the box or zone test the raster's
+// rule names. The caller gates the grenade kinds' matches first (heatGrenadeCurrent).
 func heatStatementWalk(st *store.Store, sc metrics.UserScope, ids []int64, kind string, f HeatmapFilter, box HeatmapBBox,
 	zoneOf *zones.Resolver, rank map[int64]int, sideAt func(int64, string, int) string,
 	buf *[]heatEventCand, total *int, keep int, trim func()) error {

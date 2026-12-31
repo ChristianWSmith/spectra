@@ -983,10 +983,16 @@ func heatRowLine(r HeatmapEventRow) string {
 		}
 		return p.SteamID + "/" + p.Side + "/" + p.Name
 	}
-	return fmt.Sprintf("%s m%d e%d r%d t%d %s %s %s h%v dmg%d pos=%s vpos=%s apos=%s z=%q/%q/%q",
+	line := fmt.Sprintf("%s m%d e%d r%d t%d %s %s %s h%v dmg%d pos=%s vpos=%s apos=%s z=%q/%q/%q",
 		r.Kind, r.MatchID, r.EventID, r.Round, r.Tick, side(r.Attacker), side(r.Victim), r.Weapon,
 		r.Headshot, r.Damage, pointText(&r.Pos), pointText(r.VictimPos), pointText(r.AttackerPos),
 		r.Zone, r.AttackerZone, r.VictimZone)
+	if r.FlashMs != 0 || r.Affected != "" || r.ThrowPos != nil || r.DetPos != nil || r.ThrowTick != 0 || r.DetailJSON != "" {
+		line += fmt.Sprintf(" fl%d aff=%q tp=%s dp=%s tt%d tz=%q dz=%q throwJ=%q detJ=%q",
+			r.FlashMs, r.Affected, pointText(r.ThrowPos), pointText(r.DetPos), r.ThrowTick, r.ThrowZone, r.DetZone,
+			r.ThrowDetailJSON, r.DetailJSON)
+	}
+	return line
 }
 
 // heatListLines lists a page's rows in heatRowLine form.
