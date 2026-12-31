@@ -68,7 +68,7 @@ func waitPeak(t *testing.T, b *Budget, kind string, want int64) {
 func startGoroutine(b *Budget, kind, name string) <-chan *Job {
 	ch := make(chan *Job, 1)
 	go func() {
-		j, _ := b.Acquire(nil, kind, name)
+		j := mustAcquire(b, kind, name)
 		ch <- j
 	}()
 	return ch
@@ -107,7 +107,7 @@ func setup(t *testing.T, size int, avail int64, idle uint64) (*Budget, *fakeMem,
 // stays where the job was admitted.
 func TestAllowanceIdentityAsJobGrows(t *testing.T) {
 	b, mem, ram := setup(t, 4, 12*gib+gib/2, uint64(gib))
-	j, ok := b.Acquire(nil, render, "")
+	j, ok := tryAcquireNil(b, render, "")
 	if !ok {
 		t.Fatal("the first render must start")
 	}
@@ -140,7 +140,7 @@ func TestTwoStartsInOnePass(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b, _, ram := setup(t, 4, gib/2, uint64(gib)) // low: the holder below is the only job
-			holder, _ := b.Acquire(nil, kindX, "")
+			holder := mustAcquire(b, kindX, "")
 			c1 := startGoroutine(b, render, "a")
 			c2 := startGoroutine(b, render, "b")
 			waitForParkers(t, b, 2, "two renders behind low memory")
@@ -178,8 +178,8 @@ func TestTwoStartsInOnePass(t *testing.T) {
 // two renders start at once and the third waits; it starts when one releases.
 func TestThreeRendersOnTwelveGiBFree(t *testing.T) {
 	b, _, _ := setup(t, 4, 12*gib+gib/2, uint64(gib))
-	r1, _ := b.Acquire(nil, render, "a")
-	r2, _ := b.Acquire(nil, render, "b")
+	r1 := mustAcquire(b, render, "a")
+	r2 := mustAcquire(b, render, "b")
 	c3 := startGoroutine(b, render, "c")
 	waitForParkers(t, b, 1, "the third render")
 	if got := b.heldTokens(); got != 2 {
@@ -202,7 +202,7 @@ func TestLowMemoryRunsOneAtATime(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			j, _ := b.Acquire(nil, kindX, "")
+			j := mustAcquire(b, kindX, "")
 			trackMax(&maxActive, active.Add(1))
 			time.Sleep(5 * time.Millisecond)
 			active.Add(-1)
@@ -225,7 +225,7 @@ func TestLowMemoryRunsOneAtATime(t *testing.T) {
 // kind while it runs (the raise rule) and at its release (the lone record).
 func TestGrowthAboveRecordedPeakOneType(t *testing.T) {
 	b, mem, _ := setup(t, 2, 12*gib, uint64(gib))
-	j, _ := b.Acquire(nil, kindX, "")
+	j := mustAcquire(b, kindX, "")
 	mem.v.Store(uint64(4 * gib)) // grew 3 GiB over idle
 	waitPeak(t, b, kindX, 3*gib)
 	mem.v.Store(uint64(5 * gib)) // above the recorded peak
@@ -238,8 +238,8 @@ func TestGrowthAboveRecordedPeakOneType(t *testing.T) {
 // is not recorded for either.
 func TestGrowthMixedTypesRecordNothing(t *testing.T) {
 	b, mem, _ := setup(t, 4, 12*gib, uint64(gib))
-	x, _ := b.Acquire(nil, kindX, "")
-	y, _ := b.Acquire(nil, kindY, "")
+	x := mustAcquire(b, kindX, "")
+	y := mustAcquire(b, kindY, "")
 	mem.v.Store(uint64(7 * gib))
 	time.Sleep(3 * sampleInterval)
 	if _, ok := b.peakOf(kindX); ok {
@@ -258,8 +258,8 @@ func TestGrowthMixedTypesRecordNothing(t *testing.T) {
 // records nothing more at release.
 func TestGrowthSameTypeSplitsOverCount(t *testing.T) {
 	b, mem, _ := setup(t, 4, 12*gib, uint64(gib))
-	x1, _ := b.Acquire(nil, kindX, "")
-	x2, _ := b.Acquire(nil, kindX, "")
+	x1 := mustAcquire(b, kindX, "")
+	x2 := mustAcquire(b, kindX, "")
 	mem.v.Store(uint64(7 * gib)) // 6 GiB over idle, shared by two
 	waitPeak(t, b, kindX, 3*gib)
 	mem.v.Store(uint64(gib)) // back to idle before the first release leaves one job alone
@@ -272,7 +272,7 @@ func TestGrowthSameTypeSplitsOverCount(t *testing.T) {
 // and a later first measurement replaces the starting value.
 func TestLoneRunRecordsOverIdle(t *testing.T) {
 	b, mem, _ := setup(t, 2, 12*gib, uint64(gib))
-	j, _ := b.Acquire(nil, render, "de_dust2")
+	j := mustAcquire(b, render, "de_dust2")
 	mem.v.Store(uint64(3 * gib)) // 2 GiB over idle
 	j.Release()
 	if got := b.reserveLocked0(render); got != 2*gib {
@@ -315,10 +315,10 @@ func TestStartingValues(t *testing.T) {
 // that sample and the current reading.
 func TestIdleIsTheLowerOfTheLastSampleAndNow(t *testing.T) {
 	b, mem, _ := setup(t, 2, 12*gib, uint64(gib))
-	j, _ := b.Acquire(nil, kindX, "")
+	j := mustAcquire(b, kindX, "")
 	j.Release() // the last job ends: idle is sampled at 1 GiB
 	mem.v.Store(uint64(2 * gib))
-	k, _ := b.Acquire(nil, kindX, "")
+	k := mustAcquire(b, kindX, "")
 	b.mu.Lock()
 	idle := b.idle
 	b.mu.Unlock()
@@ -332,7 +332,7 @@ func TestIdleIsTheLowerOfTheLastSampleAndNow(t *testing.T) {
 // when the setting drops, without any release.
 func TestSettingLoweredMidRunStartsTheWaiter(t *testing.T) {
 	b, _, _ := setup(t, 4, 4*gib+gib/2, uint64(gib))
-	holder, _ := b.Acquire(nil, kindX, "")
+	holder := mustAcquire(b, kindX, "")
 	c := startGoroutine(b, render, "waiting")
 	waitForParkers(t, b, 1, "the render behind its 4 GiB reserve")
 	b.SetFirstReserve(0)
@@ -345,7 +345,7 @@ func TestSettingLoweredMidRunStartsTheWaiter(t *testing.T) {
 // up, holds no token, and leaves no entry in the queue.
 func TestCancelWhileWaitingGivesUp(t *testing.T) {
 	b, _, _ := setup(t, 4, 4*gib+gib/2, uint64(gib))
-	holder, _ := b.Acquire(nil, kindX, "")
+	holder := mustAcquire(b, kindX, "")
 	done := make(chan struct{})
 	res := make(chan bool, 1)
 	go func() {
@@ -378,7 +378,7 @@ func TestCancelWhileWaitingGivesUp(t *testing.T) {
 // token and does not start a waiter twice.
 func TestReleaseIsIdempotent(t *testing.T) {
 	b, _, _ := setup(t, 1, 12*gib, uint64(gib))
-	a, _ := b.Acquire(nil, kindX, "")
+	a := mustAcquire(b, kindX, "")
 	c := startGoroutine(b, kindX, "")
 	waitForParkers(t, b, 1, "the second job")
 	a.Release()
@@ -407,7 +407,7 @@ func TestMemoryShortUsesTheAllowance(t *testing.T) {
 	if b.MemoryShort(render) {
 		t.Error("6 GiB free with nothing running: not short")
 	}
-	j, _ := b.Acquire(nil, render, "a")
+	j := mustAcquire(b, render, "a")
 	if !b.MemoryShort(render) {
 		t.Error("6 GiB free with a render running: its 4 GiB placeholder leaves 2 GiB, which is short")
 	}

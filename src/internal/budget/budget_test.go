@@ -67,7 +67,7 @@ const testKind = "test"
 // where the job is expected to be granted at once or parked for a
 // token; they check the parking, not the result.
 func take(b *Budget) *Job {
-	j, _ := b.Acquire(nil, testKind, "")
+	j := mustAcquire(b, testKind, "")
 	return j
 }
 
@@ -342,7 +342,7 @@ func TestAcquireDonePaths(t *testing.T) {
 // (proceed) so call sites stay uniform, and a nil Job releases nothing.
 func TestNilBudgetIsANoOp(t *testing.T) {
 	var b *Budget
-	j, ok := b.Acquire(nil, testKind, "")
+	j, ok := tryAcquireNil(b, testKind, "")
 	if !ok {
 		t.Error("nil Budget.Acquire = false, want true (unbudgeted proceeds)")
 	}

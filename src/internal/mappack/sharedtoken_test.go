@@ -46,6 +46,7 @@ func TestSharedTokenHeldWhileIconsAndSoundsRun(t *testing.T) {
 	for job, run := range jobs {
 		t.Run(job, func(t *testing.T) {
 			b := budget.New(1)
+			b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 			var seen []string
 			var heldInside bool
 			orig := sharedJobHook
@@ -78,6 +79,7 @@ func TestSharedTokenReleasedOnError(t *testing.T) {
 	for _, job := range []string{"icons", "sounds"} {
 		t.Run(job, func(t *testing.T) {
 			b := budget.New(1)
+			b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 			var err error
 			noCS2 := filepath.Join(t.TempDir(), "no-cs2")
 			if job == "icons" {

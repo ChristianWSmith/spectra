@@ -29,7 +29,7 @@ func TestNoSweepOnImport(t *testing.T) {
 		ParserVersion:     "test",
 		SidecarDir:        t.TempDir(),
 		CopyDir:           t.TempDir(),
-		Budget:            budget.New(1),
+		Budget:            hermeticBudget(1),
 		EncounterGeometry: noWallsGeometry,
 		EncounterMapHash:  noWallsMapHash,
 	})
@@ -90,4 +90,12 @@ func createCountMetric(st *store.Store) (models.MetricRow, error) {
 		Origin: "user", Touched: g.Touched, Format: "int", Scope: "match",
 	}, nil, false)
 
+}
+
+// hermeticBudget is a budget whose free-memory gate is off, so a test's
+// token waits never depend on the machine's real free memory.
+func hermeticBudget(n int) *budget.Budget {
+	b := budget.New(n)
+	b.SetHeadroom(0)
+	return b
 }

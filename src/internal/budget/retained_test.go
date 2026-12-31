@@ -28,7 +28,7 @@ func TestRetainedFreeHeapIsAvailableToTheNextJob(t *testing.T) {
 	b.peaks[kindX] = 2*gib + gib/5
 	free.v.Store(uint64(2 * gib))
 	mem.v.Store(uint64(gib))
-	j, ok := b.Acquire(nil, kindY, "")
+	j, ok := tryAcquireNil(b, kindY, "")
 	if !ok {
 		t.Fatal("first job must start")
 	}
@@ -51,8 +51,8 @@ func TestRetainedFreeHeapIsAvailableToTheNextJob(t *testing.T) {
 // split over it.
 func TestFinishedJobsFreeHeapNotChargedToSurvivors(t *testing.T) {
 	b, mem, _, free := retainedSetup(t, 4, 12*gib, uint64(gib))
-	a, _ := b.Acquire(nil, kindX, "")
-	c, _ := b.Acquire(nil, kindX, "")
+	a := mustAcquire(b, kindX, "")
+	c := mustAcquire(b, kindX, "")
 	mem.v.Store(uint64(gib + 3*gib)) // both jobs took 3 GiB together
 	a.Release()                      // A's 2 GiB become free heap, not in use
 	free.v.Store(uint64(2 * gib))
@@ -77,7 +77,7 @@ func TestCleanMeasurementReplacesAnOverlappedReading(t *testing.T) {
 	b.mu.Lock()
 	b.peaks[kindX] = 3 * gib // an earlier overlapped reading, too high
 	b.mu.Unlock()
-	j, _ := b.Acquire(nil, kindX, "")
+	j := mustAcquire(b, kindX, "")
 	mem.v.Store(uint64(gib + gib))
 	j.Release()
 	waitPeak(t, b, kindX, gib)
@@ -89,7 +89,7 @@ func TestCleanMeasurementReplacesAnOverlappedReading(t *testing.T) {
 // alone from the fresh baseline records its own growth.
 func TestNoSampleRecordedAfterARelease(t *testing.T) {
 	b, mem, _, _ := retainedSetup(t, 4, 12*gib, uint64(gib))
-	a, _ := b.Acquire(nil, kindX, "")
+	a := mustAcquire(b, kindX, "")
 	mem.v.Store(uint64(gib + gib)) // clean window: 1 GiB growth alone
 	b.mu.Lock()
 	b.observeLocked(b.read())
@@ -97,7 +97,7 @@ func TestNoSampleRecordedAfterARelease(t *testing.T) {
 	if p, _ := b.peakOf(kindX); p != gib {
 		t.Fatalf("clean window peak = %d, want 1 GiB", p)
 	}
-	c, _ := b.Acquire(nil, kindX, "")
+	c := mustAcquire(b, kindX, "")
 	a.Release() // dirty: the survivor now carries a's caches
 	mem.v.Store(uint64(gib + 3*gib))
 	b.mu.Lock()
@@ -108,7 +108,7 @@ func TestNoSampleRecordedAfterARelease(t *testing.T) {
 	}
 	mem.v.Store(uint64(gib)) // idle back to baseline before the last release samples it
 	c.Release()
-	d, _ := b.Acquire(nil, kindX, "") // fresh baseline: alone again
+	d := mustAcquire(b, kindX, "") // fresh baseline: alone again
 	mem.v.Store(uint64(gib + gib/2))
 	d.Release()
 	waitPeak(t, b, kindX, gib/2)

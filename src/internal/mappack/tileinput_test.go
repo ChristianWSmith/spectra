@@ -281,6 +281,7 @@ func TestTileStepUnderOneTokenWithPackJobs(t *testing.T) {
 
 	out := t.TempDir()
 	b := budget.New(1)
+	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	var mu sync.Mutex
 	var fracs []int
 	total := 0

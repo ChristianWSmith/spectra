@@ -230,6 +230,7 @@ func TestDemoCopyOnImportRoundTrip(t *testing.T) {
 // pref and pool never disagree. BEHAVIOR pin of the new pref.
 func TestParallelWorkRoundTrip(t *testing.T) {
 	b := budget.New(budget.MachineTokens())
+	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	svc := &LibraryService{kvs: kvstore.New(), budget: b}
 	max := budget.MachineTokens()
 
@@ -303,6 +304,8 @@ func TestSetParallelWorkAppliesToQueuedJobs(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 
 	b := budget.New(1)
+
+	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	entered := make(chan struct{}, 2)
 	block := make(chan struct{})
 	release := sync.OnceFunc(func() { close(block) })
