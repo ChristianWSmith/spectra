@@ -601,7 +601,7 @@ check(
 );
 check(
   'the list opens on the APPLIED rect — never the raw cell',
-  /openList\(applied, src\.kind, value\)/.test(onRegionSrc) && !/openList\(bbox/.test(onRegionSrc),
+  /openList\(applied, src\.kind\)/.test(onRegionSrc) && !/openList\(bbox/.test(onRegionSrc),
 );
 
 console.log('K. stale raster: the arrival reads the generating settings (source pin)');

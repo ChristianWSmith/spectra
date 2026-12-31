@@ -119,9 +119,6 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   let listError = $state('');
   let listResult = $state(null);
   let listKindNow = $state('');
-  // The polar end a sideloaded list reads ('positive', 'negative' or 'both'; '' for a single source),
-  // picked by the sign of the drilled cell when the drill opens.
-  let listSource = $state('');
   // The single source the drill reads: the generating settings when a
   // raster produced them, else the live controls — the fallback is only
   // reachable with no raster at all (HeatmapLayer needs a grid to emit a
@@ -484,24 +481,13 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   // openList starts a fresh selection at its first page; listPage turns the
   // page of the list already open (same box and kind, offset by a page) — the
   // controls render in the popup's chips row.
-  function openList(box, kindNow, value) {
+  function openList(box, kindNow) {
     listBox = box;
-    listSource = userSource(kindNow, value);
     return fetchList(kindNow, 0);
   }
 
   // userLabel — the label a sideloaded kind's list titles itself with (its config's label).
   const userLabel = (id) => kinds.find((k) => sideloadId(k.id) === id)?.label ?? id;
-
-  // userSource — the polar end a sideloaded drill reads: the sign of the drilled cell (positive →
-  // the positive statement, negative → the negative one, no sign or no cell → both). A single-source
-  // kind and a built-in kind have no end.
-  function userSource(kindNow, value) {
-    const def = userDefs[kindNow];
-    if (!def || !def.polar) return '';
-    if (typeof value !== 'number' || value === 0 || Number.isNaN(value)) return 'both';
-    return value > 0 ? 'positive' : 'negative';
-  }
 
   function listPage(delta) {
     if (!listBox) return;
@@ -523,7 +509,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     const filter = listFilter();
     try {
       const rows = isSideloadId(kindNow)
-        ? await getUserHeatmapEvents(listScope, userDefs[kindNow], filter, box, listSource, LIST_PAGE_SIZE, offset)
+        ? await getUserHeatmapEvents(listScope, userDefs[kindNow], filter, box, LIST_PAGE_SIZE, offset)
         : listScope.kind === 'match'
           ? await getMatchHeatmapEvents(listScope.matchId, kindNow, filter, box, LIST_PAGE_SIZE, offset)
           : listScope.kind === 'career'
@@ -579,7 +565,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   // hides the click affordance for the SAME predicate.
   // The cell's value (HeatmapLayer's callback argument) is not needed: a region drill
   // names no endpoint, so the list reads the same kinds whatever the cell holds.
-  function onRegionClick(bbox, value, source) {
+  function onRegionClick(bbox, _value, source) {
     const carries = heatRegionTakesBBox(src.kind);
     if (!carries) {
       regionChip = S.heatmaps.regionNotApplied;
@@ -595,7 +581,7 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     };
     // The list popup reads the SAME population the raster was generated from (the
     // generating snapshot, fetchFilter's shape with the layer's band).
-    if (listScope) openList(applied, src.kind, value);
+    if (listScope) openList(applied, src.kind);
   }
 </script>
 

@@ -33,7 +33,7 @@ const userKillEvents = `SELECT e.match_id AS match_id, e.round AS round, e.attac
 
 // TestUserHeatmapEventsRegion: a region drill lists the rows the raster plots in the box. A row
 // that names its tick and seq carries them (the replay link); a statement without those columns
-// lists its rows with no tick. A polar kind reads the end its source names.
+// lists its rows with no tick. A polar kind lists both ends.
 func TestUserHeatmapEventsRegion(t *testing.T) {
 	st := openUserScopeStore(t, "userevents-heat")
 	us := &UserKindService{st: st}
@@ -41,7 +41,7 @@ func TestUserHeatmapEventsRegion(t *testing.T) {
 	career := metrics.UserScope{Kind: metrics.UserScopeCareer, SteamID: "100", Window: "all", Map: "de_test", Side: "all"}
 	around := HeatmapBBox{MinX: 50, MinY: 50, MaxX: 150, MaxY: 150}
 
-	got, err := us.GetUserHeatmapEvents(career, UserKindDef{Kind: UserKindHeatmap, Positive: userKillsWithEvent}, f, around, "", 0, 0)
+	got, err := us.GetUserHeatmapEvents(career, UserKindDef{Kind: UserKindHeatmap, Positive: userKillsWithEvent}, f, around, 0, 0)
 	if err != nil {
 		t.Fatalf("GetUserHeatmapEvents: %v", err)
 	}
@@ -53,7 +53,7 @@ func TestUserHeatmapEventsRegion(t *testing.T) {
 	}
 
 	plain := UserKindDef{Kind: UserKindHeatmap, Positive: userKillsPerMatch}
-	got, err = us.GetUserHeatmapEvents(career, plain, f, around, "", 0, 0)
+	got, err = us.GetUserHeatmapEvents(career, plain, f, around, 0, 0)
 	if err != nil {
 		t.Fatalf("GetUserHeatmapEvents (no event columns): %v", err)
 	}
@@ -64,29 +64,27 @@ func TestUserHeatmapEventsRegion(t *testing.T) {
 	polar := UserKindDef{Kind: UserKindHeatmap, Polar: true, Positive: userKillsWithEvent, Negative: userVictimsAtOrigin,
 		PositiveLabel: "Kills", NegativeLabel: "Deaths"}
 	origin := HeatmapBBox{MinX: -10, MinY: -10, MaxX: 10, MaxY: 10}
-	// Two kills' victims stand at the origin (the third is at -500, -500).
-	for source, want := range map[string]struct {
-		total   int
-		segment string
-	}{"positive": {0, ""}, "negative": {2, "negative"}, "both": {2, "negative"}} {
-		got, err := us.GetUserHeatmapEvents(metrics.UserScope{Kind: metrics.UserScopeMap, Map: "de_test"}, polar, f, origin, source, 0, 0)
-		if err != nil {
-			t.Fatalf("polar %s: %v", source, err)
-		}
-		if got.Total != want.total {
-			t.Errorf("polar %s: total %d, want %d", source, got.Total, want.total)
-		}
-		for _, r := range got.Rows {
-			if r.Source != want.segment {
-				t.Errorf("polar %s: row source %q, want %q", source, r.Source, want.segment)
-			}
+	// Two kills' victims stand at the origin (the third is at -500, -500): a polar list reads both
+	// ends, and each row names its end.
+	got, err = us.GetUserHeatmapEvents(metrics.UserScope{Kind: metrics.UserScopeMap, Map: "de_test"}, polar, f, origin, 0, 0)
+	if err != nil {
+		t.Fatalf("polar: %v", err)
+	}
+	if got.Total != 2 {
+		t.Errorf("polar list at the origin: total %d, want the two negative-end rows", got.Total)
+	}
+	for _, r := range got.Rows {
+		if r.Source != userSourceNegative {
+			t.Errorf("polar row source %q, want %q", r.Source, userSourceNegative)
 		}
 	}
-	if _, err := us.GetUserHeatmapEvents(career, polar, f, origin, "", 0, 0); err == nil {
-		t.Error("a polar list with no source ran")
+	bothEnds := HeatmapBBox{MinX: -1000, MinY: -1000, MaxX: 1000, MaxY: 1000}
+	got, err = us.GetUserHeatmapEvents(metrics.UserScope{Kind: metrics.UserScopeMap, Map: "de_test"}, polar, f, bothEnds, 0, 0)
+	if err != nil {
+		t.Fatalf("polar, whole map: %v", err)
 	}
-	if _, err := us.GetUserHeatmapEvents(career, plain, f, origin, "negative", 0, 0); err == nil {
-		t.Error("a single-source list named the negative end")
+	if got.Total != 6 {
+		t.Errorf("polar list over the whole map: total %d, want 6 (three kill rows and three death rows)", got.Total)
 	}
 }
 
@@ -100,14 +98,14 @@ func TestUserHeatmapEventsPaging(t *testing.T) {
 	def := UserKindDef{Kind: UserKindHeatmap, Positive: userKillsWithEvent}
 	box := HeatmapBBox{MinX: -1000, MinY: -1000, MaxX: 1000, MaxY: 1000}
 
-	first, err := us.GetUserHeatmapEvents(all, def, f, box, "", 2, 0)
+	first, err := us.GetUserHeatmapEvents(all, def, f, box, 2, 0)
 	if err != nil {
 		t.Fatalf("page one: %v", err)
 	}
 	if first.Total != 3 || len(first.Rows) != 2 || !first.Truncated {
 		t.Fatalf("page one: total %d rows %d truncated %v, want 3, 2, true", first.Total, len(first.Rows), first.Truncated)
 	}
-	second, err := us.GetUserHeatmapEvents(all, def, f, box, "", 2, 2)
+	second, err := us.GetUserHeatmapEvents(all, def, f, box, 2, 2)
 	if err != nil {
 		t.Fatalf("page two: %v", err)
 	}
@@ -158,7 +156,7 @@ func TestUserZoneFiltersAreHonoured(t *testing.T) {
 		t.Errorf("a statement reading no filter: binds %v err %v, want none", binds, err)
 	}
 	if _, err := us.GetUserHeatmapEvents(match, UserKindDef{Kind: UserKindHeatmap, Positive: `SELECT match_id, round, pos_x AS x, pos_y AS y, victim AS subject_key
-		FROM events WHERE match_id = :match_id AND :round_from IS NULL`}, open, HeatmapBBox{MinX: -1, MinY: -1, MaxX: 1, MaxY: 1}, "", 0, 0); err == nil {
+		FROM events WHERE match_id = :match_id AND :round_from IS NULL`}, open, HeatmapBBox{MinX: -1, MinY: -1, MaxX: 1, MaxY: 1}, 0, 0); err == nil {
 		t.Error("a positions statement reading a zones filter ran")
 	}
 }

@@ -42,19 +42,17 @@ type UserEventList struct {
 	Offset    int            `json:"offset"`
 }
 
-// The sources a polar heatmap list reads: its positive end, its negative end, or both (a cell
-// with no sign). A single-source kind has one source, named "" or "positive".
+// The end names a polar heatmap's rows carry. A single-source kind's rows carry none.
 const (
 	userSourcePositive = "positive"
 	userSourceNegative = "negative"
-	userSourceBoth     = "both"
 )
 
 // GetUserHeatmapEvents lists the rows behind a region of a sideloaded heatmap, for a scope. The
 // rows are the positions rows the raster plots inside the box, admitted by the view's filter
-// (userSideLookup and heatPoint.admit, as the raster admits them). A polar kind reads the end the
-// cell's sign names: source is "positive" or "negative", or "both" for a cell with no sign.
-func (s *UserKindService) GetUserHeatmapEvents(sc metrics.UserScope, def UserKindDef, f HeatmapFilter, box HeatmapBBox, source string, limit, offset int) (UserEventList, error) {
+// (userSideLookup and heatPoint.admit, as the raster admits them). A polar kind lists both ends'
+// rows, as the built-in K/D list lists kills and deaths whatever the cell holds; each row names its end.
+func (s *UserKindService) GetUserHeatmapEvents(sc metrics.UserScope, def UserKindDef, f HeatmapFilter, box HeatmapBBox, limit, offset int) (UserEventList, error) {
 	if def.Kind != UserKindHeatmap {
 		return UserEventList{}, fmt.Errorf("user kind %q is not a heatmap", def.Kind)
 	}
@@ -64,13 +62,9 @@ func (s *UserKindService) GetUserHeatmapEvents(sc metrics.UserScope, def UserKin
 	if box.Zone != nil {
 		return UserEventList{}, errors.New("a sideloaded heatmap's region is a box, not a zone")
 	}
-	picked, err := userHeatSources(def, source)
-	if err != nil {
-		return UserEventList{}, err
-	}
 	ctx, release := s.startRun()
 	defer release()
-	sc, err = normalUserScope(sc)
+	sc, err := normalUserScope(sc)
 	if err != nil {
 		return UserEventList{}, err
 	}
@@ -90,7 +84,7 @@ func (s *UserKindService) GetUserHeatmapEvents(sc metrics.UserScope, def UserKin
 	}
 	stmts := userKindStatements(def)
 	var rows []UserEventRow
-	for _, i := range picked {
+	for i := range stmts {
 		prs, err := metrics.RunPositions(ctx, s.st, stmts[i], sc, ids, def.Params)
 		if err != nil {
 			return UserEventList{}, err
@@ -247,25 +241,6 @@ func (s *UserKindService) userFilter(sc metrics.UserScope, ids []int64, f Heatma
 		}
 	}
 	return u, nil
-}
-
-// userHeatSources picks the statements a heatmap list reads, by the source the drill names.
-func userHeatSources(def UserKindDef, source string) ([]int, error) {
-	if !def.Polar {
-		if source != "" && source != userSourcePositive {
-			return nil, fmt.Errorf("a single-source heatmap has no %q end", source)
-		}
-		return []int{0}, nil
-	}
-	switch source {
-	case userSourcePositive:
-		return []int{0}, nil
-	case userSourceNegative:
-		return []int{1}, nil
-	case userSourceBoth:
-		return []int{0, 1}, nil
-	}
-	return nil, fmt.Errorf("a polar heatmap list names its end: %q, %q or %q", userSourcePositive, userSourceNegative, userSourceBoth)
 }
 
 // pageUserEvents orders the rows as the built-in lists order events, fills each row's match

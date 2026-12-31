@@ -1015,7 +1015,7 @@ Filters. A heatmap kind takes every heatmap filter the card has (the round range
 
 Your own selectors. A view can add its own controls with the \`extraControls\` snippet, and pass their values as \`kindParams\`. Each value reaches the kind's SQL as a named bind of the same name, so \`:kind\` reads \`kindParams.kind\`. Changing a value marks the raster stale, as every control does, and Regenerate reruns the kind with the new value. Give \`kindGroups={[]}\` to show only the view's own kinds.
 
-Region drill. Click or drag a region of a heatmap kind, on a card with a list scope (\`listScope\`, a Profile, Map or Match card), and the popup lists the rows behind it: the rows the raster plots inside the region, admitted by the same filter. A polar kind reads the end the cell's sign names: a positive cell lists the positive statement's rows, a negative cell the negative one's, and a cell with no sign (or a drag with no cell) both. A row is listed with its match, round, subject and position. A row that names its event opens the replay at that event, and a row that does not is listed with no link. The optional columns are \`tick\` (the demo tick the event happened at) and \`seq\` (the event's seq in its match, which orders the rows of one tick); name them in the statement with the other columns. A kind of your own has no other list, so a row with no \`tick\` gives you no replay.
+Region drill. Click or drag a region of a heatmap kind, on a card with a list scope (\`listScope\`, a Profile, Map or Match card), and the popup lists the rows behind it: the rows the raster plots inside the region, admitted by the same filter. A polar kind lists the rows of both statements, whatever the cell holds, as the built-in K/D list lists kills and deaths. Each row names its end (positive or negative), and it is listed with its match, round, subject and position. A row that names its event opens the replay at that event, and a row that does not is listed with no link. The optional columns are \`tick\` (the demo tick the event happened at) and \`seq\` (the event's seq in its match, which orders the rows of one tick); name them in the statement with the other columns. A kind of your own has no other list, so a row with no \`tick\` gives you no replay.
 
 Zone lists. A zones kind with an \`events\` statement lists the events of a zone when the zone is clicked. The statement returns \`match_id\`, \`round\`, \`subject_key\` and \`dim\` (the zone's \`<map>|<zone_key>\`, as its zones statement spells it), with \`tick\`, \`seq\`, \`x\` and \`y\` optional as for a region. It reads the view's filter binds, and the list shows the rows of the clicked zone. The events of a zone are the rows the zone-event linkage names: \`event_zones\` with \`src = 'event'\`, joined to \`events\` on \`match_id\`, \`seq\` and the role, as the zones statement does. The zone's \`dim\` is \`map || '|' || zone_key\`, the same spelling the zones statement uses, so the radar and the list agree.
 
@@ -1117,7 +1117,7 @@ A worked zones view on the Profile. The statement counts a player's kills per at
 
 The statement's \`:round_from\`, \`:steam_id\` and \`:side_rounds\` are filled from the view's filter: the card's round range, player and side at the round. The radar's \`onRegion\` hands the clicked zone to \`ZoneEvents\`, which lists the events of that zone through the statement's \`events\` read. Set \`zoneMeta\` from the map's active zone set: \`subscribeActiveZones(map, meta => ...)\` from \`spectra/helpers\` delivers it, and the set changes with the map's zone writes.
 
-A polar heatmap on the Map with its drill. The positive statement is the kills' positions and the negative one the deaths' positions, so the cell's sign picks the end the list reads. The \`tick\` and \`seq\` columns make each listed row a replay link:
+A polar heatmap on the Map with its drill. The positive statement is the kills' positions and the negative one the deaths' positions, so a click lists both the kills and the deaths in the region. The \`tick\` and \`seq\` columns make each listed row a replay link:
 
 \`\`\`svelte
 <HeatmapCard {spectra} map={mapName} registryKey="my-kd" {players} {roster} {rounds} {roundScores} {teamLabels} loaded
@@ -1132,7 +1132,7 @@ A polar heatmap on the Map with its drill. The positive statement is the kills' 
   generate={(kind, filter, def) => def ? spectra.getUserHeatmap({ kind: 'map', map: mapName }, def, filter) : spectra.getMapHeatmap(mapName, filter.team || 'all', kind, filter)} />
 \`\`\`
 
-A click on a positive cell lists the kills in its region, and a click on a negative cell lists the deaths.
+A click on any region lists its kills and its deaths, each row naming its end.
 
 # Players
 

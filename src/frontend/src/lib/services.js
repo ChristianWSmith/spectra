@@ -1050,15 +1050,15 @@ export function getUserZoneValues(scope, def, filter) {
   );
 }
 // The rows behind a region of a user heatmap (the region drill): one page of the positions rows the
-// raster plots in the box. source is the polar end the drill names: 'positive', 'negative' or 'both'
-// ('' for a single-source kind). A row with a tick opens the replay; the rest are listed without it.
-export function getUserHeatmapEvents(scope, def, filter, box, source, limit = 0, offset = 0) {
+// raster plots in the box. A polar kind lists both ends' rows, each naming its end. A row with a tick
+// opens the replay; the rest are listed without it.
+export function getUserHeatmapEvents(scope, def, filter, box, limit = 0, offset = 0) {
   const s = userScope(scope);
   const f = filter || {};
   return runWork(
     'heatmap',
-    metricValues.readRecordIn(`${s.kind}:${s.matchId}:${s.steamId}:${s.map}`, 'GetUserHeatmapEvents', { scope: s, def, filter: f, box, source: source || '', limit, offset }, () =>
-      UserKindService.GetUserHeatmapEvents(s, def, f, box, source || '', limit, offset),
+    metricValues.readRecordIn(`${s.kind}:${s.matchId}:${s.steamId}:${s.map}`, 'GetUserHeatmapEvents', { scope: s, def, filter: f, box, limit, offset }, () =>
+      UserKindService.GetUserHeatmapEvents(s, def, f, box, limit, offset),
     ),
   );
 }
