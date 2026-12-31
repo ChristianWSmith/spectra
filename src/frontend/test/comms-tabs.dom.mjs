@@ -343,7 +343,9 @@ check('a narrowed scope (window, map, side) does not change the all-time cards o
 console.log('C. Map: the Communication tab');
 vs.resetViewState();
 root = await mountSurface({ which: 'map', context: { mapName: MAP } });
-check('the Map tab is not pre-mounted: its Communication panel is absent until it is picked', !root.querySelector('.map-comms'));
+await settle(60);
+check('the map premount walk mounts the Communication tab hidden (warm-hidden, not display: none)',
+  !!root.querySelector('.map-comms') && !!root.querySelector('.map-comms').closest('.tab-pane.warm-hidden'));
 vs.remember(vs.mapKey('tabs', MAP), { tab: 'communication' });
 root = await mountSurface({ which: 'map', context: { mapName: MAP } });
 check('the Communication tab shows the map card pile (eight cards)', root.querySelectorAll('.map-comms-cards > *').length === 8,

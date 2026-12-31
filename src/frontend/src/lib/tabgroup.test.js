@@ -79,3 +79,13 @@ test('(e) TabGroup walks on staggerWarm, keeps panes warm-hidden, and is exporte
   assert.match(barrel, /export \{ default as TabGroup \} from '\.\/components\/TabGroup\.svelte';/);
   assert.ok(Object.hasOwn(BUILTIN_HELPERS['src/lib/builtinhelpers.js'].names, 'TabGroup'));
 });
+
+// (f) MapPanel is a tab group on TabGroup: no tab-level {#if} remount, one walk key (the map),
+// its Positioning subtabs are the same primitive's, and no map-subpane class of its own.
+test('(f) MapPanel draws its tabs and subtabs through TabGroup', () => {
+  const map = read('builtins/map/MapPanel.svelte');
+  assert.match(map, /<TabGroup\b/);
+  assert.match(map, /walkKey=\{mapName\}/);
+  assert.doesNotMatch(map, /\{#if current\.id/);
+  assert.doesNotMatch(map, /map-subpane|SubTabs/);
+});
