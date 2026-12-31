@@ -36,13 +36,14 @@ test('(b) the curated surface lists and exports the adaptive walk', () => {
   assert.doesNotMatch(compile, /PREMOUNT_/);
 });
 
-test('(c) MatchTabs walks on staggerWarm, PlayerProfile draws its tabs on TabGroup, no local step', () => {
+test('(c) MatchTabs and PlayerProfile draw their tabs on TabGroup, no local walk or step', () => {
   const match = stripComments(read('builtins/match/MatchTabs.svelte'));
   const profile = stripComments(read('views/PlayerProfile.svelte'));
   for (const [name, src] of [['MatchTabs', match], ['PlayerProfile', profile]]) {
     assert.doesNotMatch(src, /PREMOUNT_|delayOf/, `${name} still names a fixed step`);
   }
-  assert.match(match, /staggerWarm\(queue, \{/, 'MatchTabs walks with the adaptive stagger');
+  assert.match(match, /<TabGroup\b/, 'MatchTabs draws its tabs on TabGroup (the one walk)');
+  assert.doesNotMatch(match, /staggerWarm|flushSync/, 'MatchTabs holds no walk of its own');
   // A built-in imports only spectra/helpers; the default flush lives in warm.js.
   assert.doesNotMatch(match, /import \{[^}]*flushSync[^}]*\} from 'svelte'/, 'MatchTabs no longer imports flushSync');
   // PlayerProfile's walk is TabGroup's (the one primitive), so it names no stagger of its own.

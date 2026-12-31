@@ -1607,7 +1607,7 @@ console.log('MH. match header (the Match view): the identity draws the header, t
   document.body.appendChild(host);
   const view = mount(MatchView, { target: host, props: { id: 7, nav: () => {} } });
   await settle(4);
-  check('MH1 the identity is in flight: the tabs are drawn and the compile placeholder (load-busy) holds the view', !!host.querySelector('nav.tabs') && !!host.querySelector('.load-busy'), String(host.querySelector('.load-busy')?.className));
+  check('MH1 the identity is in flight: the tabs are drawn and the compile placeholder (load-busy) holds the view', !!host.querySelector('.tabs') && !!host.querySelector('.load-busy'), String(host.querySelector('.load-busy')?.className));
   check('MH1 no header yet: the identity has not settled', !host.querySelector('.match-header'));
   matchGate.go();
   await settle(4);
@@ -1615,7 +1615,7 @@ console.log('MH. match header (the Match view): the identity draws the header, t
   check('MH2 the header draws as soon as the identity settles, with its score', score() === '16–9', score());
   check('MH2 the team names are pending placeholders while the summary is in flight', host.querySelectorAll('.match-header .match-pending-name').length === 2);
   check('MH2 the voice slot is pending while the voice read is in flight', !!host.querySelector('.match-header .voice-slot.pending'));
-  check('MH2 the tabs are drawn; the compile placeholder (load-busy) holds the view while the summary and voice are in flight', !!host.querySelector('.load-busy') && !!host.querySelector('nav.tabs'));
+  check('MH2 the tabs are drawn; the compile placeholder (load-busy) holds the view while the summary and voice are in flight', !!host.querySelector('.load-busy') && !!host.querySelector('.tabs'));
   overridesGate.go();
   summaryGate.go();
   await settle(4);
@@ -1958,7 +1958,7 @@ document.body.appendChild(mtHost);
 routeState.route.tab = 'Rounds';
 const mtView = mount(MatchRouteHarness, { target: mtHost, props: { id: 7, nav: () => {} } });
 await settle(8);
-const activeTab = () => text(mtHost.querySelector('nav.tabs button.tab.active'));
+const activeTab = () => text(mtHost.querySelector('.tabs button.tab.active'));
 const visiblePane = () => mtHost.querySelector('.tab-pane:not(.warm-hidden)');
 check('MT1 the route names Rounds: the Rounds tab is active', activeTab() === 'Rounds', activeTab());
 const roundsPane = visiblePane();

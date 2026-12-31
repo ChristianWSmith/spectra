@@ -275,7 +275,7 @@ for (let i = 0; i < 200 && !commsPane(root); i++) await settle(1);
 const pane = commsPane(root);
 check('the Communication pane is pre-mounted behind the Overview tab (warm-hidden, not shown)',
   !!pane && pane.classList.contains('warm-hidden'), pane ? pane.className : 'no pane');
-check('the Communication tab is the tab after Aim and before Reports', JSON.stringify([...root.querySelectorAll('nav.tabs button.tab')].map((b) => text(b)).slice(7, 10)) === JSON.stringify(['Aim', 'Communication', 'Reports']));
+check('the Communication tab is the tab after Aim and before Reports', JSON.stringify([...root.querySelectorAll('.tabs button.tab')].map((b) => text(b)).slice(7, 10)) === JSON.stringify(['Aim', 'Communication', 'Reports']));
 
 root = await mountSurface({ which: 'match', context: { matchId: 7, steamId: null, round: null }, props: { tab: 'Communication' } });
 const tables = commsTables(root);

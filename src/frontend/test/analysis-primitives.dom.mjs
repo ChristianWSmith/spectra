@@ -1443,13 +1443,15 @@ console.log('T. the sub-tabs: ?tab= selects them, absent/unknown falls back to Z
       !t.querySelector('.subtabs'),
     [...(t.querySelector('.view')?.children ?? [])].map((c) => c.className || c.tagName).join(' | ') || 'no view',
   );
+  // The top strip is spelled once, in TabGroup (the one primitive), for Profile and Match alike.
   const stripSpelling =
-    /<div class="tabs" role="tablist"/.test(readFileSync('src/lib/views/PlayerProfile.svelte', 'utf8')) &&
-    /<nav class="tabs"/.test(readFileSync('src/lib/builtins/match/MatchTabs.svelte', 'utf8'));
+    /<div class="tabs" role="tablist"/.test(readFileSync('src/lib/components/TabGroup.svelte', 'utf8')) &&
+    /<TabGroup\b/.test(readFileSync('src/lib/views/PlayerProfile.svelte', 'utf8')) &&
+    /<TabGroup\b/.test(readFileSync('src/lib/builtins/match/MatchTabs.svelte', 'utf8'));
   check(
     'the other top-level views draw their first-level strip with the same `.tabs` element (source)',
     stripSpelling,
-    'PlayerProfile/MatchTabs no longer spell their strip div/nav.tabs',
+    'PlayerProfile/MatchTabs draw their strip through TabGroup',
   );
   // The keyboard contract the element switch must NOT change: the arrow
   // keys move and select (roving tabindex), as the SubTabs strip had.

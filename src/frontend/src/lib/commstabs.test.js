@@ -26,10 +26,10 @@ test('Profile lists the communication tab, and ProfileView mounts its card pile'
   assert.ok(/const PROFILE_ITEMS = PROFILE_TABS\.map/.test(read('views/PlayerProfile.svelte')));
 });
 
-test('Match mounts the communication pane through the same pre-mount queue as its siblings', () => {
+test('Match draws the communication pane on the same TabGroup walk as its siblings', () => {
   const tabs = read('builtins/match/MatchTabs.svelte');
-  assert.ok(/isShown\(TAB\.communication\)/.test(tabs), 'the pane is shown-once like the others');
-  assert.ok(/for \(const t of MATCH_TABS\)/.test(tabs), 'the queue walks MATCH_TABS');
+  assert.ok(/<TabGroup\b/.test(tabs), 'the Match tabs are one TabGroup');
+  assert.ok(/walkKey=\{matchId\}/.test(tabs), 'the walk restarts per match');
   assert.ok(/name="match-comms"/.test(tabs));
 });
 
