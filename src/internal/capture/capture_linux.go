@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jfreymuth/pulse"
 
@@ -60,7 +61,7 @@ func (p *pulseSource) Devices() ([]Device, error) {
 }
 
 // Start opens deviceID ("" is the default input) at the voice-note rate, mono, and begins capture.
-func (p *pulseSource) Start(deviceID string, sink func([]int16)) (Stream, error) {
+func (p *pulseSource) Start(deviceID string, sink func([]int16), lost func(error)) (Stream, error) {
 	c, err := p.conn()
 	if err != nil {
 		return nil, err
@@ -86,17 +87,44 @@ func (p *pulseSource) Start(deviceID string, sink func([]int16)) (Stream, error)
 		return nil, fmt.Errorf("couldn't open the microphone: %w", err)
 	}
 	rs.Start()
-	return &pulseStream{rs: rs}, nil
+	s := &pulseStream{rs: rs, done: make(chan struct{})}
+	go s.watch(lost)
+	return s, nil
 }
+
+// lostPoll is how often a running stream is checked for the server dropping it.
+const lostPoll = 200 * time.Millisecond
 
 // pulseStream is one open record stream.
 type pulseStream struct {
-	rs *pulse.RecordStream
+	rs       *pulse.RecordStream
+	done     chan struct{}
+	stopOnce sync.Once
+}
+
+// watch reports the stream lost once the server closes it or the stream fails, then stops.
+func (s *pulseStream) watch(lost func(error)) {
+	t := time.NewTicker(lostPoll)
+	defer t.Stop()
+	for {
+		select {
+		case <-s.done:
+			return
+		case <-t.C:
+			if s.rs.Closed() || s.rs.Error() != nil {
+				lost(ErrDeviceLost)
+				return
+			}
+		}
+	}
 }
 
 // Close stops the stream and releases its device.
 func (s *pulseStream) Close() error {
-	s.rs.Stop()
-	s.rs.Close()
+	s.stopOnce.Do(func() {
+		close(s.done)
+		s.rs.Stop()
+		s.rs.Close()
+	})
 	return nil
 }

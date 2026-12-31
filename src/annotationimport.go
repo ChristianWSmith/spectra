@@ -28,6 +28,7 @@ type BundleImportPreview struct {
 	ExportedAt   time.Time                  `json:"exportedAt"`
 	RecordCount  int                        `json:"recordCount"`
 	PictureCount int                        `json:"pictureCount"`
+	VoiceCount   int                        `json:"voiceCount"`
 	MatchCount   int                        `json:"matchCount"`
 	LocalUpdated *time.Time                 `json:"localUpdatedAt"`
 	// Decision is what a commit does: "new" (no local document), "replace" (the bundle is newer),
@@ -78,7 +79,8 @@ func (a *AnnotationService) PreviewBundleImport(path string) (BundleImportPrevie
 		OwnAnnotator: bundle.Manifest.Annotator.UUID == uuid,
 		ExportedAt:   bundle.Manifest.ExportedAt,
 		RecordCount:  len(bundle.Records),
-		PictureCount: len(bundle.Pictures),
+		PictureCount: countStaged(bundle.Pictures, "image"),
+		VoiceCount:   countStaged(bundle.Pictures, "audio"),
 		MatchCount:   len(ids),
 		Decision:     "new",
 	}
@@ -199,4 +201,15 @@ func (m *AnnotationMediaService) storeStaged(pics []annotation.StagedPicture) er
 		}
 	}
 	return nil
+}
+
+// countStaged counts the staged files of one kind ('image' or 'audio').
+func countStaged(files []annotation.StagedPicture, kind string) int {
+	n := 0
+	for _, f := range files {
+		if f.Kind == kind {
+			n++
+		}
+	}
+	return n
 }

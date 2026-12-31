@@ -28,6 +28,12 @@ var ErrUnavailable = errors.New("recording is not available")
 // ErrBusy is refused when a recording starts while another is running.
 var ErrBusy = errors.New("a recording is already running")
 
+// ErrDeviceLost is what a recording reports once its device goes away mid-take. The take is kept:
+// Stop completes the file with what was captured before the loss.
+//
+//nolint:staticcheck // ST1005: the sentence is shown to the user as written
+var ErrDeviceLost = errors.New("Microphone disconnected. Press Stop to keep what was recorded.")
+
 // ErrNotRecording is refused when a stop or discard finds no recording.
 var ErrNotRecording = errors.New("no recording is running")
 
@@ -43,10 +49,12 @@ type Stream interface {
 }
 
 // Source opens capture devices. Devices lists them; Start opens deviceID ("" is the system default)
-// and calls sink with each block of samples as it arrives. The sink must copy what it keeps.
+// and calls sink with each block of samples as it arrives. The sink must copy what it keeps. lost is
+// called once, when the device goes away while the stream is open; the stream is then closed by the
+// recorder, and nothing more is sunk.
 type Source interface {
 	Devices() ([]Device, error)
-	Start(deviceID string, sink func([]int16)) (Stream, error)
+	Start(deviceID string, sink func([]int16), lost func(error)) (Stream, error)
 }
 
 // ErrDeviceNotFound is returned by Start when deviceID names no device.
@@ -71,16 +79,17 @@ type Recorder struct {
 
 // session is one running recording.
 type session struct {
-	stream  Stream
-	file    *os.File
-	path    string
-	w       *bufio.Writer
-	samples int64
-	started time.Time
-	level   atomic.Uint64 // float64 bits, the last block's level
-	mu      sync.Mutex    // guards writes, the stop and the error
-	err     error
-	stopped bool
+	stream    Stream
+	closeOnce sync.Once
+	file      *os.File
+	path      string
+	w         *bufio.Writer
+	samples   int64
+	started   time.Time
+	level     atomic.Uint64 // float64 bits, the last block's level
+	mu        sync.Mutex    // guards writes, the stop and the error
+	err       error
+	stopped   bool
 }
 
 // NewRecorder returns a recorder over src.
@@ -112,13 +121,15 @@ func (r *Recorder) Start(dir, deviceID string) error {
 		return fmt.Errorf("couldn't start the recording: %w", err)
 	}
 	s := &session{file: f, path: f.Name(), w: w, started: time.Now()}
-	stream, err := r.src.Start(deviceID, s.push)
+	stream, err := r.src.Start(deviceID, s.push, s.onLost)
 	if err != nil {
 		_ = f.Close()
 		_ = os.Remove(f.Name())
 		return err
 	}
+	s.mu.Lock()
 	s.stream = stream
+	s.mu.Unlock()
 	r.cur = s
 	return nil
 }
@@ -138,7 +149,7 @@ func (s *session) push(pcm []int16) {
 	s.level.Store(math.Float64bits(math.Sqrt(sum / float64(len(pcm)))))
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.stopped {
+	if s.stopped || errors.Is(s.err, ErrDeviceLost) {
 		return
 	}
 	if _, err := s.w.Write(buf); err != nil {
@@ -146,6 +157,18 @@ func (s *session) push(pcm []int16) {
 		return
 	}
 	s.samples += int64(len(pcm))
+}
+
+// onLost records that the device went away. The take stays as it is; the device is released at once.
+func (s *session) onLost(error) {
+	s.mu.Lock()
+	if s.err != nil || s.stopped {
+		s.mu.Unlock()
+		return
+	}
+	s.err = ErrDeviceLost
+	s.mu.Unlock()
+	s.closeStream()
 }
 
 // Status reports the running recording; Recording is false when none runs.
@@ -163,7 +186,8 @@ func (r *Recorder) Status() Status {
 }
 
 // Stop ends the recording, completes its WAV file and returns its path and sample count. The caller
-// owns the file and removes it. A write error during the recording is returned here.
+// owns the file and removes it. A write error during the recording is returned here. When the device
+// was lost, the file holds what was captured before the loss and the error is ErrDeviceLost.
 func (r *Recorder) Stop() (string, int64, error) {
 	r.mu.Lock()
 	s := r.cur
@@ -181,7 +205,8 @@ func (r *Recorder) Stop() (string, int64, error) {
 		_ = os.Remove(s.path)
 		return "", 0, fmt.Errorf("couldn't finish the recording: %w", err)
 	}
-	if s.err != nil {
+	lost := errors.Is(s.err, ErrDeviceLost)
+	if s.err != nil && !lost {
 		return fail(s.err)
 	}
 	if err := s.w.Flush(); err != nil {
@@ -206,6 +231,9 @@ func (r *Recorder) Stop() (string, int64, error) {
 		_ = os.Remove(s.path)
 		return "", 0, fmt.Errorf("couldn't finish the recording: %w", err)
 	}
+	if lost {
+		return final, s.samples, ErrDeviceLost
+	}
 	return final, s.samples, nil
 }
 
@@ -226,9 +254,14 @@ func (r *Recorder) Discard() {
 	_ = os.Remove(s.path)
 }
 
-// closeStream releases the device. It runs before the file is touched, so no block arrives after.
+// closeStream releases the device, once. It runs before the file is touched, so no block arrives after.
 func (s *session) closeStream() {
-	if s.stream != nil {
-		_ = s.stream.Close()
-	}
+	s.mu.Lock()
+	st := s.stream
+	s.mu.Unlock()
+	s.closeOnce.Do(func() {
+		if st != nil {
+			_ = st.Close()
+		}
+	})
 }

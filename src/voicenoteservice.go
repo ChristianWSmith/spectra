@@ -143,34 +143,50 @@ func (v *VoiceNoteService) Status() RecordingStatus {
 	return out
 }
 
+// VoiceNoteStop is a stored voice note. Lost is set when the microphone went away during the take:
+// what was captured before the loss is stored all the same.
+type VoiceNoteStop struct {
+	SHA256 string `json:"sha256"`
+	Mime   string `json:"mime"`
+	Lost   bool   `json:"lost"`
+}
+
 // StopVoiceNote ends the voice note's recording and stores it as an annotation media file. The
 // temporary recording is removed whether or not the store succeeds.
-func (v *VoiceNoteService) StopVoiceNote() (mediaInfo, error) {
+func (v *VoiceNoteService) StopVoiceNote() (VoiceNoteStop, error) {
 	path, err := v.stop(recordingNote)
-	if err != nil {
-		return mediaInfo{}, err
+	lost := errors.Is(err, capture.ErrDeviceLost)
+	if err != nil && (!lost || path == "") {
+		return VoiceNoteStop{}, err
 	}
 	defer func() { _ = os.Remove(path) }()
 	f, err := os.Open(path)
 	if err != nil {
-		return mediaInfo{}, fmt.Errorf("couldn't save the recording: %w", err)
+		return VoiceNoteStop{}, fmt.Errorf("couldn't save the recording: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-	return v.pics.IngestAudio(f)
+	info, err := v.pics.IngestAudio(f)
+	if err != nil {
+		return VoiceNoteStop{}, err
+	}
+	return VoiceNoteStop{SHA256: info.SHA256, Mime: info.Mime, Lost: lost}, nil
 }
 
 // StopTestRecording ends the settings test's recording and returns its WAV bytes for playback. The
 // file is removed: a test recording is never stored.
 func (v *VoiceNoteService) StopTestRecording() ([]byte, error) {
 	path, err := v.stop(recordingTest)
+	if path != "" {
+		defer func() { _ = os.Remove(path) }()
+	}
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = os.Remove(path) }()
 	return os.ReadFile(path)
 }
 
-// stop ends the running recording when its purpose is the one asked for.
+// stop ends the running recording when its purpose is the one asked for. A lost device returns the
+// kept take's path with capture.ErrDeviceLost.
 func (v *VoiceNoteService) stop(purpose string) (string, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()

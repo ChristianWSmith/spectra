@@ -320,6 +320,7 @@
       const info = await recorder.stop();
       if (!editor || editor.key !== key) return;
       editor = { ...editor, audio: [...editor.audio, { sha256: info.sha256, mime: info.mime }], error: '' };
+      if (info.lost) voiceNotice = A.voiceLost;
       persist();
     } catch (err) {
       voiceError = recordingErrorText(err, A.voiceStopFailed);
@@ -703,9 +704,9 @@
           </button>
         </div>
       {/if}
+      {#if rec.recording && rec.error}<p class="error" role="alert">{rec.error}</p>{/if}
       {#if voiceNotice}<p class="muted" role="status">{voiceNotice}</p>{/if}
       {#if voiceError}<p class="error" role="alert">{voiceError}</p>{/if}
-      {#if playError}<p class="error" role="alert">{playError}</p>{/if}
       <div class="notes-editor-foot">
         <input
           type="file"
@@ -742,6 +743,7 @@
   {/if}
 
   {#if actionError}<p class="error" role="alert">{actionError}</p>{/if}
+  {#if playError}<p class="error" role="alert">{playError}</p>{/if}
   {#if notes.status === 'ready' && !notes.unidentified && notes.foreignSets.length}
     <ul class="notes-others" aria-label={A.othersLabel}>
       {#each notes.foreignSets as set (set.annotator.uuid)}

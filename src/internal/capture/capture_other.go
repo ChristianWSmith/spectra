@@ -17,6 +17,6 @@ func (unavailable) Devices() ([]Device, error) {
 }
 
 // Start reports ErrUnavailable.
-func (unavailable) Start(string, func([]int16)) (Stream, error) {
+func (unavailable) Start(string, func([]int16), func(error)) (Stream, error) {
 	return nil, ErrUnavailable
 }

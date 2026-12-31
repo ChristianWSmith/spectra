@@ -1832,5 +1832,76 @@ console.log('P2. an import that failed after its promote resets what a read rese
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 unmount();
+console.log('V. Audio & voice: input device selector (missing device said), test microphone records, meters, plays back');
+{
+  // jsdom has no WebAudio: the test's playback needs only a context that decodes and starts a node.
+  globalThis.AudioContext = class {
+    constructor() {
+      this.state = 'running';
+      this.destination = {};
+    }
+    decodeAudioData() {
+      return Promise.resolve({});
+    }
+    createBufferSource() {
+      return { connect() {}, start() {}, stop() {} };
+    }
+    close() {}
+  };
+  const devices = [{ id: 'hw:1', name: 'Headset' }, { id: 'hw:2', name: 'Webcam' }];
+  let pref = '';
+  let missing = false;
+  let micStatus = { recording: false, elapsedMs: 0, level: 0.4, error: '' };
+  bindings.handlers.GetAudioInput = () => ({ device: pref, devices, missing, available: true });
+  bindings.handlers.SetAudioInputDevice = (d) => {
+    pref = d;
+    return null;
+  };
+  bindings.handlers.StartTestRecording = () => ({ device: 'Headset', fellBack: false });
+  bindings.handlers.Status = () => micStatus;
+  bindings.handlers.StopTestRecording = () => btoa('RIFF');
+  bindings.handlers.DiscardRecording = () => null;
+  const t = document.createElement('div');
+  document.body.appendChild(t);
+  const vInst = mount(mod.default, { target: t, props: { openDocs: () => {} } });
+  await sleep(200);
+  const audioPanel = () => [...document.querySelectorAll('section.panel')].find((s) => s.querySelector('h2')?.textContent === 'Audio & voice');
+  const select = () => audioPanel()?.querySelector('select[aria-label="Input device"]');
+  const optionText = () => (select() ? [...select().options].map((o) => o.textContent).join('|') : '');
+  check('the input device selector lists the system default and each device', optionText() === 'System default|Headset|Webcam', optionText());
+  check('no missing-device note while the device is connected', !audioPanel().textContent.includes('Microphone not connected. Using the system default for now.'));
+  pref = 'gone';
+  missing = true;
+  unmount(vInst);
+  const v2 = mount(mod.default, { target: t, props: { openDocs: () => {} } });
+  await sleep(200);
+  check('a stored device that is not connected is said', audioPanel().textContent.includes('Microphone not connected. Using the system default for now.'));
+  select().value = 'hw:2';
+  select().dispatchEvent(new window.Event('change', { bubbles: true }));
+  await sleep(40);
+  check('choosing a device stores it', bindings.calls.filter((c) => c.method === 'SetAudioInputDevice').at(-1)?.args[0] === 'hw:2');
+  const recordBtn = () => [...audioPanel().querySelectorAll('button')].find((b) => b.textContent.includes('Record test'));
+  check('the test microphone button is offered', !!recordBtn());
+  micStatus = { recording: true, elapsedMs: 1200, level: 0.4, error: '' };
+  recordBtn().click();
+  await sleep(250);
+  check('the test starts a test recording', bindings.calls.filter((c) => c.method === 'StartTestRecording').length === 1);
+  check('the test shows a live level meter', !!audioPanel().querySelector('[role="meter"]'));
+  const stopBtn = [...audioPanel().querySelectorAll('button')].find((b) => b.textContent.trim() === 'Stop');
+  stopBtn?.click();
+  await sleep(120);
+  check('stopping the test reads its bytes once', bindings.calls.filter((c) => c.method === 'StopTestRecording').length === 1);
+  check('the test plays back and says it is not kept', audioPanel().textContent.includes('Playing the test recording. It is not kept.'));
+  micStatus = { recording: false, elapsedMs: 0, level: 0, error: '' };
+  bindings.handlers.StartTestRecording = () => {
+    throw new Error('recording is not available');
+  };
+  recordBtn()?.click();
+  await sleep(80);
+  check('a platform without recording says so in the test', audioPanel().textContent.includes('Recording is not available on this computer.'));
+  unmount(v2);
+  delete globalThis.AudioContext;
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures ? 1 : 0);

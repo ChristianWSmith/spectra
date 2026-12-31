@@ -12,6 +12,7 @@ import (
 // fakeSource is a capture source with no device: the test drives its sink by hand.
 type fakeSource struct {
 	sink    func([]int16)
+	lost    func(error)
 	devices []Device
 	err     error
 	opened  string
@@ -20,12 +21,13 @@ type fakeSource struct {
 
 func (f *fakeSource) Devices() ([]Device, error) { return f.devices, nil }
 
-func (f *fakeSource) Start(id string, sink func([]int16)) (Stream, error) {
+func (f *fakeSource) Start(id string, sink func([]int16), lost func(error)) (Stream, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
 	f.opened = id
 	f.sink = sink
+	f.lost = lost
 	return &fakeStream{f: f}, nil
 }
 
@@ -128,5 +130,45 @@ func TestStartFailureLeavesNoFile(t *testing.T) {
 	entries, _ := os.ReadDir(dir)
 	if len(entries) != 0 {
 		t.Errorf("%d files left after a failed start", len(entries))
+	}
+}
+
+// TestDeviceLossKeepsTheTake: when the device goes away mid-take the device is released at once,
+// the status says so, and Stop completes the file with what was captured before the loss.
+func TestDeviceLossKeepsTheTake(t *testing.T) {
+	dir := t.TempDir()
+	src := &fakeSource{}
+	r := NewRecorder(src)
+	if err := r.Start(dir, ""); err != nil {
+		t.Fatal(err)
+	}
+	src.sink([]int16{1000, 2000, 3000})
+	src.lost(ErrDeviceLost)
+	if src.closed != 1 {
+		t.Errorf("device closed %d times at loss, want 1", src.closed)
+	}
+	st := r.Status()
+	if !st.Recording || !errors.Is(st.Err, ErrDeviceLost) {
+		t.Fatalf("status after loss = %+v, want recording with ErrDeviceLost", st)
+	}
+	src.sink([]int16{9, 9})
+	path, n, err := r.Stop()
+	if !errors.Is(err, ErrDeviceLost) {
+		t.Fatalf("stop after loss = %v, want ErrDeviceLost", err)
+	}
+	if n != 3 {
+		t.Errorf("samples kept = %d, want the 3 before the loss", n)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatalf("the take was not kept: %v", err)
+	}
+	defer func() { _ = f.Close() }()
+	st2, _ := f.Stat()
+	if got, err := annotation.ReadWAVHead(f, st2.Size()); err != nil || got != 3 {
+		t.Errorf("kept file = %d samples, %v; want a valid 3-sample WAV", got, err)
+	}
+	if src.closed != 1 {
+		t.Errorf("device closed %d times in all, want 1", src.closed)
 	}
 }
