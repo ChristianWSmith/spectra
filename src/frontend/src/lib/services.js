@@ -347,6 +347,10 @@ export function loadMapNames() {
   );
 }
 
+// matchNotesOnDelete reports what deleting the match would do to its notes: how many notes sit on it and
+// whether another copy of the demo keeps them. The Library's delete confirm reads it first.
+export function matchNotesOnDelete(id) { return LibraryService.MatchNotesOnDelete(id); }
+
 // deleteMatch removes a match's extracted data; deleteDemo also removes
 // Spectra's OWN copy of the demo file (a user's original is never deleted).
 // Resolves to whether a demo file was actually removed from disk.
@@ -2283,14 +2287,11 @@ export function deleteAnnotationDocument(matchId) { return AnnotationService.Del
 export function deleteOtherAnnotationDocument(matchId, annotatorUuid) { return AnnotationService.DeleteOtherAnnotationDocument(matchId, annotatorUuid); }
 export function exportAnnotationBundle(matchId, path) { return AnnotationService.ExportBundle(matchId, path); }
 // The bundle import: the file picker, then a preview (stage and validate, no write), then the commit or
-// the cancel. Orphans are the notes whose demo is not on this install.
+// the cancel.
 export function chooseNotesFile() { return DialogService.OpenBundle(); }
 export function previewAnnotationBundle(matchId, path) { return AnnotationService.PreviewBundleImport(matchId, path); }
 export function commitAnnotationBundle(matchId) { return AnnotationService.CommitBundleImport(matchId); }
 export function cancelAnnotationBundle() { return AnnotationService.CancelBundleImport(); }
-export function listOrphanAnnotationDocuments() { return AnnotationService.ListOrphanDocuments(); }
-export function deleteOrphanAnnotationDocument(matchHash, annotatorUuid) { return AnnotationService.DeleteOrphanDocument(matchHash, annotatorUuid); }
-export function deleteOrphanAnnotationDocuments() { return AnnotationService.DeleteOrphanDocuments(); }
 export function getAnnotatorIdentity() { return AppService.GetAnnotatorIdentity(); }
 
 // --- Voice notes and the input device (lib/annotations/voice.js; Settings → Audio & voice) ---

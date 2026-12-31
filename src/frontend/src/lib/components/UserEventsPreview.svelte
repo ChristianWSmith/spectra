@@ -9,6 +9,7 @@
   import PreviewOverlay from './PreviewOverlay.svelte';
   import DataTable from './DataTable.svelte';
   import { replayAround } from '../helperdefs.js';
+  import HeatEventsPreview from './HeatEventsPreview.svelte';
 
   let {
     open = false,
@@ -39,8 +40,16 @@
           : DASH;
   const canReplay = (r) => r.tick != null && r.tickRate > 0;
   const at = (r) => (r.x != null && r.y != null ? `${fmt1(r.x)}, ${fmt1(r.y)}` : DASH);
+  // Every row names its event (a match and seq the events table holds): the rows are the built-in
+  // list's rich rows, and the built-in list renders them. Otherwise the statement's own columns show.
+  const allRich = $derived(!!(result && result.rows.length && result.rows.every((r) => r.event)));
+  const richResult = $derived(allRich ? { rows: result.rows.map((r) => r.event), total: result.total, truncated: result.truncated } : null);
+  const playerName = (r) => (r.event?.attacker?.name ? r.event.attacker.name : r.subject || DASH);
 </script>
 
+{#if allRich}
+  <HeatEventsPreview {open} {spectra} kind={kind} {loading} {error} result={richResult} {offset} {pageSize} {onPage} {onClose} />
+{:else}
 <PreviewOverlay {open} {title} {onClose}>
   {#if loading}
     <p class="muted">{S.heatmaps.listLoading}</p>
@@ -82,7 +91,7 @@
             <td>{r.map || DASH}</td>
             <td>{r.round}</td>
             <td>{r.tick ?? DASH}</td>
-            <td>{r.subject || DASH}</td>
+            <td>{playerName(r)}</td>
             <td>{at(r)}</td>
             <td>{sourceWord(r.source)}</td>
           </tr>
@@ -100,3 +109,4 @@
     <p class="muted">{S.heatmaps.userListNoRows}</p>
   {/if}
 </PreviewOverlay>
+{/if}

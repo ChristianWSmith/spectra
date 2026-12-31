@@ -1,10 +1,13 @@
 package main
 
 import (
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/metrics"
+	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // userKillsWithEvent is the kills positions statement naming its event: the tick and seq columns
@@ -234,5 +237,144 @@ func TestUserGuideZoneExampleRuns(t *testing.T) {
 	}
 	if _, err := us.GetUserZoneEvents(mapScope, def, "de_test|1", HeatmapFilter{RoundFrom: -1, RoundTo: -1}, 0, 0); err != nil {
 		t.Fatalf("the guide's events statement: %v", err)
+	}
+}
+
+// TestUserEventsRichRows: a sideloaded row that names its event carries the rich row a built-in list
+// shows for that event (the same HeatmapEventRow, from the same enrichment), and a row that names none
+// stays plain. The kill is the kills built-in's row for the same kill and scope.
+func TestUserEventsRichRows(t *testing.T) {
+	st := openUserScopeStore(t, "userevents-rich")
+	us := &UserKindService{st: st}
+	f := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+	career := metrics.UserScope{Kind: metrics.UserScopeCareer, SteamID: "100", Window: "all", Map: "de_test", Side: "all"}
+	around := HeatmapBBox{MinX: 50, MinY: 50, MaxX: 150, MaxY: 150}
+
+	got, err := us.GetUserHeatmapEvents(career, UserKindDef{Kind: UserKindHeatmap, Positive: userKillsWithEvent}, f, around, 0, 0)
+	if err != nil || got.Total != 1 {
+		t.Fatalf("GetUserHeatmapEvents: total %d err %v, want one kill", got.Total, err)
+	}
+	if got.Rows[0].Event == nil {
+		t.Fatalf("a row that names its event carries no rich row: %+v", got.Rows[0])
+	}
+	ids, err := us.scopeMatchIDs(career, true)
+	if err != nil {
+		t.Fatalf("scopeMatchIDs: %v", err)
+	}
+	built, err := heatEventList(st, career, ids, "kills", f, around, 0, 0)
+	if err != nil || len(built.Rows) != 1 {
+		t.Fatalf("built-in kills list: rows %d err %v, want one", len(built.Rows), err)
+	}
+	// The user statement selects no z column, so its point has no Z; the built-in row's Z is the
+	// statement's own. Every other field is the same event read the same way.
+	user, want := *got.Rows[0].Event, built.Rows[0]
+	user.Pos.Z, want.Pos.Z = nil, nil
+	if !reflect.DeepEqual(user, want) {
+		t.Errorf("user kill row differs from the built-in kills row:\nuser  %+v\nbuilt %+v", user, want)
+	}
+	if got.Rosters == nil && built.Rosters != nil {
+		t.Errorf("user list has no rosters, the built-in list has some")
+	}
+
+	plain, err := us.GetUserHeatmapEvents(career, UserKindDef{Kind: UserKindHeatmap, Positive: userKillsPerMatch}, f, around, 0, 0)
+	if err != nil || plain.Total != 1 || plain.Rows[0].Event != nil {
+		t.Errorf("a row with no event columns: %+v err %v, want one plain row", plain, err)
+	}
+
+	zone, err := us.GetUserZoneEvents(metrics.UserScope{Kind: metrics.UserScopeMap, Map: "de_test"},
+		UserKindDef{Kind: UserKindZones, Events: userKillEvents}, "de_test|A", f, 0, 0)
+	if err != nil || zone.Total != 3 {
+		t.Fatalf("zone A events: total %d err %v, want 3", zone.Total, err)
+	}
+	for _, r := range zone.Rows {
+		if r.Event == nil || r.Event.Attacker == nil || r.Event.Attacker.SteamID != r.Subject || r.Event.Kind != "kills" {
+			t.Errorf("zone row %+v: want its kill's rich row with the attacker", r)
+		}
+	}
+}
+
+// userGuideZoneEventsOnly is the worked events-only zones kind of the user guide: a kill per zone, as
+// the built-in kills zone counts it (a kill that the kill_credit rule counts, placed at the killer's own
+// position, the event's when it has none; no position, no row). It declares no statement of its own.
+// Its values are the counts of its rows per player and zone, and a zone's list is those rows.
+const userGuideZoneEventsOnly = `SELECT p.match_id, p.round, p.subject_key, p.dim, p.tick, p.seq, p.x, p.y, p.z FROM (
+	SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+		m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim, e.tick AS tick, e.seq AS seq,
+		CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_x ELSE e.pos_x END AS x,
+		CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_y ELSE e.pos_y END AS y,
+		CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_z ELSE e.pos_z END AS z
+	FROM event_zones AS ez
+	JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+	JOIN matches AS m ON m.id = ez.match_id
+	JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq AND kcr.counts_as_kill = 1
+	WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+		AND ez.src = 'event' AND ez.role = 'attacker' AND ez.zone_key IS NOT NULL
+		AND e.kind = 'kill' AND e.attacker <> '' AND NOT is_bot_key(e.attacker)
+) AS p
+WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+	AND (:round_from IS NULL OR p.round >= :round_from)
+	AND (:round_to IS NULL OR p.round <= :round_to)
+	AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+	AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+	AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+		WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+		AND json_extract(sr.value, '$[2]') = p.subject_key))
+	AND ((:z_min IS NULL AND :z_max IS NULL)
+		OR (p.z IS NULL AND :include_unknown_z = 1)
+		OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))`
+
+// TestZoneEventsOnlyCounts: a zones kind with only its events statement is valued from those rows, per
+// player and zone with the all-players fold, and the values are the built-in kills zone figures under
+// every filter and scope the zone views send. Each zone's list has as many rows as its fold value.
+func TestZoneEventsOnlyCounts(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "zone-events-only.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	matchID := seedZoneValueMatch(t, st)
+	seedTeamKillMatch(t, st)
+	seedZonePoolFixtures(t, st)
+	metrics.InstallReadGate(st)
+	us := &UserKindService{st: st}
+	def := UserKindDef{Kind: UserKindZones, Events: userGuideZoneEventsOnly}
+	scopes := []metrics.UserScope{
+		{Kind: metrics.UserScopeMatch, MatchID: matchID},
+		{Kind: metrics.UserScopeMap, Map: "de_test"},
+		{Kind: metrics.UserScopeCareer, SteamID: "100", Window: "all", Map: "de_test", Side: "all"},
+	}
+	for _, sc := range scopes {
+		for _, fc := range zoneSQLFilters() {
+			got, err := us.GetUserZoneValues(sc, def, fc.f)
+			if err != nil {
+				t.Fatalf("%s %s: events-only values: %v", sc.Kind, fc.name, err)
+			}
+			want, err := zoneSQLRows(t, st, sc, "kills", fc.f)
+			if err != nil {
+				t.Fatalf("%s %s: built-in kills: %v", sc.Kind, fc.name, err)
+			}
+			requireSameZonePairs(t, sc.Kind+" "+fc.name, zonePairs(t, got), zonePairs(t, want))
+			if fc.name != "none" {
+				continue
+			}
+			if len(got) == 0 {
+				t.Fatalf("%s: the fixture's kills count in no zone, so the example checks nothing", sc.Kind)
+			}
+			if sc.Kind != metrics.UserScopeMatch {
+				continue
+			}
+			for _, r := range got {
+				if r.Subject != "" {
+					continue
+				}
+				list, err := us.GetUserZoneEvents(sc, def, r.Dim, fc.f, 0, 0)
+				if err != nil {
+					t.Fatalf("zone %s list: %v", r.Dim, err)
+				}
+				if float64(list.Total) != *r.Value {
+					t.Errorf("zone %s: value %v but its list has %d rows", r.Dim, *r.Value, list.Total)
+				}
+			}
+		}
 	}
 }

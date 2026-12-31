@@ -35,7 +35,7 @@ export { KIND_GROUPS, ZONE_KIND_GROUPS, filterKey, teamIdsFor, fetchFilter, zone
 // A sideloaded kind is declared once, { id, label, kind: 'heatmap' | 'zones', sql, ... }: the selector
 // (HeatControls kinds) and the read (sideloadDef, the definition spectra.getUserHeatmap and
 // spectra.getUserZoneValues take) both read that one config.
-export { sideloadDef, sideloadId, sideloadControls } from './heatkinds.js';
+export { sideloadDef, sideloadId, sideloadControls, zonesKindFromEvents } from './heatkinds.js';
 export { default as ZoneEvents } from './components/ZoneEvents.svelte';
 export { SQL_FACTS, SQL_ROUNDS, SQL_SWITCHES, SQL_MATCH_MAX_ROUNDS, maxRoundsOf, SQL_MATCH_SCORES, SQL_MATCH_TICK_RATE, SQL_ROUND_KILLS, SQL_ROUND_BOMBS, SQL_ROUND_ECONOMY, SQL_ROUND_SIDE_CLASSES, SQL_ROUND_CHAT, STATE_WORD, cellText, kdaText, matchPres, fill, numOf, parseStamp, unitAsReady, metricCatalog, metricHeader, columnHeader, readDimUnitAsReady, zoneUnit, zoneRasterName, PENDING_UNIT, dimPres, roundOf, teamClass, teamNameOf, weaponTypeLabel } from './builtins/match/panelhelpers.js';
 export { mapCells, nOf, sideName } from './builtins/map/mapcells.js';

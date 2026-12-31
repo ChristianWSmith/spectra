@@ -1,7 +1,6 @@
 // The notes-file import, as the replay's notes panel uses it: pick a file, preview it for the match
 // loaded in the replay, commit it to that match, or cancel the preview. The preview stages and
-// validates the file and writes nothing; the commit writes it. The orphan list is in bundles.js
-// (Settings only).
+// validates the file and writes nothing; the commit writes it.
 import {
   chooseNotesFile,
   previewAnnotationBundle,

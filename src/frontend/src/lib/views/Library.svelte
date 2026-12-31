@@ -12,6 +12,7 @@
     listPlayers,
     listJobs,
     deleteMatch,
+    matchNotesOnDelete,
     loadUtilityPins,
     evictDemoCopy,
     reprocess,
@@ -932,18 +933,29 @@
     // The match's pins go with it, so the first dialog names them. A failed read stops the
     // delete: the user must not confirm a delete whose pinned throws they could not see.
     let pins;
+    // Its notes go with it too, unless another copy of the demo still holds them; the confirm says which.
+    let notes;
     try {
       pins = (await loadUtilityPins('')).filter((p) => p.matchId === m.id);
+      notes = await matchNotesOnDelete(m.id);
     } catch (e) {
       error = errText(e);
       return;
     }
+    const notesLine = !notes.records
+      ? ''
+      : notes.kept
+        ? S.library.deleteNotesKept
+        : notes.records === 1
+          ? S.library.deleteNotesOne
+          : S.fill(S.library.deleteNotesMany, { count: notes.records });
     if (
       !(await confirmDlg?.ask({
         title: 'Delete this match’s data?',
         message:
           'Removes everything Spectra saved for this match (rounds, events, voice, positions). ' +
-          'The demo file itself is not touched.',
+          'The demo file itself is not touched.' +
+          (notesLine ? ' ' + notesLine : ''),
         confirmLabel: 'Delete',
         list: pins.length ? pinDeleteList(pins) : null,
       }))

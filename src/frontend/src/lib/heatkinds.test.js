@@ -23,6 +23,7 @@ import {
   sideloadControls,
   sideloadDef,
   sideloadId,
+  zonesKindFromEvents,
   isSideloadId,
 } from './heatkinds.js';
 
@@ -176,6 +177,15 @@ test('sideloadDef: a zones kind carries its events statement when it declares on
     kind: 'zones', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '', events: 'SELECT 2',
     requiresCurrent: '', params: { kind: 'x' },
   });
+});
+
+test('zonesKindFromEvents: an events-only zones kind has an empty sql and carries its events to the read', () => {
+  const k = zonesKindFromEvents({ id: 'z', label: 'Z', events: 'SELECT 2' });
+  assert.deepEqual(k, { id: 'z', label: 'Z', kind: 'zones', sql: '', events: 'SELECT 2', requiresCurrent: '' });
+  assert.deepEqual(sideloadDef(k, {}), {
+    kind: 'zones', polar: false, positive: '', negative: '', positiveLabel: '', negativeLabel: '', events: 'SELECT 2', requiresCurrent: '', params: {},
+  });
+  assert.throws(() => zonesKindFromEvents({ id: 'z', label: 'Z', events: '  ' }), /events statement is required/);
 });
 
 test('sideloadDef: a kind that declares requiresCurrent carries it to the read', () => {

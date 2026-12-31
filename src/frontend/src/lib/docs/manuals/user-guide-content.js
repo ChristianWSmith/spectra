@@ -165,7 +165,7 @@ progress bar and the current step. Each row offers the actions that fit its stat
   when a match has no replay data.
 - **Free copy**, when Spectra has a copy of the demo, deletes that copy after you confirm.
 - **Delete** removes the match's data after you confirm. The confirm also lists any pinned throws from the match, which
-  are deleted with it. If Spectra has a copy of the demo, a second prompt offers to delete that copy as well. Your
+  are deleted with it. The confirm also says how many notes the match has: they are deleted with it, unless another copy of the same demo still holds them (then they stay with that copy). If Spectra has a copy of the demo, a second prompt offers to delete that copy as well. Your
   original file is never touched.`,
   },
   {
@@ -506,11 +506,11 @@ A note can carry any number of images. Choose **Add image** in the editor, or pa
 
 Notes are kept with the match's demo, so every copy of the same demo shows the same notes. A match that cannot hold notes says so. Re-parse it in the Library to make it able to hold them.
 
-Notes from another person, imported from their file (see **Notes files** below), show in the same list as yours, in tick order. Each of their rows carries **From** and their nickname. Their notes are read only: you cannot edit them, draw on them or add to their set. Above the list, each set has its heading **Notes from** their nickname **(read only)** and a **Delete these notes** button, which removes that person's notes on this match after a confirmation. Two files from people with the same nickname are two separate sets, each with its own heading and button.
+Notes from another person, imported from their file (see **Import** below), show in the same list as yours, in tick order. Each of their rows carries **From** and their nickname. Their notes are read only: you cannot edit them, draw on them or add to their set. Above the list, each set has its heading **Notes from** their nickname **(read only)** and a **Delete these notes** button, which removes that person's notes on this match after a confirmation. Two files from people with the same nickname are two separate sets, each with its own heading and button.
 
 **Export notes** at the foot of the panel writes your own notes on the match to one file you choose, with the extension .spectra-annot. Notes from other people are not included. The file holds each note's moment, text, marks and pictures, and it stays usable after the demo is deleted. It is disabled while the match has no notes.
 
-**Import** beside **Add note** in the notes panel reads a file made by **Export notes**, for the match loaded in the replay. Spectra checks the whole file first and changes nothing until you confirm. The preview says whose notes they are, how many notes and pictures they hold, and what the import will do. A file is imported only when it is newer than the notes of that annotator already stored for the same match; an older or equal file is refused and nothing changes. A file made from a different match is refused with a message, and nothing is kept. Notes whose demo is not in your library wait under **Notes without a demo** in **Settings → Notes files**. They show on the match as soon as its demo is imported. **Delete** removes one of those waiting notes after a confirmation, and **Delete all** removes every one of them. A note's pictures stay for a day after their note is removed, then go.
+**Import** beside **Add note** in the notes panel reads a file made by **Export notes**, for the match loaded in the replay. Spectra checks the whole file first and changes nothing until you confirm. The preview says whose notes they are, how many notes and pictures they hold, and what the import will do. A file is imported only when it is newer than the notes of that annotator already stored for the same match; an older or equal file is refused and nothing changes. A file made from a different match is refused with a message, and nothing is kept. Each other person's set can be removed from the replay: its heading row's **Delete these notes** button removes that set (every note of that person on the demo) after a confirmation. Your own notes are removed one by one with each note's trash button. A note's pictures stay for a day after their note is removed, then go.
 
 # Keyboard shortcuts
 
@@ -1025,6 +1025,40 @@ Your own selectors. A view can add its own controls with the \`extraControls\` s
 Region drill. Click or drag a region of a heatmap kind, on a card with a list scope (\`listScope\`, a Profile, Map or Match card), and the popup lists the rows behind it: the rows the raster plots inside the region, admitted by the same filter. A polar kind lists the rows of both statements, whatever the cell holds, as the built-in K/D list lists kills and deaths. Each row names its end (positive or negative), and it is listed with its match, round, subject and position. A row that names its event opens the replay at that event, and a row that does not is listed with no link. The optional columns are \`tick\` (the demo tick the event happened at) and \`seq\` (the event's seq in its match, which orders the rows of one tick); name them in the statement with the other columns. A kind of your own has no other list, so a row with no \`tick\` gives you no replay.
 
 Zone lists. A zones kind with an \`events\` statement lists the events of a zone when the zone is clicked. The statement returns \`match_id\`, \`round\`, \`subject_key\` and \`dim\` (the zone's \`<map>|<zone_key>\`, as its zones statement spells it), with \`tick\`, \`seq\`, \`x\` and \`y\` optional as for a region. It reads the view's filter binds, and the list shows the rows of the clicked zone. The events of a zone are the rows the zone-event linkage names: \`event_zones\` with \`src = 'event'\`, joined to \`events\` on \`match_id\`, \`seq\` and the role, as the zones statement does. The zone's \`dim\` is \`map || '|' || zone_key\`, the same spelling the zones statement uses, so the radar and the list agree.
+
+Events-only zones kinds. A zones kind may declare only its \`events\` statement: \`zonesKindFromEvents({ id, label, events })\` (from \`spectra/helpers\`) makes the config, with no \`sql\`. Its values are counted from that statement's rows, per player (the \`subject_key\`) and per zone (the \`dim\`), with the all-players fold (subject empty) counting every row of the zone. The same rows, the same filter binds and the same scope feed both, so a zone's value is exactly the length of its list. It counts kinds only: a zones kind is one statement, never polar. A row with no \`subject_key\` counts only in the fold. The worked example is a kill count per zone, as the built-in kills zone counts it (the \`kill_credit\` gate, the attacker's zone link, a position, a bot never counts):
+
+\`\`\`sql
+SELECT p.match_id, p.round, p.subject_key, p.dim, p.tick, p.seq, p.x, p.y, p.z FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim, e.tick AS tick, e.seq AS seq,
+    CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_x ELSE e.pos_x END AS x,
+    CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_y ELSE e.pos_y END AS y,
+    CASE WHEN e.apos_x IS NOT NULL AND e.apos_y IS NOT NULL THEN e.apos_z ELSE e.pos_z END AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  JOIN kill_credit AS kcr ON kcr.match_id = e.match_id AND kcr.seq = e.seq AND kcr.counts_as_kill = 1
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event' AND ez.role = 'attacker' AND ez.zone_key IS NOT NULL
+    AND e.kind = 'kill' AND e.attacker <> '' AND NOT is_bot_key(e.attacker)
+) AS p
+WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+    AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NULL AND :include_unknown_z = 1)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+\`\`\`
+
+Its values equal the built-in kills zone figures under every filter the zone views send (the worked example is pinned to them by \`TestZoneEventsOnlyCounts\`, \`src/userevents_test.go\`).
+
+Rich rows. A row of a region drill or a zone list that names its event (its \`match_id\` and \`seq\` are a kill, damage or grenade event of the match) is listed with the same details a built-in list shows: the match and its score, the killer and the victim with their sides, the weapon and flags, the stored zones, and for a grenade its pairing. A list whose every row names its event is shown in the built-in list's table. A row that names no event is listed with its own columns only. A grenade event counts only in a match whose grenade derivations are current.
 
 \`\`\`svelte
 <script>

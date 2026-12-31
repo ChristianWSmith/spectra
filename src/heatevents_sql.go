@@ -113,8 +113,8 @@ func statementEventRow(pr metrics.PositionRow) (models.EventRow, error) {
 
 // colText, colFlag, colInt and colPoint read one statement column of a row; a NULL is the zero
 // value (the honest empty), never a guess.
-func colText(c map[string]any, name string) string {
-	switch t := c[name].(type) {
+func colText(c metrics.PositionCols, name string) string {
+	switch t := c.Value(name).(type) {
 	case string:
 		return t
 	case []byte:
@@ -123,14 +123,14 @@ func colText(c map[string]any, name string) string {
 	return ""
 }
 
-func colFlag(c map[string]any, name string) bool {
-	n, _ := colIntOK(c[name])
+func colFlag(c metrics.PositionCols, name string) bool {
+	n, _ := colIntOK(c.Value(name))
 	return n != 0
 }
 
-func colInt(c map[string]any, name string) (int64, error) {
-	n, ok := colIntOK(c[name])
-	if !ok && c[name] != nil {
+func colInt(c metrics.PositionCols, name string) (int64, error) {
+	n, ok := colIntOK(c.Value(name))
+	if !ok && c.Value(name) != nil {
 		return 0, fmt.Errorf("statement column %s must be a whole number", name)
 	}
 	return n, nil
@@ -168,8 +168,8 @@ func colFloat(v any) *float64 {
 	return &f
 }
 
-func colPoint(c map[string]any, nx, ny, nz string) (x, y, z *float64) {
-	x, y, z = colFloat(c[nx]), colFloat(c[ny]), colFloat(c[nz])
+func colPoint(c metrics.PositionCols, nx, ny, nz string) (x, y, z *float64) {
+	x, y, z = colFloat(c.Value(nx)), colFloat(c.Value(ny)), colFloat(c.Value(nz))
 	if x == nil || y == nil {
 		return nil, nil, nil
 	}

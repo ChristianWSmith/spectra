@@ -77,9 +77,6 @@ func TestBundleImportRefusesAnotherMatch(t *testing.T) {
 	if err := svc2.CommitBundleImport(other); err == nil {
 		t.Fatal("a commit after a refused preview succeeded")
 	}
-	if orphans, _ := svc2.ListOrphanDocuments(); len(orphans) != 0 {
-		t.Fatalf("a refused import left %d documents", len(orphans))
-	}
 	if got, _ := svc2.GetMatchAnnotations(other); got.Document != nil || len(got.Records) != 0 {
 		t.Fatalf("a refused import stored notes on the match: %+v", got)
 	}
@@ -97,8 +94,7 @@ func TestBundleImportRefusesAnotherMatch(t *testing.T) {
 }
 
 // TestBundleImportLandsOnTheLoadedMatch: the bundle's notes show on the match they were imported to,
-// its pictures survive the sweep, and a document whose match is later removed is an orphan that
-// can be deleted.
+// and its pictures survive the sweep.
 func TestBundleImportLandsOnTheLoadedMatch(t *testing.T) {
 	svc, _, id, sha := bundleTestNotes(t, "import-land")
 	dest := filepath.Join(t.TempDir(), "notes.spectra-annot")
@@ -135,29 +131,6 @@ func TestBundleImportLandsOnTheLoadedMatch(t *testing.T) {
 	}
 	if len(shown.Records) != 2 {
 		t.Fatalf("the match shows %d notes, want 2", len(shown.Records))
-	}
-	if orphans, _ := svc2.ListOrphanDocuments(); len(orphans) != 0 {
-		t.Fatalf("a document with a local match is listed as an orphan")
-	}
-
-	if err := st2.DeleteMatchData(id2); err != nil {
-		t.Fatalf("DeleteMatchData: %v", err)
-	}
-	orphans, err := svc2.ListOrphanDocuments()
-	if err != nil {
-		t.Fatalf("ListOrphanDocuments: %v", err)
-	}
-	if len(orphans) != 1 || orphans[0].RecordCount != 2 || orphans[0].MatchHash != bundleTestHash {
-		t.Fatalf("orphans = %+v, want one document of 2 records", orphans)
-	}
-	if err := svc2.DeleteOrphanDocument(bundleTestHash, "not-a-document"); err == nil {
-		t.Fatal("deleting a missing orphan succeeded")
-	}
-	if err := svc2.DeleteOrphanDocuments(); err != nil {
-		t.Fatalf("DeleteOrphanDocuments: %v", err)
-	}
-	if orphans, _ := svc2.ListOrphanDocuments(); len(orphans) != 0 {
-		t.Fatalf("orphans after delete-all = %d", len(orphans))
 	}
 }
 

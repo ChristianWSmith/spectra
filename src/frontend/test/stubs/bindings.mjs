@@ -165,6 +165,8 @@ export const LibraryService = {
   CountMatches: rec('CountMatches'),
   ImportPaths: rec('ImportPaths'),
   DeleteMatch: rec('DeleteMatch'),
+  // The delete confirm's note count (the match's notes and whether another copy keeps them).
+  MatchNotesOnDelete: rec('MatchNotesOnDelete'),
   Reprocess: rec('Reprocess'),
   CancelJob: rec('CancelJob'),
   // Demo-copy surface (evictable copies + the copy-on-import toggle).
