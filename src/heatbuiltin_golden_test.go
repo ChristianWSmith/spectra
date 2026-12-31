@@ -14,9 +14,9 @@ import (
 )
 
 // builtinHeatBlockRe is the HEAT_BUILTIN_SQL object in frontend/src/lib/heatkinds.js, the one place the
-// built-in kinds' statements are written; builtinHeatStmtRe reads each `name: \`...\`` entry of it.
+// built-in kinds' statements are written; builtinHeatStmtRe reads each name-and-statement entry of it.
 var (
-	builtinHeatBlockRe = regexp.MustCompile("(?s)HEAT_BUILTIN_SQL = \\{(.*?)\\n\\};")
+	builtinHeatBlockRe = regexp.MustCompile(`(?s)HEAT_BUILTIN_SQL = \{(.*?)\n\};`)
 	builtinHeatStmtRe  = regexp.MustCompile("(?s)(\\w+): `([^`]*)`")
 )
 
