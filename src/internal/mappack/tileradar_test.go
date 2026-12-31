@@ -44,6 +44,7 @@ func TestRadarFactorIsTheSmallestPowerForFhd(t *testing.T) {
 // work token and no heavy slot, and gives the token back.
 func TestReadMapTakesOnlyAnOrdinaryToken(t *testing.T) {
 	b := budget.New(1)
+	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	c := extractConfig{budget: b}
 	release, _ := c.takeMapToken()
 	if workTokenFree(b) {
