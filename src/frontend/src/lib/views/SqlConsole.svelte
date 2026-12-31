@@ -806,7 +806,7 @@
                 class="btn small ghost"
                 title={S.sqlconsole.deleteSavedTitle}
                 aria-label={S.fill(S.sqlconsole.deleteSavedAria, { name: sq.name })}
-                onclick={() => removeSaved(sq)}><span class="codicon codicon-close"></span></button
+                onclick={() => removeSaved(sq)}><span class="codicon codicon-trash"></span></button
               >
             </div>
           {:else}
@@ -870,7 +870,7 @@
                 title={S.sqlconsole.removeHistoryTitle}
                 aria-label={S.fill(S.sqlconsole.removeHistoryAria, { sql: short(truncateSql(h.sql), 40) })}
                 onclick={() => removeHistory(h)}
-                ><span class="codicon codicon-close"></span></button
+                ><span class="codicon codicon-trash"></span></button
               >
             </div>
           {:else}

@@ -483,6 +483,8 @@ After cloning, run `git lfs pull` if the golden demo is needed.
 
 ## Conventions
 
+- **Trash and X (owner, 2026-12-31).** A trash codicon (`codicon-trash`) marks data loss: a control that destroys stored or user-authored content that one click cannot bring back (a draft's voice clip or picture, a discarded recording, a saved query, a history entry, a metric, a component, a report template, a zone or zone set, a plugin, a library match or demo file, another annotator's notes, a demo's managed copy). It is red at rest through the one `.codicon-trash` rule in `src/frontend/public/style.css`; no component colours a trash icon itself, and a disabled one stays red. An X (`codicon-close`) marks dismissal (close a dialog, popover, banner or toast, cancel) or a non-destructive removal (a filter, a chip, a pick from a selection, a mark that undo restores, a directory dropped from a list); it is never red. Pinned by `src/frontend/src/lib/trashicons.test.js`.
+
 - **Formatting/lint:** golangci-lint (`.golangci.yml`) + `go vet`; no other
   style tooling. Keep `make lint` green. `build/` is excluded from lint —
   it is stock/regenerated Wails scaffolding, not application code.
