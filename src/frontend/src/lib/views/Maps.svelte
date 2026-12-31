@@ -96,16 +96,15 @@
   {:else if maps.length > 0}
     <ul class="maps-list">
       {#each maps as m (m.map)}
-        {@const none = m.matchCount === 0}
         <li>
           <MapTile
             map={m.map}
             logo={mapIconURL(m.map, iconManifest)}
             tick={assetsTick}
-            disabled={none}
-            title={none ? S.maps.noMatchesTitle : S.fill(S.maps.openMapTitle, { map: m.map })}
+            disabled={m.matchCount === 0}
+            title={m.matchCount === 0 ? S.maps.noMatchesTitle : S.fill(S.maps.openMapTitle, { map: m.map })}
             onclick={() => {
-              if (!none) nav(mapPath(m.map));
+              if (m.matchCount > 0) nav(mapPath(m.map));
             }}
           >
             {#snippet counts()}
