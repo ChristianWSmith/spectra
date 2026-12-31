@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"sync"
 
+	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -78,10 +80,13 @@ type UserKindService struct {
 	runSeq uint64
 }
 
-// GetUserHeatmap rasters a heatmap kind over one match. The view's filter applies as it
-// does to a built-in heatmap. A polar kind is the positive grid minus the negative one,
-// with the same bilinear combine as K/D.
-func (s *UserKindService) GetUserHeatmap(matchID int64, def UserKindDef, f HeatmapFilter) (HeatmapGrid, error) {
+// GetUserHeatmap rasters a heatmap kind over a scope's match set, the way the built-in heatmap
+// of that scope rasters its matches: a match is the view's match; a career pools the profile
+// scope's matches (the career heatmap's own match set, and f.SteamID is the scope's player, as
+// GetCareerHeatmap does); a map pools the map's ready matches. The view's filter applies as it
+// does to a built-in heatmap. A polar kind is the positive grid minus the negative one, with the
+// same bilinear combine as K/D.
+func (s *UserKindService) GetUserHeatmap(sc metrics.UserScope, def UserKindDef, f HeatmapFilter) (HeatmapGrid, error) {
 	if def.Kind != UserKindHeatmap {
 		return HeatmapGrid{}, fmt.Errorf("user kind %q is not a heatmap", def.Kind)
 	}
@@ -90,10 +95,21 @@ func (s *UserKindService) GetUserHeatmap(matchID int64, def UserKindDef, f Heatm
 	}
 	ctx, release := s.startRun()
 	defer release()
-	if err := s.gateAll(ctx, def); err != nil {
+	sc, err := normalUserScope(sc)
+	if err != nil {
 		return HeatmapGrid{}, err
 	}
-	grids, err := userHeatGrids(ctx, s.st, []int64{matchID}, userKindStatements(def), def.Params, f)
+	if err := s.gateAll(ctx, sc, def); err != nil {
+		return HeatmapGrid{}, err
+	}
+	ids, err := s.scopeMatchIDs(sc, true)
+	if err != nil {
+		return HeatmapGrid{}, err
+	}
+	if sc.Kind == metrics.UserScopeCareer {
+		f.SteamID = sc.SteamID
+	}
+	grids, err := userHeatGrids(ctx, s.st, sc, ids, userKindStatements(def), def.Params, f)
 	if err != nil {
 		return HeatmapGrid{}, err
 	}
@@ -102,12 +118,15 @@ func (s *UserKindService) GetUserHeatmap(matchID int64, def UserKindDef, f Heatm
 	}
 	g := combineSignedHeatmaps(grids[0], grids[1])
 	g.Kind = "user"
+	g.Signed = true
 	return g, nil
 }
 
-// GetUserZoneValues returns a zones kind's per-zone rows for one match, as the zones views
-// read them. The zone views' live filters do not apply to a user kind.
-func (s *UserKindService) GetUserZoneValues(matchID int64, def UserKindDef) ([]ZoneValue, error) {
+// GetUserZoneValues returns a zones kind's per-zone rows for a scope, as the zones views read
+// them: the statement runs once for the whole scope, with the scope's binds, and its rows are
+// returned as they are (a multi-match scope is never summed or averaged here). The zone views'
+// live filters do not apply to a user kind.
+func (s *UserKindService) GetUserZoneValues(sc metrics.UserScope, def UserKindDef) ([]ZoneValue, error) {
 	if def.Kind != UserKindZones {
 		return nil, fmt.Errorf("user kind %q is not a zones kind", def.Kind)
 	}
@@ -116,10 +135,17 @@ func (s *UserKindService) GetUserZoneValues(matchID int64, def UserKindDef) ([]Z
 	}
 	ctx, release := s.startRun()
 	defer release()
-	if err := s.gateAll(ctx, def); err != nil {
+	sc, err := normalUserScope(sc)
+	if err != nil {
 		return nil, err
 	}
-	rows, err := metrics.RunUserZones(ctx, s.st, def.Positive, matchID, def.Params)
+	if err := s.gateAll(ctx, sc, def); err != nil {
+		return nil, err
+	}
+	if _, err := s.scopeMatchIDs(sc, false); err != nil {
+		return nil, err
+	}
+	rows, err := metrics.RunUserZones(ctx, s.st, def.Positive, sc, def.Params)
 	if err != nil {
 		return nil, err
 	}
@@ -128,6 +154,57 @@ func (s *UserKindService) GetUserZoneValues(matchID int64, def UserKindDef) ([]Z
 		out = append(out, ZoneValue{Subject: r.SubjectKey, Dim: r.Dim, Value: r.Value})
 	}
 	return out, nil
+}
+
+// normalUserScope checks the scope's kind and names: a career with no map is the 'all' map (as
+// the career zone read takes it), and a map scope names an official map.
+func normalUserScope(sc metrics.UserScope) (metrics.UserScope, error) {
+	switch sc.Kind {
+	case metrics.UserScopeMatch:
+		return sc, nil
+	case metrics.UserScopeCareer:
+		if sc.Map == "" {
+			sc.Map = "all"
+		}
+		return sc, nil
+	case metrics.UserScopeMap:
+		if !mappack.IsMapName(sc.Map) {
+			return sc, fmt.Errorf("%q is not a map id (expected a de_ map name)", sc.Map)
+		}
+		return sc, nil
+	}
+	return sc, fmt.Errorf("unknown view scope %q (a match, career or map)", sc.Kind)
+}
+
+// scopeMatchIDs resolves a scope's match set the way the built-in read of that scope does: a
+// match is its own id; a career is the profile scope's window matches (ReadProfileScopeMatchIDs,
+// the set GetCareerHeatmap and GetCareerZoneValues pool); a map is the map's ready matches
+// (ReadyMatchIDsForMap, the set GetMapHeatmap and GetMapZoneValues pool). A heatmap in a career
+// needs one map, as GetCareerHeatmap does. A zones statement never reads the set (it runs once
+// for its scope), so it resolves the set only to check the scope (heat false).
+func (s *UserKindService) scopeMatchIDs(sc metrics.UserScope, heat bool) ([]int64, error) {
+	switch sc.Kind {
+	case metrics.UserScopeMatch:
+		return []int64{sc.MatchID}, nil
+	case metrics.UserScopeCareer:
+		if heat && sc.Map == "all" {
+			return nil, fmt.Errorf("career heatmap needs one map; the scope's map is %q", sc.Map)
+		}
+		idSet, err := metrics.ReadProfileScopeMatchIDs(s.st, metrics.LiveScope{SteamID: sc.SteamID, Window: sc.Window,
+			Map: sc.Map, Side: sc.Side, Baseline: metrics.BaselineNone})
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]int64, 0, len(idSet))
+		for id := range idSet {
+			ids = append(ids, id)
+		}
+		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+		return ids, nil
+	case metrics.UserScopeMap:
+		return s.st.ReadyMatchIDsForMap(sc.Map)
+	}
+	return nil, fmt.Errorf("unknown view scope %q", sc.Kind)
 }
 
 // CancelUserKindRuns interrupts every running user kind statement and reports how many
@@ -150,9 +227,9 @@ func userKindStatements(def UserKindDef) []string {
 }
 
 // gateAll refuses the run when any statement fails its gate.
-func (s *UserKindService) gateAll(ctx context.Context, def UserKindDef) error {
+func (s *UserKindService) gateAll(ctx context.Context, sc metrics.UserScope, def UserKindDef) error {
 	for _, expr := range userKindStatements(def) {
-		perr, err := s.gate(ctx, def.Kind, expr, def.Params)
+		perr, err := s.gate(ctx, def.Kind, expr, sc, def.Params)
 		if err != nil {
 			return err
 		}
@@ -165,14 +242,14 @@ func (s *UserKindService) gateAll(ctx context.Context, def UserKindDef) error {
 
 // gate is one statement's gate: the component read gate (no stored-value table named), then
 // the positions shape for a heatmap or the metric gate for a zones statement.
-func (s *UserKindService) gate(ctx context.Context, kind, expr string, params map[string]any) (*metrics.GateError, error) {
+func (s *UserKindService) gate(ctx context.Context, kind, expr string, sc metrics.UserScope, params map[string]any) (*metrics.GateError, error) {
 	if err := store.ValidateComponentReadSQL(expr); err != nil {
 		return &metrics.GateError{Message: err.Error()}, nil
 	}
 	if kind == UserKindHeatmap {
-		return metrics.CheckPositionsSave(ctx, s.st, expr, params)
+		return metrics.CheckPositionsSave(ctx, s.st, expr, sc, params)
 	}
-	return metrics.CheckUserZones(expr, params)
+	return metrics.CheckUserZones(expr, sc, params)
 }
 
 // startRun registers one run and returns its context and release.

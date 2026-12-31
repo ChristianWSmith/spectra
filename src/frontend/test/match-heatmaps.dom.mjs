@@ -139,8 +139,8 @@ export const getRounds = (id) => { rec('getRounds', [id]); return Promise.resolv
 export const getActiveZoneSet = (map) => { rec('getActiveZoneSet', [map]); if (globalThis.__zoneReadFails > 0) { globalThis.__zoneReadFails--; return Promise.reject(new Error('scripted zone read failure')); } return Promise.resolve(d().zoneSet || null); };
 export const getHeatmap = (id, kind, filter) => { rec('getHeatmap', [id, kind, filter]); return Promise.resolve(d().grid); };
 export const getHeatmapKD = (id, filter) => { rec('getHeatmapKD', [id, filter]); return Promise.resolve(d().grid); };
-export const getUserHeatmap = (id, def, filter) => { rec('getUserHeatmap', [id, def, filter]); return Promise.resolve(d().grid); };
-export const getUserZoneValues = (id, def) => { rec('getUserZoneValues', [id, def]); return Promise.resolve([]); };
+export const getUserHeatmap = (scope, def, filter) => { rec('getUserHeatmap', [scope, def, filter]); return Promise.resolve(d().grid); };
+export const getUserZoneValues = (scope, def) => { rec('getUserZoneValues', [scope, def]); return Promise.resolve([]); };
 export const errText = (e) => (e == null ? 'unknown error' : String((e && e.message) || e));
 // onEvent is a real registry: activezones.svelte.js subscribes to spectra:zone-sets-changed at
 // module load, and the driver fires the event through globalThis.__ev.
@@ -1076,7 +1076,7 @@ console.log('D. a component-supplied kind is listed under its group and generate
     target: extraTarget,
     props: {
       spectra,
-      generate: (kind, filter, def) => (def ? scripted.getUserHeatmap(7, def, filter) : Promise.resolve(GRID)),
+      generate: (kind, filter, def) => (def ? scripted.getUserHeatmap({ kind: 'match', matchId: 7 }, def, filter) : Promise.resolve(GRID)),
       kinds: [{ id: 'deaths', label: 'Deaths', kind: 'heatmap', sql: 'SELECT 1' }],
     },
   });
@@ -1111,7 +1111,7 @@ console.log('E. a custom view: its own selector reaches the kind SQL as a param,
   document.body.appendChild(customTarget);
   const customApp = mount(HarnessCustom, {
     target: customTarget,
-    props: { spectra, generate: (kind, filter, def) => (def ? scripted.getUserHeatmap(7, def, filter) : Promise.resolve(GRID)) },
+    props: { spectra, generate: (kind, filter, def) => (def ? scripted.getUserHeatmap({ kind: 'match', matchId: 7 }, def, filter) : Promise.resolve(GRID)) },
   });
   flushSync();
   await sleep();

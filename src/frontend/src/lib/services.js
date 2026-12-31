@@ -1018,17 +1018,33 @@ export function getHeatmap(matchId, kind, filter) {
     AnalyticsService.GetHeatmap(matchId, kind, filter || {}),
   );
 }
-// A user heatmap kind (a component's extra kind, lib/heatkinds.js userKindDef): the raw SQL is
+// A view's scope for a user kind: { kind: 'match', matchId } (the view's match), { kind: 'career',
+// steamId, window, map, side } (the profile scope the career heatmap and zone reads take) or
+// { kind: 'map', map } (one official map). The Go read resolves the scope's matches as the
+// built-in read of the same scope does, and the statement's scope binds follow it.
+export function userScope(scope) {
+  return {
+    kind: scope.kind,
+    matchId: scope.matchId ?? 0,
+    steamId: scope.steamId ?? '',
+    window: scope.window ?? '',
+    map: scope.map ?? '',
+    side: scope.side ?? '',
+  };
+}
+// A user heatmap kind (a component's extra kind, lib/heatkinds.js sideloadDef): the raw SQL is
 // passed each call and never stored, so the read is uncached like the built-in heatmaps.
-export function getUserHeatmap(matchId, def, filter) {
-  return metricValues.readRecordIn(`match:${matchId}`, 'GetUserHeatmap', { def, filter: filter || {} }, () =>
-    UserKindService.GetUserHeatmap(matchId, def, filter || {}),
+export function getUserHeatmap(scope, def, filter) {
+  const s = userScope(scope);
+  return metricValues.readRecordIn(`${s.kind}:${s.matchId}:${s.steamId}:${s.map}`, 'GetUserHeatmap', { scope: s, def, filter: filter || {} }, () =>
+    UserKindService.GetUserHeatmap(s, def, filter || {}),
   );
 }
-// A user zones kind: per-zone rows the zone views read, no live filters.
-export function getUserZoneValues(matchId, def) {
-  return metricValues.readRecordIn(`match:${matchId}`, 'GetUserZoneValues', { def }, () =>
-    UserKindService.GetUserZoneValues(matchId, def),
+// A user zones kind: per-zone rows the zone views read, no live filters. One run over the scope.
+export function getUserZoneValues(scope, def) {
+  const s = userScope(scope);
+  return metricValues.readRecordIn(`${s.kind}:${s.matchId}:${s.steamId}:${s.map}`, 'GetUserZoneValues', { scope: s, def }, () =>
+    UserKindService.GetUserZoneValues(s, def),
   );
 }
 export function cancelUserKindRuns() {

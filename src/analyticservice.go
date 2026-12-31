@@ -138,6 +138,9 @@ func (f HeatmapFilter) zInBand(z float64, hasZ bool) bool {
 // (world units → grid cells; streamed from the sidecar, never fully loaded
 // client-side).
 type HeatmapGrid struct {
+	// Signed marks a grid whose cells are a signed combine (a polar user kind): the renderer
+	// draws both signs, as it does for kd, whatever the kind id says.
+	Signed  bool    `json:"signed"`
 	Kind    string  `json:"kind"` // presence|kills|deaths|damage|<util>_<thrown|det>|kd (kd: the signed combine, GetHeatmapKD)
 	W       int     `json:"w"`
 	H       int     `json:"h"`

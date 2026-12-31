@@ -12,10 +12,10 @@ import (
 // view's filter (round range, players, team side, z band) applies to every source.
 // Rows come from metrics.RunPositions, already validated, and are held for both walks
 // of rasterPoints (a user source is queried when viewed, so the rows live for one run).
-func userHeatGrids(ctx context.Context, st *store.Store, matchIDs []int64, srcs []string, params map[string]any, f HeatmapFilter) ([]HeatmapGrid, error) {
+func userHeatGrids(ctx context.Context, st *store.Store, sc metrics.UserScope, matchIDs []int64, srcs []string, params map[string]any, f HeatmapFilter) ([]HeatmapGrid, error) {
 	rows := make([][]metrics.PositionRow, len(srcs))
 	for i, expr := range srcs {
-		r, err := metrics.RunPositions(ctx, st, expr, matchIDs, params)
+		r, err := metrics.RunPositions(ctx, st, expr, sc, matchIDs, params)
 		if err != nil {
 			return nil, err
 		}

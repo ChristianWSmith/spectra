@@ -1004,7 +1004,7 @@ A view can take kinds of your own beside the built-in ones. You declare each kin
 - **A polar heatmap kind** adds \`negativeSql\`, \`positiveLabel\` and \`negativeLabel\`, as the config's own fields. The grid is the positive statement minus the negative one, the way K/D is drawn.
 - **A zones kind** is \`{ id, label, kind: 'zones', sql }\` with a \`sql\` that returns \`subject_key\`, \`dim\` (written \`<map>|<zone_key>\`) and \`value\`, the rows a metric returns.
 
-Your SQL is passed in each time it runs, and it is never stored. It runs when you generate the kind, so the values are read from the library at that moment. The statement may bind \`:match_id\` (the match being viewed) and the params its view supplies, by the same name. The same gates as a metric apply: it may read only the fact tables, it may not write, and it may not name a table that holds stored values (use \`metric()\` for those).
+Your SQL is passed in each time it runs, and it is never stored. It runs when you generate the kind, so the values are read from the library at that moment. A kind runs in the scope its read names: \`{ kind: 'match', matchId }\` (the match being viewed), \`{ kind: 'career', steamId, window, map, side }\` (the profile scope a career heatmap takes; a heatmap needs one map) or \`{ kind: 'map', map }\` (one official map). The statement may bind the scope's binds, by the metric machinery's names, and the params its view supplies, by the same name. Per scope: a match binds \`:match_id\`; a career binds \`:steam_id\`, \`:window\`, \`:map\` and \`:side\`; a map binds \`:map_name\`. A heatmap kind may also bind \`:match_id\` in a career or map scope, and then it runs once per match of the scope. A zones kind runs once for its whole scope, so it may not bind \`:match_id\` outside a match scope. A bind the scope does not offer is refused with a message that names the binds it does offer, and a param may not take a scope bind's name. The same gates as a metric apply: it may read only the fact tables, it may not write, and it may not name a table that holds stored values (use \`metric()\` for those).
 
 Filters. A heatmap kind takes every heatmap filter the card has: the round range, the player, the side and the floor. A zones kind takes none, so hide those fields for it with \`showTeam={false}\`, \`showPlayer={false}\` and \`showRoundRange={false}\` on \`HeatControls\`. A kind of your own has no region drill.
 
@@ -1030,24 +1030,24 @@ Your own selectors. A view can add its own controls with the \`extraControls\` s
   kinds={[{ id: 'events', label: 'Events', kind: 'heatmap', sql: \`SELECT match_id, round, pos_x AS x, pos_y AS y, victim AS subject_key
     FROM events WHERE match_id = :match_id AND kind = :kind\` }]}
   kindParams={{ kind: chosen }} extraControls={mySelector} registryKey="my-events"
-  generate={(kind, filter, def) => def ? spectra.getUserHeatmap(context.matchId, def, filter) : spectra.getHeatmap(context.matchId, kind, filter)} />
+  generate={(kind, filter, def) => def ? spectra.getUserHeatmap({ kind: 'match', matchId: context.matchId }, def, filter) : spectra.getHeatmap(context.matchId, kind, filter)} />
 \`\`\`
 
-Composing by hand. A view that needs its own layout uses \`HeatControls\` (the kind, side, team, player and round fields) with \`HeatmapLayer\` or \`ZonesRadar\`. Both take the same \`kinds\` config, and \`sideloadDef\`, \`sideloadId\` and \`sideloadControls\` from \`spectra/helpers\` derive the read definition, the selector id and the selector groups from it. A zones kind is read with \`spectra.getUserZoneValues(matchId, sideloadDef(config, params))\`; its rows are the zones radar's unit.
+Composing by hand. A view that needs its own layout uses \`HeatControls\` (the kind, side, team, player and round fields) with \`HeatmapLayer\` or \`ZonesRadar\`. Both take the same \`kinds\` config, and \`sideloadDef\`, \`sideloadId\` and \`sideloadControls\` from \`spectra/helpers\` derive the read definition, the selector id and the selector groups from it. A zones kind is read with \`spectra.getUserZoneValues({ kind: 'match', matchId }, sideloadDef(config, params))\`; its rows are the zones radar's unit. The same reads take a career or a map scope: \`{ kind: 'career', steamId, window, map, side }\` and \`{ kind: 'map', map }\`.
 
-What a custom view cannot do yet. A user kind has no region drill, and its SQL may bind only \`:match_id\` and the params its view supplies (not \`:steam_id\` or \`:round\`). A zones kind takes none of the live filters, and a user kind cannot use \`metric()\`. Generate is on demand: a selector change makes the raster stale rather than rerunning it by itself. The zones view has no whole-card component of its own, so a zones view is composed from \`HeatControls\` and \`ZonesRadar\`.
+What a custom view cannot do yet. A user kind has no region drill, and no \`:round\` or \`:baseline\` bind. A zones kind in a career or map scope cannot select the scope's matches itself: it gets the scope's binds, but a statement cannot read the window's match set and its rows carry no match to filter by, so a career zones kind must window on \`:window\` itself. A zones kind takes none of the live filters, and a user kind cannot use \`metric()\`. Generate is on demand: a selector change makes the raster stale rather than rerunning it by itself. The zones view has no whole-card component of its own, so a zones view is composed from \`HeatControls\` and \`ZonesRadar\`.
 
-A heatmap of the deaths on a map. The card takes the config as \`kinds\`, and its generate sends a sideloaded kind through the read with the definition \`sideloadDef\` builds:
+A heatmap of the deaths on a map. The card takes the config as \`kinds\`, and its generate sends a sideloaded kind through the read with the definition \`sideloadDef\` builds. The scope is the map, so the statement's binds are \`:map_name\` and \`:match_id\` (run once per match of the map):
 
 \`\`\`svelte
 <HeatmapCard {spectra} map={mapName} registryKey="my-deaths" {players} {roster} {rounds} {roundScores} {teamLabels} loaded
   kindsLabel="Mine"
   kinds={[{ id: 'deaths', label: 'Deaths', kind: 'heatmap', sql: \`SELECT match_id, round, pos_x AS x, pos_y AS y, victim AS subject_key
     FROM events WHERE match_id = :match_id AND kind = 'kill'\` }]}
-  generate={(kind, filter, def) => def ? spectra.getUserHeatmap(matchId, def, filter) : spectra.getHeatmap(matchId, kind, filter)} />
+  generate={(kind, filter, def) => def ? spectra.getUserHeatmap({ kind: 'map', map: mapName }, def, filter) : spectra.getMapHeatmap(mapName, filter.team || 'all', kind, filter)} />
 \`\`\`
 
-The \`def\` is \`sideloadDef\` of the config and the view's params, so \`generate\` gets it only for your own kinds. A zones kind is read the same way: \`spectra.getUserZoneValues(matchId, sideloadDef(config, params))\`, which resolves to the rows a zones panel reads. A zones view of your own is a \`ZonesRadar\` with a \`HeatControls\`. Declare the zones configs once, then give the controls \`kinds\` (with \`kindGroups={ZONE_KIND_GROUPS}\`) and pass the same \`kinds\` to the radar for its labels, and feed it the rows from \`getUserZoneValues\` as its unit.
+The \`def\` is \`sideloadDef\` of the config and the view's params, so \`generate\` gets it only for your own kinds. A zones kind is read the same way: \`spectra.getUserZoneValues({ kind: 'map', map: mapName }, sideloadDef(config, params))\`, which resolves to the rows a zones panel reads. A zones view of your own is a \`ZonesRadar\` with a \`HeatControls\`. Declare the zones configs once, then give the controls \`kinds\` (with \`kindGroups={ZONE_KIND_GROUPS}\`) and pass the same \`kinds\` to the radar for its labels, and feed it the rows from \`getUserZoneValues\` as its unit.
 
 # Players
 
