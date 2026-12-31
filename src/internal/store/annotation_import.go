@@ -11,10 +11,9 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/writeback"
 )
 
-// This file is the bundle import's rows and the orphan documents. A bundle's document is keyed by
-// its content hash and its annotator, like any document; a match need not be present for it to be
-// stored. An orphan is a document whose content hash no local match has. It shows again when that
-// match is imported, because the notes are read by content hash.
+// This file is the bundle import's rows. A bundle's document is keyed by its content hash and its
+// annotator, like any document; a match need not be present for it to be stored, and it shows on
+// the match once that match is imported, because the notes are read by content hash.
 
 // annotationImportWrites is what the import op writes: the document, its records and refs, and the
 // picture rows the refs point at.
@@ -54,14 +53,8 @@ type annotationImportPayload struct {
 	Media         []AnnotationMedia
 }
 
-// annotationDeleteOrphansPayload is the delete-all op: every orphan key the admission found.
-type annotationDeleteOrphansPayload struct {
-	Keys []annotationDeleteDocumentPayload
-}
-
 func init() {
 	registerKind("annotation-import-document", 1, annotationImportWrites, applyAnnotationImport)
-	registerKind("annotation-delete-orphans", 1, annotationWrites, applyAnnotationDeleteOrphans)
 }
 
 // LocalAnnotationDocument returns the annotator's document on a content hash, nil when there is none.
@@ -182,95 +175,4 @@ func applyAnnotationImport(tx *sql.Tx, p *annotationImportPayload) error {
 		}
 	}
 	return nil
-}
-
-// OrphanAnnotationDocuments lists the documents whose content no local match has, newest first.
-func (s *Store) OrphanAnnotationDocuments() ([]models.OrphanAnnotationDocument, error) {
-	rows, err := s.query(`SELECT d.match_hash, d.annotator_uuid, d.annotator_nickname, d.created_at, d.updated_at,
-		(SELECT COUNT(*) FROM annotation_records r WHERE r.match_hash = d.match_hash AND r.annotator_uuid = d.annotator_uuid)
-		FROM annotation_documents d
-		WHERE NOT EXISTS (SELECT 1 FROM match_content_identity c WHERE c.content_sha256 = d.match_hash)
-		ORDER BY d.updated_at DESC, d.match_hash, d.annotator_uuid`)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't list the orphaned notes: %w", err)
-	}
-	defer rows.Close()
-	out := []models.OrphanAnnotationDocument{}
-	for rows.Next() {
-		var o models.OrphanAnnotationDocument
-		if err := rows.Scan(&o.MatchHash, &o.AnnotatorUUID, &o.AnnotatorNickname, &o.CreatedAt, &o.UpdatedAt, &o.RecordCount); err != nil {
-			return nil, fmt.Errorf("couldn't list the orphaned notes: %w", err)
-		}
-		out = append(out, o)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't list the orphaned notes: %w", err)
-	}
-	return out, nil
-}
-
-// DeleteOrphanAnnotationDocument removes one orphaned document and its records. A document that is
-// not an orphan (its match exists) or does not exist is ErrNotFound.
-func (s *Store) DeleteOrphanAnnotationDocument(hash, uuid string) error {
-	return s.admit(admitLocks(annotationWrites, annotationReads...), func() (writeback.Op, error) {
-		q := fencedReads{s}
-		orphan, err := isOrphanDocument(q, hash, uuid)
-		if err != nil {
-			return writeback.Op{}, err
-		}
-		if !orphan {
-			return writeback.Op{}, ErrNotFound
-		}
-		p := &annotationDeleteDocumentPayload{MatchHash: hash, AnnotatorUUID: uuid}
-		return writeback.Durable("annotation-delete-document", "couldn't delete the annotations", "", annotationWrites, p, applyAnnotationDeleteDocument), nil
-	})
-}
-
-// DeleteOrphanAnnotationDocuments removes every orphaned document in one op. The keys are read in
-// the admission, and the apply deletes each one.
-func (s *Store) DeleteOrphanAnnotationDocuments() error {
-	return s.admit(admitLocks(annotationWrites, annotationReads...), func() (writeback.Op, error) {
-		rows, err := fencedReads{s}.Query(`SELECT d.match_hash, d.annotator_uuid FROM annotation_documents d
-			WHERE NOT EXISTS (SELECT 1 FROM match_content_identity c WHERE c.content_sha256 = d.match_hash)`)
-		if err != nil {
-			return writeback.Op{}, fmt.Errorf("couldn't list the orphaned notes: %w", err)
-		}
-		defer rows.Close()
-		p := &annotationDeleteOrphansPayload{}
-		for rows.Next() {
-			var k annotationDeleteDocumentPayload
-			if err := rows.Scan(&k.MatchHash, &k.AnnotatorUUID); err != nil {
-				return writeback.Op{}, fmt.Errorf("couldn't list the orphaned notes: %w", err)
-			}
-			p.Keys = append(p.Keys, k)
-		}
-		if err := rows.Err(); err != nil {
-			return writeback.Op{}, fmt.Errorf("couldn't list the orphaned notes: %w", err)
-		}
-		return writeback.Durable("annotation-delete-orphans", "couldn't delete the annotations", "", annotationWrites, p, applyAnnotationDeleteOrphans), nil
-	})
-}
-
-func applyAnnotationDeleteOrphans(tx *sql.Tx, p *annotationDeleteOrphansPayload) error {
-	for i := range p.Keys {
-		if err := applyAnnotationDeleteDocument(tx, &p.Keys[i]); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// isOrphanDocument reports whether the document exists and its content hash has no local match.
-func isOrphanDocument(q rowQuerier, hash, uuid string) (bool, error) {
-	var one int
-	err := q.QueryRow(`SELECT 1 FROM annotation_documents d WHERE d.match_hash = ? AND d.annotator_uuid = ?
-		AND NOT EXISTS (SELECT 1 FROM match_content_identity c WHERE c.content_sha256 = d.match_hash)`, hash, uuid).Scan(&one)
-	switch {
-	case err == nil:
-		return true, nil
-	case errors.Is(err, sql.ErrNoRows):
-		return false, nil
-	default:
-		return false, fmt.Errorf("couldn't read the annotations: %w", err)
-	}
 }

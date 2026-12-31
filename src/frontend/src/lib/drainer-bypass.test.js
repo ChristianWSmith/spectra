@@ -76,10 +76,11 @@ const ACTIONS = [
   'deleteOtherAnnotationDocument',
   'getAnnotatorIdentity', 'setAnnotatorNickname',
   // The bundle export and import: written straight to the file the owner picked, never cached. The
-  // import's preview stages the file; its commit writes; the orphan list is read straight from the store.
+  // import's preview stages the file; its commit writes.
   'exportAnnotationBundle', 'chooseNotesFile', 'previewAnnotationBundle', 'commitAnnotationBundle',
-  'cancelAnnotationBundle', 'listOrphanAnnotationDocuments', 'deleteOrphanAnnotationDocument',
-  'deleteOrphanAnnotationDocuments',
+  'cancelAnnotationBundle',
+  // The delete confirm's count of the notes a match delete removes: read straight from the store.
+  'matchNotesOnDelete',
   // The Saving dialog's "Quit anyway": a deliberate direct call, not a
   // lazy route read — it exists to force a quit the drain refused.
   'quitAnyway',

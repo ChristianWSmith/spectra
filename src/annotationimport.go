@@ -10,7 +10,6 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/annotation"
 	"github.com/ChristianWSmith/spectra/internal/data"
-	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -177,21 +176,6 @@ func (a *AnnotationService) dropPendingLocked() {
 		_ = os.RemoveAll(a.pending.dir)
 		a.pending = nil
 	}
-}
-
-// ListOrphanDocuments lists the documents whose match is not on this install, newest first.
-func (a *AnnotationService) ListOrphanDocuments() ([]models.OrphanAnnotationDocument, error) {
-	return a.st.OrphanAnnotationDocuments()
-}
-
-// DeleteOrphanDocument removes one orphaned document and its records.
-func (a *AnnotationService) DeleteOrphanDocument(matchHash, annotatorUUID string) error {
-	return a.st.DeleteOrphanAnnotationDocument(matchHash, annotatorUUID)
-}
-
-// DeleteOrphanDocuments removes every orphaned document.
-func (a *AnnotationService) DeleteOrphanDocuments() error {
-	return a.st.DeleteOrphanAnnotationDocuments()
 }
 
 // storeStaged copies each staged picture the store does not hold yet into the picture directory,
