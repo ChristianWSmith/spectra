@@ -52,7 +52,7 @@
   // the panel's. This component draws the stage and nothing else.
   import * as S from '../strings/index.js';
   import { DASH, fmtMetric } from '../fmt.js';
-  import { heatKindLabel, heatRegionTakesBBox } from '../heatkinds.js';
+  import { heatKindLabel, heatRegionTakesBBox, sideloadControls } from '../heatkinds.js';
   import { colorblindOn } from '../chartcolors.svelte.js';
   import { whileCurrent } from '../current.js';
   import { onAssetsChanged } from '../services.js';
@@ -85,7 +85,8 @@
     // the zones panels start on (zoneDefaults, owner 2026-12-11).
     kind = 'kd',
     // The selector text of a kind a component supplied (its own id → label); a built-in kind reads its own label.
-    kindLabels = {},
+    // The sideloaded kinds the view declares (the config heatkinds.js sideloadControls reads): their labels.
+    kinds = [],
     format = 'int',
     layer = 0,
     onLayers = () => {},
@@ -796,7 +797,7 @@
       const gap = p.px * 0.6;
       ctx.fillText(g.label, p.x, p.y - gap);
       const figure = presText(presAt(g.key));
-      if (figure) ctx.fillText(`${kindLabels[kindNow] ?? heatKindLabel(kindNow)}: ${figure}`, p.x, p.y + gap);
+      if (figure) ctx.fillText(`${sideloadControls(kinds, '').labels[kindNow] ?? heatKindLabel(kindNow)}: ${figure}`, p.x, p.y + gap);
     }
     ctx.restore();
   }

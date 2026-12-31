@@ -221,9 +221,9 @@ compileTo(strip(harnessListSrc), 'harness-list.svelte', join(dir, 'harness-list.
 // user component mounts it.
 const harnessExtraSrc = `<script>
   import HeatmapCard from './components/HeatmapCard.js';
-  let { spectra, generate, extraKinds } = $props();
+  let { spectra, generate, kinds } = $props();
 </script>
-<HeatmapCard {spectra} {generate} {extraKinds} extraKindsLabel="Mine" registryKey="heat-extra" map="zonefixture" players={[]} roster={[]} rounds={[]} teamLabels={{ ct: 'CT', t: 'T' }} showMap={true} showTeam={false} showPlayer={false} showRoundRange={false} />`;
+<HeatmapCard {spectra} {generate} {kinds} kindsLabel="Mine" registryKey="heat-extra" map="zonefixture" players={[]} roster={[]} rounds={[]} teamLabels={{ ct: 'CT', t: 'T' }} showMap={true} showTeam={false} showPlayer={false} showRoundRange={false} />`;
 compileTo(strip(harnessExtraSrc), 'harness-extra.svelte', join(dir, 'harness-extra.js'));
 
 // A custom view: the component's own selector (an extraControls snippet) feeds kindParams, so its
@@ -236,8 +236,17 @@ const harnessCustomSrc = `<script>
 {#snippet mySelector()}
   <div class="heat-field"><select id="my-sel" class="input" bind:value={chosen}><option value="kill">Kills</option><option value="death">Deaths</option></select></div>
 {/snippet}
-<HeatmapCard {spectra} {generate} kindGroups={[]} extraKindsLabel="Mine" extraKinds={[{ id: 'mine', label: 'Mine', sql: 'SELECT 1' }]} defaultKind="user:mine" kindParams={{ kind: chosen }} extraControls={mySelector} registryKey="heat-custom" map="zonefixture" players={[]} roster={[]} rounds={[]} teamLabels={{ ct: 'CT', t: 'T' }} showMap={true} showTeam={false} showPlayer={false} showRoundRange={false} />`;
+<HeatmapCard {spectra} {generate} kindGroups={[]} kindsLabel="Mine" kinds={[{ id: 'mine', label: 'Mine', kind: 'heatmap', sql: 'SELECT 1' }]} defaultKind="user:mine" kindParams={{ kind: chosen }} extraControls={mySelector} registryKey="heat-custom" map="zonefixture" players={[]} roster={[]} rounds={[]} teamLabels={{ ct: 'CT', t: 'T' }} showMap={true} showTeam={false} showPlayer={false} showRoundRange={false} />`;
 compileTo(strip(harnessCustomSrc), 'harness-custom.svelte', join(dir, 'harness-custom.js'));
+
+// The control group alone (the composition route): a zones config listed under its own group.
+const harnessControlsSrc = `<script>
+  import HeatControls from './components/HeatControls.js';
+  let { kinds } = $props();
+  let kind = $state('kd');
+</script>
+<HeatControls bind:kind {kinds} kindsLabel="Mine" kindGroups={[]} showTeam={false} showPlayer={false} showRoundRange={false} />`;
+compileTo(strip(harnessControlsSrc), 'harness-controls.svelte', join(dir, 'harness-controls.js'));
 
 // The Maps heatmaps surface (builtins/map/MapHeatmaps.svelte): the third host of
 // the same card, mounted through its own panel so the zones-toggle default can be
@@ -254,6 +263,7 @@ const { default: Harness } = await import(pathToFileURL(join(dir, 'harness.js'))
 const { default: HarnessList } = await import(pathToFileURL(join(dir, 'harness-list.js')).href);
 const { default: HarnessExtra } = await import(pathToFileURL(join(dir, 'harness-extra.js')).href);
 const { default: HarnessCustom } = await import(pathToFileURL(join(dir, 'harness-custom.js')).href);
+const { default: HarnessControls } = await import(pathToFileURL(join(dir, 'harness-controls.js')).href);
 const { default: HarnessMap } = await import(pathToFileURL(join(dir, 'harness-map.js')).href);
 const viewstate = await import(pathToFileURL(join(dir, 'viewstate.svelte.js')).href);
 
@@ -1067,7 +1077,7 @@ console.log('D. a component-supplied kind is listed under its group and generate
     props: {
       spectra,
       generate: (kind, filter, def) => (def ? scripted.getUserHeatmap(7, def, filter) : Promise.resolve(GRID)),
-      extraKinds: [{ id: 'deaths', label: 'Deaths', sql: 'SELECT 1' }],
+      kinds: [{ id: 'deaths', label: 'Deaths', kind: 'heatmap', sql: 'SELECT 1' }],
     },
   });
   flushSync();
@@ -1134,6 +1144,22 @@ console.log('E. a custom view: its own selector reaches the kind SQL as a param,
   check('Regenerate reruns the kind with the new selector value', second.length === 2 && second[1].args[1].params.kind === 'death',
     JSON.stringify(second.map((c) => c.args[1].params)));
   unmount(customApp);
+}
+
+console.log('F2. the control group takes the sideloaded config of a zones kind as well as a heatmap kind');
+{
+  const ctrlTarget = document.createElement('div');
+  document.body.appendChild(ctrlTarget);
+  const ctrlApp = mount(HarnessControls, {
+    target: ctrlTarget,
+    props: { kinds: [{ id: 'zz', label: 'Zone share', kind: 'zones', sql: 'SELECT 1' }] },
+  });
+  flushSync();
+  await sleep();
+  const opt = [...ctrlTarget.querySelectorAll('#heat-kind option')].find((o) => o.value === 'user:zz');
+  check('a zones config is listed under its group with its label', !!opt && opt.textContent === 'Zone share' && opt.parentElement.label === 'Mine',
+    opt ? opt.textContent : 'absent');
+  unmount(ctrlApp);
 }
 
 viewstate.resetViewState();

@@ -1,7 +1,7 @@
 <script>
   import * as S from '../strings/index.js';
   import { DASH, fmt1, fmtInt } from '../fmt.js';
-  import { heatKindSigned, heatKindTimed, heatRegionTakesBBox, userKindId, userKindDef } from '../heatkinds.js';
+  import { heatKindSigned, heatKindTimed, heatRegionTakesBBox, sideloadId, sideloadDef } from '../heatkinds.js';
   import { HEAT_STOPS, HEAT_STOPS_CB, DEATH_STOPS, rampCss, signedRampCss } from '../heatramp.js';
   import { colorblindOn } from '../chartcolors.svelte.js';
   import { seed, remember } from '../viewstate.svelte.js';
@@ -40,10 +40,11 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   //   showTeam      the team selector; showPlayer the player selector
   //   kindGroups    the kind selector's groups (default: every kind; the Profile
   //                 career raster passes only the kinds its Go entry point takes)
-  //   extraKinds    the component's own kinds beside the built-in ones: [{ id, label, sql, negativeSql?,
-  //                 positiveLabel?, negativeLabel? }] (a negativeSql makes it polar). Each runs when
+  //   kinds         the sideloaded heatmap kinds the view declares beside the built-in ones: [{ id, label,
+  //                 kind: 'heatmap', sql, negativeSql?, positiveLabel?, negativeLabel? }] (the config
+  //                 heatkinds.js sideloadDef reads; a negativeSql makes it polar). Each runs when
   //                 generated, through generate(kind, filter, def) with def the kind's definition.
-  //   extraKindsLabel the selector group the extra kinds are listed under
+  //   kindsLabel    the selector group the sideloaded kinds are listed under
   //   kindParams   the values of the named binds (:name) the extra kinds' SQL reads, from the component's own
   //                selectors. Every kind receives them with its definition; a change makes the raster stale, as every control does.
   //   defaultKind   the kind a card starts on when it has no record
@@ -71,8 +72,8 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     showTeam = true,
     showPlayer = true,
     kindGroups = KIND_GROUPS,
-    extraKinds = [],
-    extraKindsLabel = '',
+    kinds = [],
+    kindsLabel = '',
     kindParams = {},
     defaultKind = 'kd',
     extraControls = null,
@@ -309,13 +310,9 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
   // the raster skips every frame inside a round's freeze window.
   // The component's kinds: the selector groups and labels they add, their signed flag (polar) and
   // the definition generate receives for each.
-  const userDefs = $derived(Object.fromEntries(extraKinds.map((k) => [userKindId(k.id), userKindDef(k, kindParams)])));
+  const userDefs = $derived(Object.fromEntries(kinds.map((k) => [sideloadId(k.id), sideloadDef(k, kindParams)])));
   // The params travel with the kind in the stale key: a changed selector marks the raster stale.
   const paramsKey = $derived(JSON.stringify(kindParams ?? {}));
-  const groups = $derived(
-    extraKinds.length ? [...kindGroups, { label: extraKindsLabel, kinds: extraKinds.map((k) => userKindId(k.id)) }] : kindGroups,
-  );
-  const kindLabels = $derived(Object.fromEntries(extraKinds.map((k) => [userKindId(k.id), k.label])));
   const signedKind = (k) => (userDefs[k] ? userDefs[k].polar : heatKindSigned(k));
   const unitKind = $derived(kind in userDefs ? kind : grid && grid.kind ? grid.kind : kind);
   const unit = $derived(
@@ -601,8 +598,9 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
       bind:roundTo
       bind:layer
       bind:showZones
-      kindGroups={groups}
-      {kindLabels}
+      {kindGroups}
+      {kinds}
+      {kindsLabel}
       {players}
       {rounds}
       {roundScores}

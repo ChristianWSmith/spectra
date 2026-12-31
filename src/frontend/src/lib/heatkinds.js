@@ -121,17 +121,22 @@ export function heatKindSigned(kind) {
   return heatKindDescriptor(kind).signed;
 }
 
-// The component's own heatmap kinds (HeatmapCard's extraKinds). An extra kind is listed and
-// selected under "user:<id>", so it cannot collide with a built-in id. Its definition is the
-// raw SQL a component passes (GetUserHeatmap): a positions statement, and for a polar kind a
-// second one with a label for each end. The raster is never stored and carries no drill.
-export function userKindId(id) {
+// A sideloaded kind: the author declares it once, as { id, label, kind, sql, negativeSql?,
+// positiveLabel?, negativeLabel? } with kind 'heatmap' (a positions statement; a negativeSql
+// makes it polar) or 'zones' (a per-zone statement). The control group (HeatControls) and the
+// data side (the sideloaded read, sideloadDef) both take that one config, so the two never
+// drift. A kind is listed and selected under "user:<id>", so it cannot collide with a built-in.
+export function sideloadId(id) {
   return `user:${id}`;
 }
 
-// userKindDef — the definition generate receives for an extra kind. Labels travel only with a
-// polar kind (the Go run refuses a single-source kind that names them).
-export function userKindDef(k, params = {}) {
+// sideloadDef — the definition the sideloaded read takes for one config, with the params the
+// view's own selectors supply. Labels travel only with a polar heatmap (the Go run refuses a
+// single-source kind that names them).
+export function sideloadDef(k, params = {}) {
+  if (k.kind === 'zones') {
+    return { kind: 'zones', polar: false, positive: k.sql, negative: '', positiveLabel: '', negativeLabel: '', params };
+  }
   if (!k.negativeSql) {
     return { kind: 'heatmap', polar: false, positive: k.sql, negative: '', positiveLabel: '', negativeLabel: '', params };
   }
@@ -144,4 +149,13 @@ export function userKindDef(k, params = {}) {
     negativeLabel: k.negativeLabel ?? '',
     params,
   };
+}
+
+// sideloadControls — the selector view of a list of configs: one group of their ids under
+// groupLabel, and the label of each id. A list with no configs adds no group.
+export function sideloadControls(configs, groupLabel) {
+  const labels = {};
+  for (const k of configs) labels[sideloadId(k.id)] = k.label;
+  const groups = configs.length ? [{ label: groupLabel, kinds: configs.map((k) => sideloadId(k.id)) }] : [];
+  return { groups, labels };
 }

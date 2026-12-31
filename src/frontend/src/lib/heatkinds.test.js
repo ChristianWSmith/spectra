@@ -20,8 +20,9 @@ import {
   heatKindTimed,
   heatRegionTakesBBox,
   utilKindLabel,
-  userKindDef,
-  userKindId,
+  sideloadControls,
+  sideloadDef,
+  sideloadId,
 } from './heatkinds.js';
 
 const HEAT_GRENADE_TYPES = HEAT_GRENADE_THROW_KINDS.map((k) => k.replace(/_thrown$/, ''));
@@ -144,22 +145,36 @@ test('an unknown kind has no drill and no signed cells', () => {
   assert.equal(heatKindLabel(unknown), unknown, 'an unknown id renders verbatim');
 });
 
-// A component's own kind: its id is namespaced, its definition carries the SQL, and labels travel
-// only with a polar kind (the Go run refuses a single-source kind that names them).
-test('userKindId namespaces a component kind away from the built-in ids', () => {
-  assert.equal(userKindId('deaths'), 'user:deaths');
-  assert.equal(userKindId('kills'), 'user:kills');
+// A sideloaded kind is declared once; the selector and the read take the same config.
+test('sideloadId namespaces a sideloaded kind away from the built-in ids', () => {
+  assert.equal(sideloadId('deaths'), 'user:deaths');
+  assert.equal(sideloadId('kills'), 'user:kills');
 });
 
-test('userKindDef: a single-source kind carries its SQL and no labels', () => {
-  assert.deepEqual(userKindDef({ id: 'd', label: 'D', sql: 'SELECT 1' }), {
+test('sideloadDef: a single-source heatmap carries its SQL and no labels', () => {
+  assert.deepEqual(sideloadDef({ id: 'd', label: 'D', kind: 'heatmap', sql: 'SELECT 1' }), {
     kind: 'heatmap', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '', params: {},
   });
 });
 
-test('userKindDef: a polar kind carries both statements and both labels', () => {
+test('sideloadDef: a polar heatmap carries both statements, both labels and the params', () => {
   assert.deepEqual(
-    userKindDef({ id: 'kd', label: 'K/D', sql: 'SELECT 1', negativeSql: 'SELECT 2', positiveLabel: 'Kills', negativeLabel: 'Deaths' }),
-    { kind: 'heatmap', polar: true, positive: 'SELECT 1', negative: 'SELECT 2', positiveLabel: 'Kills', negativeLabel: 'Deaths', params: {} },
+    sideloadDef({ id: 'kd', label: 'K/D', kind: 'heatmap', sql: 'SELECT 1', negativeSql: 'SELECT 2', positiveLabel: 'Kills', negativeLabel: 'Deaths' }, { kind: 'kill' }),
+    { kind: 'heatmap', polar: true, positive: 'SELECT 1', negative: 'SELECT 2', positiveLabel: 'Kills', negativeLabel: 'Deaths', params: { kind: 'kill' } },
   );
+});
+
+test('sideloadDef: a zones kind is the same config shape, one statement', () => {
+  assert.deepEqual(sideloadDef({ id: 'z', label: 'Z', kind: 'zones', sql: 'SELECT 1' }), {
+    kind: 'zones', polar: false, positive: 'SELECT 1', negative: '', positiveLabel: '', negativeLabel: '', params: {},
+  });
+});
+
+test('sideloadControls: the configs become one selector group with their labels, none adds no group', () => {
+  const configs = [{ id: 'a', label: 'Alpha', kind: 'heatmap', sql: 'SELECT 1' }, { id: 'b', label: 'Beta', kind: 'zones', sql: 'SELECT 1' }];
+  assert.deepEqual(sideloadControls(configs, 'Mine'), {
+    groups: [{ label: 'Mine', kinds: ['user:a', 'user:b'] }],
+    labels: { 'user:a': 'Alpha', 'user:b': 'Beta' },
+  });
+  assert.deepEqual(sideloadControls([], 'Mine'), { groups: [], labels: {} });
 });

@@ -996,11 +996,11 @@ Three variants draw a panel that fills in piece by piece, without a spinner hold
 
 # Your heatmap and zone kinds
 
-A heatmap card can take kinds of your own beside the built-in ones, given as configuration on \`HeatmapCard\`. The card lists them under the group you name in \`extraKindsLabel\`, and they are chosen like any kind.
+A view can take kinds of your own beside the built-in ones. You declare each kind once, as one configuration object, and the same object drives the selector and the data: \`HeatmapCard\` and \`HeatControls\` take it as \`kinds\` (listed under the group named by \`kindsLabel\`), and the read takes it through \`sideloadDef(config, params)\` from \`spectra/helpers\`. A heatmap and a zones kind have the same shape, with \`kind\` set to \`'heatmap'\` or \`'zones'\`.
 
-- **A heatmap kind** is \`{ id, label, sql }\`. The \`sql\` is one read-only \`SELECT\` (or \`WITH\`) over the fact tables that returns the positions shape: \`match_id\`, \`round\`, \`x\`, \`y\` and \`subject_key\` (the subject may be NULL), with \`z\` and \`weight\` optional. A weight is finite and not negative, and defaults to 1. A row with no \`x\` or \`y\` is not plotted.
-- **A polar heatmap kind** adds \`negativeSql\`, \`positiveLabel\` and \`negativeLabel\`. The grid is the positive statement minus the negative one, the way K/D is drawn.
-- **A zones kind** is \`{ id, label, sql }\` with a \`sql\` that returns \`subject_key\`, \`dim\` (written \`<map>|<zone_key>\`) and \`value\`, the rows a metric returns.
+- **A heatmap kind** is \`{ id, label, kind: 'heatmap', sql }\`. The \`sql\` is one read-only \`SELECT\` (or \`WITH\`) over the fact tables that returns the positions shape: \`match_id\`, \`round\`, \`x\`, \`y\` and \`subject_key\` (the subject may be NULL), with \`z\` and \`weight\` optional. A weight is finite and not negative, and defaults to 1. A row with no \`x\` or \`y\` is not plotted.
+- **A polar heatmap kind** adds \`negativeSql\`, \`positiveLabel\` and \`negativeLabel\`, as the config's own fields. The grid is the positive statement minus the negative one, the way K/D is drawn.
+- **A zones kind** is \`{ id, label, kind: 'zones', sql }\` with a \`sql\` that returns \`subject_key\`, \`dim\` (written \`<map>|<zone_key>\`) and \`value\`, the rows a metric returns.
 
 Your SQL is passed in each time it runs, and it is never stored. It runs when you generate the kind, so the values are read from the library at that moment. The statement may bind \`:match_id\` (the match being viewed) and the params its view supplies, by the same name. The same gates as a metric apply: it may read only the fact tables, it may not write, and it may not name a table that holds stored values (use \`metric()\` for those).
 
@@ -1024,28 +1024,28 @@ Your own selectors. A view can add its own controls with the \`extraControls\` s
   </div>
 {/snippet}
 
-<HeatmapCard {spectra} kindGroups={[]} extraKindsLabel="Mine" defaultKind="user:events"
-  extraKinds={[{ id: 'events', label: 'Events', sql: \`SELECT match_id, round, pos_x AS x, pos_y AS y, victim AS subject_key
+<HeatmapCard {spectra} kindGroups={[]} kindsLabel="Mine" defaultKind="user:events"
+  kinds={[{ id: 'events', label: 'Events', kind: 'heatmap', sql: \`SELECT match_id, round, pos_x AS x, pos_y AS y, victim AS subject_key
     FROM events WHERE match_id = :match_id AND kind = :kind\` }]}
   kindParams={{ kind: chosen }} extraControls={mySelector} registryKey="my-events"
   generate={(kind, filter, def) => def ? spectra.getUserHeatmap(context.matchId, def, filter) : spectra.getHeatmap(context.matchId, kind, filter)} />
 \`\`\`
 
-Composing by hand. A view that needs its own layout uses \`HeatControls\` (the kind, side, team, player and round fields) with \`HeatmapLayer\` or \`ZonesRadar\`, and builds the kind's definition with \`userKindDef\` and its id with \`userKindId\` (both from \`spectra/helpers\`). Pass \`kindGroups\` and \`kindLabels\` to \`HeatControls\` (and \`kindLabels\` to \`ZonesRadar\`) so the component's kinds are listed and labelled. A zones kind is \`{ kind: 'zones', positive: sql, params }\` read with \`spectra.getUserZoneValues(matchId, def)\`; its rows are the zones radar's unit.
+Composing by hand. A view that needs its own layout uses \`HeatControls\` (the kind, side, team, player and round fields) with \`HeatmapLayer\` or \`ZonesRadar\`. Both take the same \`kinds\` config, and \`sideloadDef\`, \`sideloadId\` and \`sideloadControls\` from \`spectra/helpers\` derive the read definition, the selector id and the selector groups from it. A zones kind is read with \`spectra.getUserZoneValues(matchId, sideloadDef(config, params))\`; its rows are the zones radar's unit.
 
 What a custom view cannot do yet. A user kind has no region drill, and its SQL may bind only \`:match_id\` and the params its view supplies (not \`:steam_id\` or \`:round\`). A zones kind takes none of the live filters, and a user kind cannot use \`metric()\`. Generate is on demand: a selector change makes the raster stale rather than rerunning it by itself. The zones view has no whole-card component of its own, so a zones view is composed from \`HeatControls\` and \`ZonesRadar\`.
 
-A heatmap of the deaths on a map, with the card's generate sending your kind through the read:
+A heatmap of the deaths on a map. The card takes the config as \`kinds\`, and its generate sends a sideloaded kind through the read with the definition \`sideloadDef\` builds:
 
 \`\`\`svelte
 <HeatmapCard {spectra} map={mapName} registryKey="my-deaths" {players} {roster} {rounds} {roundScores} {teamLabels} loaded
-  extraKindsLabel="Mine"
-  extraKinds={[{ id: 'deaths', label: 'Deaths', sql: \`SELECT match_id, round, pos_x AS x, pos_y AS y, victim AS subject_key
+  kindsLabel="Mine"
+  kinds={[{ id: 'deaths', label: 'Deaths', kind: 'heatmap', sql: \`SELECT match_id, round, pos_x AS x, pos_y AS y, victim AS subject_key
     FROM events WHERE match_id = :match_id AND kind = 'kill'\` }]}
   generate={(kind, filter, def) => def ? spectra.getUserHeatmap(matchId, def, filter) : spectra.getHeatmap(matchId, kind, filter)} />
 \`\`\`
 
-The \`def\` is the kind's definition, so \`generate\` gets it only for your own kinds. A zones kind is read the same way, with \`spectra.getUserZoneValues(matchId, { kind: 'zones', positive: sql })\`, which resolves to the rows a zones panel reads. A zones view of your own is a \`ZonesRadar\` with a \`HeatControls\`: give the controls \`kindGroups\` (the zone groups, plus a group of your kind ids) and \`kindLabels\` (id to label), pass the same \`kindLabels\` to the radar, and feed it the rows from \`getUserZoneValues\` as its unit.
+The \`def\` is \`sideloadDef\` of the config and the view's params, so \`generate\` gets it only for your own kinds. A zones kind is read the same way: \`spectra.getUserZoneValues(matchId, sideloadDef(config, params))\`, which resolves to the rows a zones panel reads. A zones view of your own is a \`ZonesRadar\` with a \`HeatControls\`. Declare the zones configs once, then give the controls \`kinds\` (with \`kindGroups={ZONE_KIND_GROUPS}\`) and pass the same \`kinds\` to the radar for its labels, and feed it the rows from \`getUserZoneValues\` as its unit.
 
 # Players
 
