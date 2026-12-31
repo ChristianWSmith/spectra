@@ -230,6 +230,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     metricStateWord: 'from metricstate.js',
     liveMetrics: 'from metricslive.svelte.js',
     economySource: 'from economysource.svelte.js',
+    aimSource: 'the Combat aim reads for one match (the roster and team names, the match-scope metrics and the per-weapon metrics the composer passes, and the metric catalog) as progressive slots: a subtab composer calls it once at its top level',
     duelsSource: 'the Combat duels’ reads for one match as progressive slots (roster, teams, switches, the openings rates and side metrics, or the kill grid and its totals, by option): a subtab composer calls it once at its top level',
     utilitySource: 'the Utility tab’s reads for one match as progressive slots (rows, rounds, names, side switches, round scores, players, tick rate, pending): a subtab composer calls it once at its top level',
     liveIconManifest: 'the equipment and map icon manifest as reactive state: read .value in the template or a $derived (null until the first load, then the manifest; the empty one when icons are not extracted). It re-reads after each CS2 extraction',

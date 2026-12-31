@@ -59,14 +59,15 @@ function stripComments(src) {
     .join('\n');
 }
 
-const TAB_FILES = ['HeatmapsPanel.svelte', 'CombatKillTags.svelte', 'CombatClutches.svelte', 'CombatTrades.svelte', 'CombatDuels.svelte', 'MatchAim.svelte', 'RoundGrid.svelte', 'combatdata.js', 'combatmodel.js'];
+const TAB_FILES = ['HeatmapsPanel.svelte', 'CombatKillTags.svelte', 'CombatClutches.svelte', 'CombatTrades.svelte', 'CombatDuels.svelte', 'CombatDuelMatrix.svelte', 'MatchAimEncounters.svelte', 'MatchAimWeapons.svelte', 'RoundGrid.svelte', 'combatdata.js', 'combatmodel.js'];
 const registry = readFileSync(path.join(LIB, 'builtins', 'panels.js'), 'utf8');
 
 test('the registry names the Match tabs and every Match panel, in the builtin namespace', () => {
   const ids = [...new Set([...registry.matchAll(/'(match[a-z0-9-]*)'/g)].map((m) => m[1]))].sort();
   assert.deepEqual(ids, [
     'match',
-    'match-aim',
+    'match-aim-encounters',
+    'match-aim-weapons',
     'match-combat-clutches',
     'match-combat-kill-tags',
     'match-comms',
@@ -96,7 +97,7 @@ test('the registry names the Match tabs and every Match panel, in the builtin na
   ]);
   for (const id of ids) assert.ok(isBuiltinId(id), `${id} carries the builtin prefix`);
   const imports = [...registry.matchAll(/from '\.\/(match\/[A-Za-z]+\.svelte)'/g)].map((m) => m[1]);
-  assert.equal(imports.length, 15, 'the registry imports the tab set, the Heatmaps panel, the zone table, the Combat-panel set (kill tags, clutches, trades, duels), the Aim table, the Communication table, the round-events grid and the four Match panels');
+  assert.equal(imports.length, 16, 'the registry imports the tab set, the Heatmaps panel, the zone table, the Combat-panel set (kill tags, clutches, trades, duels), the Aim table, the Communication table, the round-events grid and the four Match panels');
   for (const rel of imports) assert.ok(existsSync(path.join(LIB, 'builtins', rel)), `${rel} exists`);
 });
 

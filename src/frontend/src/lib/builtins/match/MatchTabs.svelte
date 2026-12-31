@@ -237,7 +237,11 @@
         {/if}
       </div>
     {:else if t === TAB.aim}
-      <spectra.Child name="match-aim" props={{ ...panelProps, sub: id }} />
+      {#if id === 'encounters'}
+        <spectra.Child name="match-aim-encounters" props={panelProps} />
+      {:else}
+        <spectra.Child name="match-aim-weapons" props={panelProps} />
+      {/if}
     {:else if t === TAB.communication}
       <spectra.Child name="match-comms" props={panelProps} />
     {:else if t === TAB.reports}

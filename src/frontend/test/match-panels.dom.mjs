@@ -134,7 +134,9 @@ const panels = {
   SCOREBOARD_SOURCE: readPanel('MatchScoreboard.svelte'),
   ROUNDS_SOURCE: readPanel('MatchRounds.svelte'),
 };
-const AIM_SOURCE = readPanel('MatchAim.svelte');
+const AIM_SOURCE = readPanel('MatchAimEncounters.svelte');
+// The Weapons subtab is its own content group (MatchAimWeapons.svelte).
+const WEAPON_SOURCE = readPanel('MatchAimWeapons.svelte');
 const Harness = (await import(pathToFileURL(harnessBundle).href)).default;
 
 // --- the fixture: match 7 ------------------------------------------------------
@@ -1144,11 +1146,10 @@ check('the columns with no favourable direction carry no best mark (opportunitie
 check('exactly two best marks in the table', root.querySelectorAll('tbody td.best').length === 2, String(root.querySelectorAll('tbody td.best').length));
 check('the team blocks stay: CT and T headers name the teams', root.querySelectorAll('tbody.team-block tr.team-head').length === 3, String(root.querySelectorAll('tbody.team-block tr.team-head').length));
 
-// --- L. the weapons table (CR3-070: the Weapons tab merged into the Aim tab's Weapons sub-tab, MatchAim.svelte with sub 'weapons'):
+// --- L. the weapons table (CR3-070: the Weapons tab merged into the Aim tab's Weapons sub-tab, MatchAimWeapons.svelte):
 // team, then player (a summary per player that expands to its weapons), the best marks within each weapon
 console.log('L. weapons table (match 7)');
-const WEAPON_SOURCE = AIM_SOURCE;
-root = await mountPanel({ source: WEAPON_SOURCE, context: MATCH, props: { ...BACK, sub: 'weapons' } });
+root = await mountPanel({ source: WEAPON_SOURCE, context: MATCH, props: { ...BACK } });
 const WEAPON_COLS = ['Damage', 'Damage per round', 'Kills', 'Headshots', 'HS %', 'Shots', 'Hits', 'Accuracy %', 'Head accuracy %', 'TTD (ms)', 'TTK (ms)'];
 check('the weapon columns are in the table, in order after Name',
   JSON.stringify(headers(root)) === JSON.stringify(['Name', ...WEAPON_COLS]), headers(root).join('|'));
@@ -1452,7 +1453,7 @@ check('the aim table carries ten best marks in all (two on the spray tie)', aimM
 check('the header tooltip is the full name, then the stored value formula', [...aimMain.querySelectorAll('thead th')][2].title === 'Time to damage (ms): Formula of match_aim_ttd_ms', [...aimMain.querySelectorAll('thead th')][2].title);
 check('the Encounters view shows no approximation notice (owner decision: removed from Match Aim)', aimMain.querySelectorAll('.muted').length === 0 && !text(root).includes("Engagements are approximated from the game's team-shared visibility flag."), String(aimMain.querySelectorAll('.muted').length));
 // The Weapons sub-tab (CR-090): the same panel mounted with sub 'weapons' shows the per-weapon table only.
-root = await mountPanel({ source: AIM_SOURCE, context: MATCH, props: { ...BACK, sub: 'weapons' } });
+root = await mountPanel({ source: WEAPON_SOURCE, context: MATCH, props: { ...BACK } });
 check('Weapons sub-tab: the per-weapon table, and no player table', root.querySelector('table.aim-table') === null && root.querySelector('table.aim-weapon-table') !== null);
 aimSub = root.querySelector('table.aim-weapon-table');
 // The per-weapon sub-table (R-WEAP): grouped by team, then player. Each player line is the canonical
@@ -1514,8 +1515,8 @@ check('CR3-082: the Weapons sub-tab shows no approximation notice (no muted note
 //    cell in them carries a scope; the shared stylesheet holds the freeze rules and the reduced-motion rule.
 const FREEZE_SOURCES = [
   ['trades', TRADES_SOURCE],
-  ['duels', DUELS_SOURCE],
-  ['weapons', AIM_SOURCE, { ...BACK, sub: 'weapons' }],
+  ['duels', DUEL_MATRIX_SOURCE],
+  ['weapons', WEAPON_SOURCE, { ...BACK }],
 ];
 for (const [name, source, props = BACK] of FREEZE_SOURCES) {
   root = await mountPanel({ source, context: MATCH, props });

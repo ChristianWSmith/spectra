@@ -44,7 +44,8 @@ import CombatTrades from './match/CombatTrades.svelte';
 import CombatDuels from './match/CombatDuels.svelte';
 import CombatDuelMatrix from './match/CombatDuelMatrix.svelte';
 // The M11 aim table: one row per player, over the match's aim metrics (the Aim tab).
-import MatchAim from './match/MatchAim.svelte';
+import MatchAimEncounters from './match/MatchAimEncounters.svelte';
+import MatchAimWeapons from './match/MatchAimWeapons.svelte';
 import MatchComms from './match/MatchComms.svelte';
 // The round-events grid (DESIGN 4.15): one row per player, one column per round, on the Rounds tab.
 import RoundGrid from './match/RoundGrid.svelte';
@@ -96,7 +97,8 @@ export const MATCH_TABS_ID = 'match';
 const MATCH_TRADES_ID = 'match-trades';
 const MATCH_DUELS_ID = 'match-duels';
 const MATCH_DUEL_MATRIX_ID = 'match-duels-matrix';
-const MATCH_AIM_ID = 'match-aim';
+const MATCH_AIM_ENCOUNTERS_ID = 'match-aim-encounters';
+const MATCH_AIM_WEAPONS_ID = 'match-aim-weapons';
 const MATCH_COMMS_ID = 'match-comms';
 const MATCH_ROUND_GRID_ID = 'match-round-grid';
 
@@ -167,7 +169,8 @@ export const BUILTIN_PANELS = Object.freeze({
   [MATCH_TRADES_ID]: CombatTrades,
   [MATCH_DUELS_ID]: CombatDuels,
   [MATCH_DUEL_MATRIX_ID]: CombatDuelMatrix,
-  [MATCH_AIM_ID]: MatchAim,
+  [MATCH_AIM_ENCOUNTERS_ID]: MatchAimEncounters,
+  [MATCH_AIM_WEAPONS_ID]: MatchAimWeapons,
   [MATCH_COMMS_ID]: MatchComms,
   [MATCH_ROUND_GRID_ID]: RoundGrid,
   [ECONOMY_OVERVIEW_ID]: EconOverview,

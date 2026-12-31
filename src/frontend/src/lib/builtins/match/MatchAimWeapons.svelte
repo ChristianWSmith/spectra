@@ -1,45 +1,19 @@
 <script>
   import { PendingDot, Slot } from 'spectra/helpers';
   import { ProfileLink, TeamBlock } from 'spectra/helpers';
-  import { markBestFn, bestDimMarks, isBestDim, dimNumber, metricTitle, teamBlocks, sortedRoster, directionNames, metricCatalog } from 'spectra/helpers';
-  import { whileCurrent, progressive, S, fmtMetric, isSteam, isKnifeWeapon, groupWeapons, weaponTypeLabel, isWorldWeapon } from 'spectra/helpers';
-  import { matchReads, teamClass, unitAsReady, readDimUnitAsReady, PENDING_UNIT, dimPres, cellValue, matchPres, MetricTd } from 'spectra/helpers';
+  import { markBestFn, bestDimMarks, isBestDim, dimNumber, metricTitle, teamBlocks, sortedRoster, directionNames } from 'spectra/helpers';
+  import { S, fmtMetric, isSteam, isKnifeWeapon, groupWeapons, weaponTypeLabel, isWorldWeapon } from 'spectra/helpers';
+  import { aimSource, teamClass, PENDING_UNIT, dimPres, matchPres, MetricTd } from 'spectra/helpers';
   import { WeaponCell, liveIconManifest } from 'spectra/helpers';
+  import { openRow, CONTROL_SELECTOR, toggleExpanded } from 'spectra/helpers';
   // The expandable-row mechanism (rowexpand.js — functions, not a component, by
   // the documented ruling): ONE player expanded at a time, toggled by the row.
-  import { openRow, CONTROL_SELECTOR, toggleExpanded } from 'spectra/helpers';
 
-  // M11 aim (DESIGN 6.13), in two sub-tabs (CR-090): Encounters, the player aim table (one row per player,
-  // grouped by team, with the match-scope aim metrics); and Weapons, the per-weapon table (CR3-070: the old
-  // Weapons tab merged in, so its hit and damage columns sit beside the per-weapon time columns). Every number
-  // is a stored metric; this panel only orders, groups, formats and labels them, and computes nothing. Best marks are an ordering fact: the highest stored value, or the lowest where DESIGN 4.8 gives
-  // the column a Lower direction (time to damage, time to kill, time to first shot, crosshair placement).
-  // Engagements has no favourable direction, so it carries no mark. The Weapons sub-table is grouped by
-  // team, then player (R-WEAP): each player line is the canonical expandable row (rowexpand.js — a
-  // clickable, focusable row with aria-expanded, one open at a time) whose value cells are the player's
-  // existing match-scope time metrics, and whose expansion lists that player's weapons grouped by weapon
-  // type and sorted by kills, grenades left out (CR-081, groupWeapons). Its marks are the best value per
-  // column within each weapon (the lowest for the time columns).
-  //
-  // `sub` is the sub-tab picked in MatchTabs: 'encounters' (the default) or 'weapons'.
-  let { spectra, context, back = '', sub = 'encounters' } = $props();
+  // The Aim tab's Weapons subtab (M11, CR3-070): one row per player, grouped by team, expanding to that player's
+  // weapons grouped by type. Every number is a stored metric; this panel orders, groups, formats and labels them.
+  // The reads go through aimSource; the Encounters subtab is MatchAimEncounters.
+  let { spectra, context, back = '' } = $props();
 
-  // format is each metric's own catalog format (the seed rows in schema.sql); a metric read carries no
-  // format, so the column names it, as the other Match tables do. `label` is the full name (the tooltip and
-  // the accessible name); `short` is the visible heading (CR-091).
-  const COLUMNS = [
-    { metric: 'match_aim_engagements', label: S.match.aimEngagements, short: S.match.aimEngagements, format: 'int' },
-    { metric: 'match_aim_ttd_ms', label: S.match.aimTtd, short: S.match.aimTtdShort, format: 'int' },
-    { metric: 'match_aim_ttk_ms', label: S.match.aimTtk, short: S.match.aimTtkShort, format: 'int' },
-    { metric: 'match_aim_ttfs_ms', label: S.match.aimTtfs, short: S.match.aimTtfsShort, format: 'int' },
-    // unit: a suffix on each value of the column (the degree sign, moved from the heading).
-    { metric: 'match_aim_crosshair_median_deg', label: S.match.aimCrosshair, short: S.match.aimCrosshairShort, format: 'float1', unit: '°' },
-    { metric: 'match_aim_accuracy', label: S.match.aimAccuracy, short: S.match.aimAccuracyShort, format: 'percent' },
-    { metric: 'match_counter_strafe_rate', label: S.match.aimCounterStrafe, short: S.match.aimCounterStrafe, format: 'percent' },
-    { metric: 'match_aim_spray_accuracy', label: S.match.aimSpray, short: S.match.aimSpray, format: 'percent' },
-    { metric: 'match_aim_spotted_accuracy', label: S.match.aimSpottedAccuracy, short: S.match.aimSpottedAccuracyShort, format: 'percent' },
-    { metric: 'match_aim_spotted_head_accuracy', label: S.match.aimSpottedHeadAccuracy, short: S.match.aimSpottedHeadAccuracy, format: 'percent' },
-  ];
   // The weapon columns (the merged Weapons tab, CR3-070): the per-weapon hit and damage columns, each a
   // match-scope metric partitioned by weapon (the dim), then the per-weapon time columns. A time column's
   // summary is the player's existing match-scope metric of the same measure (summary), read from the main
@@ -66,14 +40,16 @@
   const DIM_COLUMNS = WEAPON_COLUMNS;
   // The reads, each its own slot: the roster and the team names, one unit per match metric and one per weapon
   // column. A unit still in flight is PENDING_UNIT: its cells draw the pending marker until it arrives.
-  const teamReads = matchReads(() => spectra);
+  const SCALAR_NAMES = [...new Set(WEAPON_COLUMNS.flatMap((c) => [c.summary, c.total]).filter(Boolean))];
+  let open = $state([]);
+  const aim = aimSource(() => ({ spectra, context }), { scalars: SCALAR_NAMES, dims: DIM_COLUMNS.map((c) => c.metric) });
+  const teamReads = aim.teamReads;
   const roster = $derived(teamReads.roster);
-  const SCALAR_NAMES = [...new Set([...COLUMNS.map((c) => c.metric), ...WEAPON_COLUMNS.flatMap((c) => [c.summary, c.total]).filter(Boolean)])];
-  let byMetric = $state(new Map(SCALAR_NAMES.map((n) => [n, PENDING_UNIT])));
-  let byWeapon = $state(new Map(DIM_COLUMNS.map((c) => [c.metric, PENDING_UNIT])));
+  const byMetric = $derived(aim.byMetric);
+  const byWeapon = $derived(aim.byWeapon);
+  const catalog = $derived(aim.catalog);
   // The open player's weapon rows (rowexpand.js — ONE at a time: opening a
   // player collapses the one already open), keyed by steam id.
-  let open = $state([]);
 
   // The players: CT, then T, then anyone with no side; within a side, by name. Empty until the roster arrives.
   const players = $derived(roster ? sortedRoster(roster) : []);
@@ -114,29 +90,10 @@
   });
   const data = $derived({ players, teams: teamNames, byMetric, byWeapon, weaponPlayers });
 
-  // The metric catalog by name: a column's best mark reads its direction (metrics.direction).
-  let catalog = $state(null);
-
-  $effect(() =>
-    whileCurrent((isCurrent) => {
-      const matchId = context.matchId;
-      open = [];
-      teamReads.reset();
-      byMetric = new Map(SCALAR_NAMES.map((n) => [n, PENDING_UNIT]));
-      byWeapon = new Map(DIM_COLUMNS.map((c) => [c.metric, PENDING_UNIT]));
-      if (matchId == null) return;
-      const reads = progressive({ isCurrent });
-      teamReads.add(reads);
-      reads.add('catalog', () => metricCatalog(spectra), { apply: (m) => (catalog = m) });
-      for (const n of SCALAR_NAMES) {
-        reads.add(n, () => unitAsReady(spectra, n), { apply: (u) => (byMetric = new Map(byMetric).set(n, u)) });
-      }
-      // The per-weapon metrics, one slot each (the dim is the weapon).
-      for (const c of DIM_COLUMNS) {
-        reads.add('weapon:' + c.metric, () => readDimUnitAsReady(spectra, c.metric), { apply: (u) => (byWeapon = new Map(byWeapon).set(c.metric, u)) });
-      }
-    }),
-  );
+  $effect(() => {
+    void context.matchId;
+    open = [];
+  });
 
   // The icon manifest, loaded once for the view: the weapon cells draw the gun icon, or the name
   // when there is none (null until it loads).
@@ -147,7 +104,7 @@
   // direction is lower (metrics.direction). A neutral metric carries no mark. A tie marks every tied row.
   // A weapon column's summary cell is marked on its summary metric (once per metric, a shared one kept once).
   const MARKED = $derived.by(() => {
-    const names = new Set([...COLUMNS, ...WEAPON_COLUMNS.filter((w) => w.summary).map((w) => ({ metric: w.summary }))].map((c) => c.metric));
+    const names = new Set(WEAPON_COLUMNS.filter((w) => w.summary).map((w) => w.summary));
     return [...names].filter((m) => !isNeutral(m));
   });
   const lowerNames = $derived(directionNames(catalog, 'lower'));
@@ -201,7 +158,6 @@
 
 <div class="aim-view">
   <div class="table-scroll">
-    {#if sub === 'weapons'}
       {#if !weaponsReady}
         <p class="muted"><PendingDot box /></p>
       {:else if data.weaponPlayers.length === 0}
@@ -273,45 +229,6 @@
           {/each}
         </table>
       {/if}
-    {:else}
-      <table class="data-table aim-table">
-        <thead>
-          <tr>
-            <th scope="col">{S.match.colName}</th>
-            {#each COLUMNS as c (c.metric)}
-              <th scope="col" class="num" aria-label={c.label} title={metricTitle(data.byMetric.get(c.metric), c.metric, c.label)}>{c.short}</th>
-            {/each}
-          </tr>
-        </thead>
-        {#each teamBlocks(data.players) as b (b.side)}
-          <TeamBlock side={b.side} colspan={COLUMNS.length + 1}>
-            {#snippet head()}<Slot read={headRead(b.side)} />{/snippet}
-            {#each b.rows as p (p.steam)}
-              {const cls = $derived(teamClass(p.side))}
-              <tr>
-                <td class="name-cell {cls}">
-                  {#if isSteam(p.steam)}
-                    <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
-                  {:else}
-                    {p.name}
-                  {/if}
-                </td>
-                {#each COLUMNS as c (c.metric)}
-                  {const u = $derived(data.byMetric.get(c.metric))}
-                  {const best = $derived(isBest(c.metric, p.steam))}
-                  <MetricTd
-                    pres={matchPres(u, p.steam)}
-                    format={(v) => fmtMetric(v, c.format) + (c.unit ?? '')}
-                    title={u.error || (best ? S.match.scoreBest : '')}
-                    cls={best ? 'best' : ''}
-                  />
-                {/each}
-              </tr>
-            {/each}
-          </TeamBlock>
-        {/each}
-      </table>
-    {/if}
   </div>
 </div>
 
