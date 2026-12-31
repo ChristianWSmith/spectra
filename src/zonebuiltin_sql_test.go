@@ -13,7 +13,7 @@ import (
 
 // builtinZoneBlockRe is the HEAT_BUILTIN_ZONE_SQL object in frontend/src/lib/heatkinds.js, the one
 // place the built-in zone kinds' statements are written.
-var builtinZoneBlockRe = regexp.MustCompile("(?s)HEAT_BUILTIN_ZONE_SQL = \\{(.*?)\\n\\};")
+var builtinZoneBlockRe = regexp.MustCompile(`(?s)HEAT_BUILTIN_ZONE_SQL = \{(.*?)\n\};`)
 
 // builtinZoneStatements returns the built-in zone statements by kind id, read from heatkinds.js.
 func builtinZoneStatements(t *testing.T) map[string]string {

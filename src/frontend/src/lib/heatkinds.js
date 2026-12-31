@@ -349,13 +349,7 @@ ORDER BY e.seq`,
 // map zone views. The population is the zone-event linkage (event_zones) joined to its event and match,
 // the same population the stored match_zone_* metrics count; the filters are the zone view's own binds.
 export const HEAT_BUILTIN_ZONE_SQL = {
-  kills: `-- Kills by zone. A kill counts for its killer (the attacker's linkage in event_zones, role
--- attacker) when the kill_credit rule counts it as a kill. It is placed at the killer's own
--- position when the event carries one, else at the event's position; a kill with no position is
--- not plotted. A bot killer never counts. The zone's dim is "<map>|<zone key>". Every row is one
--- player and one zone; the subject '' row is the all-players fold of the same rows. The filters
--- (round range, player, team, z band) apply to each row first.
-WITH hits AS (
+  kills: `WITH hits AS (
   SELECT p.* FROM (
   SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
     m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
@@ -387,12 +381,14 @@ WITH hits AS (
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
 UNION ALL
-SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim`,
-  deaths: `-- Deaths by zone. A death counts for its victim (the victim's linkage in event_zones, role victim)
--- when the kill_credit rule counts it as a death. It is placed at the victim's own position
--- (pos_x/pos_y/pos_z). A bot victim never counts. The subject is the victim; the subject '' row is
--- the all-players fold.
-WITH hits AS (
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Kills by zone. A kill counts for its killer (the attacker's linkage in event_zones, role
+-- attacker) when the kill_credit rule counts it as a kill. It is placed at the killer's own
+-- position when the event carries one, else at the event's position; a kill with no position is
+-- not plotted. A bot killer never counts. The zone's dim is "<map>|<zone key>". Every row is one
+-- player and one zone; the subject '' row is the all-players fold of the same rows. The filters
+-- (round range, player, team, z band) apply to each row first.`,
+  deaths: `WITH hits AS (
   SELECT p.* FROM (
   SELECT ez.match_id AS match_id, e.round AS round, e.victim AS subject_key,
     m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
@@ -424,11 +420,12 @@ WITH hits AS (
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
 UNION ALL
-SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim`,
-  damage: `-- Damage by zone. A damage event counts for the damaged player (the victim's linkage, role victim)
--- when the damage_credit rule counts it. It is placed at the damaged player's position
--- (pos_x/pos_y/pos_z). The subject is the victim; the subject '' row is the all-players fold.
-WITH hits AS (
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Deaths by zone. A death counts for its victim (the victim's linkage in event_zones, role victim)
+-- when the kill_credit rule counts it as a death. It is placed at the victim's own position
+-- (pos_x/pos_y/pos_z). A bot victim never counts. The subject is the victim; the subject '' row is
+-- the all-players fold.`,
+  damage: `WITH hits AS (
   SELECT p.* FROM (
   SELECT ez.match_id AS match_id, e.round AS round, e.victim AS subject_key,
     m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
@@ -460,11 +457,11 @@ WITH hits AS (
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
 UNION ALL
-SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim`,
-  he_thrown: `-- HE grenade thrown, by zone: the grenade throw (events kind grenade_throw) at the thrower's own
--- position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
--- subject '' row is the all-players fold.
-WITH hits AS (
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Damage by zone. A damage event counts for the damaged player (the victim's linkage, role victim)
+-- when the damage_credit rule counts it. It is placed at the damaged player's position
+-- (pos_x/pos_y/pos_z). The subject is the victim; the subject '' row is the all-players fold.`,
+  he_thrown: `WITH hits AS (
   SELECT p.* FROM (
   SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
     m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
@@ -496,11 +493,11 @@ WITH hits AS (
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
 UNION ALL
-SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim`,
-  he_det: `-- HE grenade detonated, by zone: the grenade event (events kind grenade) at its detonation
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- HE grenade thrown, by zone: the grenade throw (events kind grenade_throw) at the thrower's own
 -- position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
--- subject '' row is the all-players fold.
-WITH hits AS (
+-- subject '' row is the all-players fold.`,
+  he_det: `WITH hits AS (
   SELECT p.* FROM (
   SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
     m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
@@ -532,11 +529,11 @@ WITH hits AS (
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
 UNION ALL
-SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim`,
-  flash_thrown: `-- Flashbang thrown, by zone: the grenade throw (events kind grenade_throw) at the thrower's own
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- HE grenade detonated, by zone: the grenade event (events kind grenade) at its detonation
 -- position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
--- subject '' row is the all-players fold.
-WITH hits AS (
+-- subject '' row is the all-players fold.`,
+  flash_thrown: `WITH hits AS (
   SELECT p.* FROM (
   SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
     m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
@@ -568,11 +565,11 @@ WITH hits AS (
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
 UNION ALL
-SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim`,
-  flash_det: `-- Flashbang detonated, by zone: the grenade event (events kind grenade) at its detonation
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Flashbang thrown, by zone: the grenade throw (events kind grenade_throw) at the thrower's own
 -- position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
--- subject '' row is the all-players fold.
-WITH hits AS (
+-- subject '' row is the all-players fold.`,
+  flash_det: `WITH hits AS (
   SELECT p.* FROM (
   SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
     m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
@@ -604,47 +601,47 @@ WITH hits AS (
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
 UNION ALL
-SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim`,
-  smoke_thrown: `-- Smoke grenade thrown, by zone: the grenade throw (events kind grenade_throw) at the thrower's
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Flashbang detonated, by zone: the grenade event (events kind grenade) at its detonation
+-- position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
+-- subject '' row is the all-players fold.`,
+  smoke_thrown: `WITH hits AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    e.pos_x AS x,
+    e.pos_y AS y,
+    e.pos_z AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'attacker'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'grenade_throw'
+    AND e.attacker <> ''
+    AND NOT is_bot_key(e.attacker)
+    AND e.weapon IN ('Smoke Grenade')
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+)
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Smoke grenade thrown, by zone: the grenade throw (events kind grenade_throw) at the thrower's
 -- own position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
--- subject '' row is the all-players fold.
-WITH hits AS (
-  SELECT p.* FROM (
-  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
-    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
-    e.pos_x AS x,
-    e.pos_y AS y,
-    e.pos_z AS z
-  FROM event_zones AS ez
-  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
-  JOIN matches AS m ON m.id = ez.match_id
-  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
-    AND ez.src = 'event'
-    AND ez.role = 'attacker'
-    AND ez.zone_key IS NOT NULL
-    AND e.kind = 'grenade_throw'
-    AND e.attacker <> ''
-    AND NOT is_bot_key(e.attacker)
-    AND e.weapon IN ('Smoke Grenade')
-  ) AS p
-  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
-  AND (:round_from IS NULL OR p.round >= :round_from)
-  AND (:round_to IS NULL OR p.round <= :round_to)
-  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
-  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
-  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
-    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
-      AND json_extract(sr.value, '$[2]') = p.subject_key))
-  AND ((:z_min IS NULL AND :z_max IS NULL)
-    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
-)
-SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
-UNION ALL
-SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim`,
-  smoke_det: `-- Smoke grenade detonated, by zone: the grenade event (events kind grenade) at its detonation
--- position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
--- subject '' row is the all-players fold.
-WITH hits AS (
+-- subject '' row is the all-players fold.`,
+  smoke_det: `WITH hits AS (
   SELECT p.* FROM (
   SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
     m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
@@ -676,11 +673,47 @@ WITH hits AS (
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
 UNION ALL
-SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim`,
-  molotov_thrown: `-- Molotov or incendiary grenade thrown, by zone: the grenade throw (events kind grenade_throw) at
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Smoke grenade detonated, by zone: the grenade event (events kind grenade) at its detonation
+-- position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
+-- subject '' row is the all-players fold.`,
+  molotov_thrown: `WITH hits AS (
+  SELECT p.* FROM (
+  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
+    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
+    e.pos_x AS x,
+    e.pos_y AS y,
+    e.pos_z AS z
+  FROM event_zones AS ez
+  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
+  JOIN matches AS m ON m.id = ez.match_id
+  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
+    AND ez.src = 'event'
+    AND ez.role = 'attacker'
+    AND ez.zone_key IS NOT NULL
+    AND e.kind = 'grenade_throw'
+    AND e.attacker <> ''
+    AND NOT is_bot_key(e.attacker)
+    AND e.weapon IN ('Molotov', 'Incendiary Grenade')
+  ) AS p
+  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
+  AND (:round_from IS NULL OR p.round >= :round_from)
+  AND (:round_to IS NULL OR p.round <= :round_to)
+  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
+  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
+  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
+    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
+      AND json_extract(sr.value, '$[2]') = p.subject_key))
+  AND ((:z_min IS NULL AND :z_max IS NULL)
+    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
+)
+SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
+UNION ALL
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Molotov or incendiary grenade thrown, by zone: the grenade throw (events kind grenade_throw) at
 -- the thrower's own position, counted for the thrower's linkage (role attacker). The subject is
--- the thrower; the subject '' row is the all-players fold.
-WITH hits AS (
+-- the thrower; the subject '' row is the all-players fold.`,
+  molotov_det: `WITH hits AS (
   SELECT p.* FROM (
   SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
     m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
@@ -694,7 +727,7 @@ WITH hits AS (
     AND ez.src = 'event'
     AND ez.role = 'attacker'
     AND ez.zone_key IS NOT NULL
-    AND e.kind = 'grenade_throw'
+    AND e.kind = 'grenade'
     AND e.attacker <> ''
     AND NOT is_bot_key(e.attacker)
     AND e.weapon IN ('Molotov', 'Incendiary Grenade')
@@ -712,47 +745,11 @@ WITH hits AS (
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
 UNION ALL
-SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim`,
-  molotov_det: `-- Molotov or incendiary grenade detonated, by zone: the grenade event (events kind grenade) at its
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Molotov or incendiary grenade detonated, by zone: the grenade event (events kind grenade) at its
 -- detonation position, counted for the thrower's linkage (role attacker). The subject is the
--- thrower; the subject '' row is the all-players fold.
-WITH hits AS (
-  SELECT p.* FROM (
-  SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
-    m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
-    e.pos_x AS x,
-    e.pos_y AS y,
-    e.pos_z AS z
-  FROM event_zones AS ez
-  JOIN events AS e ON e.match_id = ez.match_id AND e.seq = ez.seq
-  JOIN matches AS m ON m.id = ez.match_id
-  WHERE ez.match_id IN (SELECT value FROM json_each(:match_ids))
-    AND ez.src = 'event'
-    AND ez.role = 'attacker'
-    AND ez.zone_key IS NOT NULL
-    AND e.kind = 'grenade'
-    AND e.attacker <> ''
-    AND NOT is_bot_key(e.attacker)
-    AND e.weapon IN ('Molotov', 'Incendiary Grenade')
-  ) AS p
-  WHERE p.x IS NOT NULL AND p.y IS NOT NULL
-  AND (:round_from IS NULL OR p.round >= :round_from)
-  AND (:round_to IS NULL OR p.round <= :round_to)
-  AND (:steam_id IS NULL OR p.subject_key = :steam_id)
-  AND (:steam_ids IS NULL OR p.subject_key IN (SELECT value FROM json_each(:steam_ids)))
-  AND (:side_rounds IS NULL OR EXISTS (SELECT 1 FROM json_each(:side_rounds) AS sr
-    WHERE json_extract(sr.value, '$[0]') = p.match_id AND json_extract(sr.value, '$[1]') = p.round
-      AND json_extract(sr.value, '$[2]') = p.subject_key))
-  AND ((:z_min IS NULL AND :z_max IS NULL)
-    OR (p.z IS NOT NULL AND (:z_min IS NULL OR p.z >= :z_min) AND (:z_max IS NULL OR p.z < :z_max)))
-)
-SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
-UNION ALL
-SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim`,
-  decoy_thrown: `-- Decoy grenade thrown, by zone: the grenade throw (events kind grenade_throw) at the thrower's
--- own position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
--- subject '' row is the all-players fold.
-WITH hits AS (
+-- thrower; the subject '' row is the all-players fold.`,
+  decoy_thrown: `WITH hits AS (
   SELECT p.* FROM (
   SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
     m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
@@ -784,11 +781,11 @@ WITH hits AS (
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
 UNION ALL
-SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim`,
-  decoy_det: `-- Decoy grenade detonated, by zone: the grenade event (events kind grenade) at its detonation
--- position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
--- subject '' row is the all-players fold.
-WITH hits AS (
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Decoy grenade thrown, by zone: the grenade throw (events kind grenade_throw) at the thrower's
+-- own position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
+-- subject '' row is the all-players fold.`,
+  decoy_det: `WITH hits AS (
   SELECT p.* FROM (
   SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
     m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
@@ -820,11 +817,11 @@ WITH hits AS (
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
 UNION ALL
-SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim`,
-  kd: `-- K/D by zone: the kills statement divided by the deaths statement, per player and zone, with a
--- death floor of one (kills / max(deaths, 1)); a pair with neither a kill nor a death is NULL. The
--- all-players row divides the all-players totals the same way.
-WITH hk AS (
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Decoy grenade detonated, by zone: the grenade event (events kind grenade) at its detonation
+-- position, counted for the thrower's linkage (role attacker). The subject is the thrower; the
+-- subject '' row is the all-players fold.`,
+  kd: `WITH hk AS (
   SELECT p.* FROM (
   SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
     m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
@@ -900,12 +897,11 @@ SELECT dims.subject_key AS subject_key, dims.dim AS dim,
     ELSE 1.0 * COALESCE(k.value, 0) / MAX(COALESCE(d.value, 0), 1) END AS value
 FROM dims
 LEFT JOIN k ON k.subject_key = dims.subject_key AND k.dim = dims.dim
-LEFT JOIN d ON d.subject_key = dims.subject_key AND d.dim = dims.dim`,
-  presence: `-- Presence by zone: every linked event a player is party to (attacker or victim linkage), counted
--- per player and zone. Presence has no event population of its own (the raster is a sampled grid),
--- so this is the recorded-events footprint the linkages hold. The subject '' row is the all-
--- players fold.
-WITH hits AS (
+LEFT JOIN d ON d.subject_key = dims.subject_key AND d.dim = dims.dim
+-- K/D by zone: the kills statement divided by the deaths statement, per player and zone, with a
+-- death floor of one (kills / max(deaths, 1)); a pair with neither a kill nor a death is NULL. The
+-- all-players row divides the all-players totals the same way.`,
+  presence: `WITH hits AS (
   SELECT p.* FROM (
   SELECT ez.match_id AS match_id, e.round AS round, e.attacker AS subject_key,
     m.map || '|' || CAST(ez.zone_key AS TEXT) AS dim,
@@ -952,7 +948,11 @@ WITH hits AS (
 )
 SELECT h.subject_key AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.subject_key, h.dim
 UNION ALL
-SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim`,
+SELECT '' AS subject_key, h.dim AS dim, COUNT(*) AS value FROM hits AS h GROUP BY h.dim
+-- Presence by zone: every linked event a player is party to (attacker or victim linkage), counted
+-- per player and zone. Presence has no event population of its own (the raster is a sampled grid),
+-- so this is the recorded-events footprint the linkages hold. The subject '' row is the all-
+-- players fold.`,
 };
 
 // The built-in kinds' definitions as the sideloaded read takes them.
