@@ -205,16 +205,15 @@ type heatEventCand struct {
 	kind    string
 }
 
-// heatEventList is the one list read behind GetMapHeatmapEvents and
-// GetCareerHeatmapEvents. It walks the same rows the raster walks, admits
-// them with admitEventPoint (the raster's rule), keeps the rows whose point
-// is inside the box, and orders them by the app-wide match order. kd walks the
-// kill rows once and admits each as a kill and as a death. The result is one
-// page: offset rows skipped, at most limit returned, so a caller pages the
-// selection instead of losing the rows past the cap. Candidates are held in
-// a buffer trimmed to offset+limit, so memory is bounded by the page
-// position, not by the row count.
-func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilter, box HeatmapBBox, limit, offset int) (HeatmapEventList, error) {
+// heatEventList is the one list read behind GetMapHeatmapEvents, GetCareerHeatmapEvents and
+// GetMatchHeatmapEvents. Its rows are the built-in statement's rows (heatsql/<kind>.sql, the rows the
+// raster plots, kd the kills and deaths statements): heatStatementWalk admits each with the raster's
+// rule and keeps the rows whose point is inside the box (or in box.Zone). Candidates are sorted by the
+// app-wide match order, then round, tick and seq. The statement runs over the matches in chunks and the
+// candidates are held in a buffer trimmed to offset+limit, so memory is bounded by a chunk and the page
+// position, not by the row count. The page is then assembled into rich
+// rows with the shared enrichment (match fields, rosters, grenade pairing, stored zones).
+func heatEventList(st *store.Store, sc metrics.UserScope, matchIDs []int64, kind string, f HeatmapFilter, box HeatmapBBox, limit, offset int) (HeatmapEventList, error) {
 	if kind == "presence" || kind == heatmapKindComms {
 		return HeatmapEventList{}, errors.New(kind + " is a sample raster with no events; it has no event list")
 	}
@@ -272,12 +271,6 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 		return m[round][steamID]
 	}
 
-	kinds := []string{kind}
-	eventKind, _ := eventHeatmapKind(kind)
-	if kind == "kd" {
-		kinds = []string{"kills", "deaths"}
-		eventKind, _ = eventHeatmapKind("kills")
-	}
 	var buf []heatEventCand
 	trim := func() {
 		sort.SliceStable(buf, func(i, j int) bool { return heatEventLess(buf[i], buf[j]) })
@@ -285,31 +278,7 @@ func heatEventList(st *store.Store, matchIDs []int64, kind string, f HeatmapFilt
 			buf = buf[:keep]
 		}
 	}
-	err = st.ForEachEventsForMatches(models.EventFilter{Kind: eventKind, SteamID: f.SteamID}, ids, func(batch []store.MatchEventRow) error {
-		for _, mr := range batch {
-			for ki, k := range kinds {
-				row, x, y, ok := admitEventPoint(mr, k, f, sideAt)
-				if !ok {
-					continue
-				}
-				z := pointZ(row, k)
-				if box.Zone != nil {
-					if zoneOf.Resolve(x, y, z) != *box.Zone {
-						continue
-					}
-				} else if !box.contains(x, y) {
-					continue
-				}
-				out.Total++
-				buf = append(buf, heatEventCand{rank: rank[mr.MatchID], kindIdx: ki, mr: mr,
-					pt: HeatmapPoint{X: x, Y: y, Z: z}, kind: k})
-			}
-		}
-		if len(buf) > 2*keep {
-			trim()
-		}
-		return nil
-	})
+	err = heatStatementWalk(st, sc, ids, kind, f, box, zoneOf, rank, sideAt, &buf, &out.Total, keep, trim)
 	if err != nil {
 		return out, err
 	}
@@ -590,21 +559,12 @@ func (p grenadePairs) enrich(st *store.Store, r *HeatmapEventRow) error {
 	return nil
 }
 
-// pointZ is the Z of the point eventSample plots for a row under kind: the
-// attacker's Z on a kill whose attacker position is set, else the row's own.
-func pointZ(row models.EventRow, kind string) *float64 {
-	if kind == "kills" && row.AttackerPosX != nil && row.AttackerPosY != nil {
-		return row.AttackerPosZ
-	}
-	return row.PosZ
-}
-
 // heatZoneRole is the event_zones role the row's plotted point was stored
-// under — the role naming the SAME position admitEventPoint picked: a kill
+// under — the role naming the SAME position eventHeatPoint picked: a kill
 // plots the attacker's position (falling back to the event's own, the raster's
 // documented rule, which analytics.AttackerLinkPoint mirrors), deaths and
 // damage plot the victim's, and both grenade flavors plot the event's own
-// point under the thrower. kd walks its kills and its deaths rows, so its
+// point under the thrower. kd lists its kills and its deaths rows, so its
 // displayed position decides exactly as those kinds do. "" names no role (an
 // unrecognised kind): such a row carries no zone.
 func heatZoneRole(kind string) string {
@@ -753,7 +713,7 @@ func (s *MapService) GetMapHeatmapEvents(mapName, side, kind string, f HeatmapFi
 	if err != nil {
 		return HeatmapEventList{}, err
 	}
-	return heatEventList(s.st, ids, kind, f, box, limit, offset)
+	return heatEventList(s.st, metrics.UserScope{Kind: metrics.UserScopeMap, Map: mapName}, ids, kind, f, box, limit, offset)
 }
 
 // GetCareerHeatmapEvents lists the events inside a box of one career heatmap:
@@ -782,7 +742,7 @@ func (s *ProfileService) GetCareerHeatmapEvents(steamID, window, mapName, side, 
 	slices.Sort(ids)
 
 	f.SteamID = steamID
-	return heatEventList(s.st, ids, kind, f, box, limit, offset)
+	return heatEventList(s.st, metrics.UserScope{Kind: metrics.UserScopeCareer, SteamID: steamID, Window: window, Map: mapName, Side: side}, ids, kind, f, box, limit, offset)
 }
 
 // GetMatchHeatmapEvents lists the events inside a box of one match: the rows
@@ -799,5 +759,5 @@ func (s *MatchService) GetMatchHeatmapEvents(matchID int64, kind string, f Heatm
 	if !slices.Contains(ready, matchID) {
 		return HeatmapEventList{}, nil
 	}
-	return heatEventList(s.st, []int64{matchID}, kind, f, box, limit, offset)
+	return heatEventList(s.st, metrics.UserScope{Kind: metrics.UserScopeMatch, MatchID: matchID}, []int64{matchID}, kind, f, box, limit, offset)
 }

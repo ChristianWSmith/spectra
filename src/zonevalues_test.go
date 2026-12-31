@@ -241,7 +241,6 @@ func TestZoneValuesMatchStoredZoneMetrics(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	matchID := seedZoneValueMatch(t, st)
 	metrics.InstallReadGate(st)
-	as := newTestAnalytics(t, st)
 
 	for _, kind := range zoneValueKinds() {
 		t.Run(kind, func(t *testing.T) {
@@ -261,7 +260,7 @@ func TestZoneValuesMatchStoredZoneMetrics(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetMetricValuesForMatch(match_zone_all_%s): %v", kind, err)
 			}
-			rows, err := as.GetZoneValues(matchID, kind, zoneEmptyFilter())
+			rows, err := zoneMatchRows(t, st, matchID, kind, zoneEmptyFilter())
 			if err != nil {
 				t.Fatalf("GetZoneValues(%s): %v", kind, err)
 			}
@@ -302,10 +301,9 @@ func TestZoneValuesRoundRangeSelectsRounds(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	matchID := seedZoneValueMatch(t, st)
-	as := newTestAnalytics(t, st)
 
 	// Round 1 only: the round-2 kill (its own zone key) drops out.
-	rows, err := as.GetZoneValues(matchID, "kills", HeatmapFilter{RoundFrom: 1, RoundTo: 1})
+	rows, err := zoneMatchRows(t, st, matchID, "kills", HeatmapFilter{RoundFrom: 1, RoundTo: 1})
 	if err != nil {
 		t.Fatalf("GetZoneValues(rounds 1..1): %v", err)
 	}
@@ -316,7 +314,7 @@ func TestZoneValuesRoundRangeSelectsRounds(t *testing.T) {
 	})
 
 	// Round 2 only: just the second-round kill remains.
-	rows, err = as.GetZoneValues(matchID, "kills", HeatmapFilter{RoundFrom: 2, RoundTo: 2})
+	rows, err = zoneMatchRows(t, st, matchID, "kills", HeatmapFilter{RoundFrom: 2, RoundTo: 2})
 	if err != nil {
 		t.Fatalf("GetZoneValues(rounds 2..2): %v", err)
 	}
@@ -337,11 +335,10 @@ func TestZoneValuesTeamUsesStoredRoundSides(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	matchID := seedZoneValueMatch(t, st)
-	as := newTestAnalytics(t, st)
 
 	// ct: the round-1 kills by 100; 200's kill (t) and the unsided
 	// round-2 kill drop.
-	rows, err := as.GetZoneValues(matchID, "kills", HeatmapFilter{RoundFrom: -1, RoundTo: -1, Team: "ct"})
+	rows, err := zoneMatchRows(t, st, matchID, "kills", HeatmapFilter{RoundFrom: -1, RoundTo: -1, Team: "ct"})
 	if err != nil {
 		t.Fatalf("GetZoneValues(team ct): %v", err)
 	}
@@ -351,7 +348,7 @@ func TestZoneValuesTeamUsesStoredRoundSides(t *testing.T) {
 	})
 
 	// t: only 200's round-1 kill.
-	rows, err = as.GetZoneValues(matchID, "kills", HeatmapFilter{RoundFrom: -1, RoundTo: -1, Team: "t"})
+	rows, err = zoneMatchRows(t, st, matchID, "kills", HeatmapFilter{RoundFrom: -1, RoundTo: -1, Team: "t"})
 	if err != nil {
 		t.Fatalf("GetZoneValues(team t): %v", err)
 	}
@@ -363,7 +360,7 @@ func TestZoneValuesTeamUsesStoredRoundSides(t *testing.T) {
 	// deaths: the victims of round 1 on ct (100 dies twice there — once
 	// to 200, once to the bot); 200's death (t) and the unsided
 	// round-2 death drop.
-	rows, err = as.GetZoneValues(matchID, "deaths", HeatmapFilter{RoundFrom: -1, RoundTo: -1, Team: "ct"})
+	rows, err = zoneMatchRows(t, st, matchID, "deaths", HeatmapFilter{RoundFrom: -1, RoundTo: -1, Team: "ct"})
 	if err != nil {
 		t.Fatalf("GetZoneValues(deaths team ct): %v", err)
 	}
@@ -385,9 +382,8 @@ func TestZoneValuesPlayerFiltersAdmitCorrectly(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	matchID := seedZoneValueMatch(t, st)
-	as := newTestAnalytics(t, st)
 
-	rows, err := as.GetZoneValues(matchID, "kills", HeatmapFilter{RoundFrom: -1, RoundTo: -1, SteamID: "100"})
+	rows, err := zoneMatchRows(t, st, matchID, "kills", HeatmapFilter{RoundFrom: -1, RoundTo: -1, SteamID: "100"})
 	if err != nil {
 		t.Fatalf("GetZoneValues(steam 100): %v", err)
 	}
@@ -398,7 +394,7 @@ func TestZoneValuesPlayerFiltersAdmitCorrectly(t *testing.T) {
 		"\x00de_test|1":    pf(1),
 	})
 
-	rows, err = as.GetZoneValues(matchID, "kills",
+	rows, err = zoneMatchRows(t, st, matchID, "kills",
 		HeatmapFilter{RoundFrom: -1, RoundTo: -1, SteamIDs: []string{"100", "200"}})
 	if err != nil {
 		t.Fatalf("GetZoneValues(steam ids): %v", err)
@@ -412,7 +408,7 @@ func TestZoneValuesPlayerFiltersAdmitCorrectly(t *testing.T) {
 	})
 
 	// An empty non-nil roster admits nobody (the heatmap's contract).
-	rows, err = as.GetZoneValues(matchID, "kills",
+	rows, err = zoneMatchRows(t, st, matchID, "kills",
 		HeatmapFilter{RoundFrom: -1, RoundTo: -1, SteamIDs: []string{}})
 	if err != nil {
 		t.Fatalf("GetZoneValues(empty roster): %v", err)
@@ -424,7 +420,7 @@ func TestZoneValuesPlayerFiltersAdmitCorrectly(t *testing.T) {
 	// The roster admits bots (bots-inclusive, as the heatmap's teamIdsFor
 	// does) but the zone population is the seeds' humans-only one, so a
 	// bot's own figure never exists — no fabricated row, no error.
-	rows, err = as.GetZoneValues(matchID, "kills",
+	rows, err = zoneMatchRows(t, st, matchID, "kills",
 		HeatmapFilter{RoundFrom: -1, RoundTo: -1, SteamID: botSteamID()})
 	if err != nil {
 		t.Fatalf("GetZoneValues(steam bot): %v", err)
@@ -446,13 +442,12 @@ func TestZoneValuesZBandFiltersEventHeight(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	matchID := seedZoneValueMatch(t, st)
-	as := newTestAnalytics(t, st)
 
 	lo, hi := 10.0, 20.0
 	band := func(includeUnknown bool) HeatmapFilter {
 		return HeatmapFilter{RoundFrom: -1, RoundTo: -1, ZMin: &lo, ZMax: &hi, IncludeUnknownZ: includeUnknown}
 	}
-	rows, err := as.GetZoneValues(matchID, "kills", band(false))
+	rows, err := zoneMatchRows(t, st, matchID, "kills", band(false))
 	if err != nil {
 		t.Fatalf("GetZoneValues(kills band): %v", err)
 	}
@@ -462,7 +457,7 @@ func TestZoneValuesZBandFiltersEventHeight(t *testing.T) {
 
 	inLo, inHi := 0.0, 10.0
 	inBand := HeatmapFilter{RoundFrom: -1, RoundTo: -1, ZMin: &inLo, ZMax: &inHi}
-	rows, err = as.GetZoneValues(matchID, "kills", inBand)
+	rows, err = zoneMatchRows(t, st, matchID, "kills", inBand)
 	if err != nil {
 		t.Fatalf("GetZoneValues(kills in band): %v", err)
 	}
@@ -475,7 +470,7 @@ func TestZoneValuesZBandFiltersEventHeight(t *testing.T) {
 	})
 
 	// The HE detonation carries no Z: a band drops it…
-	rows, err = as.GetZoneValues(matchID, "he_det", inBand)
+	rows, err = zoneMatchRows(t, st, matchID, "he_det", inBand)
 	if err != nil {
 		t.Fatalf("GetZoneValues(he_det band): %v", err)
 	}
@@ -484,7 +479,7 @@ func TestZoneValuesZBandFiltersEventHeight(t *testing.T) {
 	}
 	// …unless the band admits unknown heights (the frontend's layer-0
 	// spelling).
-	rows, err = as.GetZoneValues(matchID, "he_det", HeatmapFilter{
+	rows, err = zoneMatchRows(t, st, matchID, "he_det", HeatmapFilter{
 		RoundFrom: -1, RoundTo: -1, ZMin: &lo, ZMax: &hi, IncludeUnknownZ: true})
 	if err != nil {
 		t.Fatalf("GetZoneValues(he_det unknown z): %v", err)
@@ -505,15 +500,14 @@ func TestZoneValuesRejectUnknownKind(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	matchID := seedZoneValueMatch(t, st)
-	as := newTestAnalytics(t, st)
 
-	if _, err := as.GetZoneValues(matchID, "bogus", zoneEmptyFilter()); err == nil {
+	if _, err := zoneMatchRows(t, st, matchID, "bogus", zoneEmptyFilter()); err == nil {
 		t.Fatal("unknown kind: err = nil, want the unknown-zone-type error")
 	}
-	if _, err := as.GetZoneValues(matchID, "kd", zoneEmptyFilter()); err != nil {
+	if _, err := zoneMatchRows(t, st, matchID, "kd", zoneEmptyFilter()); err != nil {
 		t.Errorf("kd: %v, want the composed fold", err)
 	}
-	if _, err := as.GetZoneValues(matchID, "presence", zoneEmptyFilter()); err != nil {
+	if _, err := zoneMatchRows(t, st, matchID, "presence", zoneEmptyFilter()); err != nil {
 		t.Errorf("presence: %v, want the recorded-events population", err)
 	}
 }
@@ -605,9 +599,8 @@ func TestCareerZoneValuesPoolMatchesProfileScope(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	seedZonePoolFixtures(t, st)
 	metrics.InstallReadGate(st)
-	ps := &ProfileService{st: st}
 
-	rows, err := ps.GetCareerZoneValues("100", "de_test", "kills", zoneEmptyFilter())
+	rows, err := zoneCareerRows(t, st, "100", "de_test", "kills", zoneEmptyFilter())
 	if err != nil {
 		t.Fatalf("GetCareerZoneValues(de_test): %v", err)
 	}
@@ -620,7 +613,7 @@ func TestCareerZoneValuesPoolMatchesProfileScope(t *testing.T) {
 
 	// 'all' adds the other map's match; the not-ready match (key 2) and
 	// the match 100 did not play (key 4) never enter the scope.
-	rows, err = ps.GetCareerZoneValues("100", "all", "kills", zoneEmptyFilter())
+	rows, err = zoneCareerRows(t, st, "100", "all", "kills", zoneEmptyFilter())
 	if err != nil {
 		t.Fatalf("GetCareerZoneValues(all): %v", err)
 	}
@@ -641,7 +634,7 @@ func TestCareerZoneValuesPoolMatchesProfileScope(t *testing.T) {
 
 	// The side-at-round filter resolves each match's own samples: every
 	// fixture's attacker is ct, so a t filter serves nothing.
-	rows, err = ps.GetCareerZoneValues("100", "de_test", "kills",
+	rows, err = zoneCareerRows(t, st, "100", "de_test", "kills",
 		HeatmapFilter{RoundFrom: -1, RoundTo: -1, Team: "t"})
 	if err != nil {
 		t.Fatalf("GetCareerZoneValues(team t): %v", err)
@@ -663,9 +656,8 @@ func TestMapZoneValuesPoolMatchesReadyMapMatches(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	seedZonePoolFixtures(t, st)
-	ms := &MapService{st: st}
 
-	rows, err := ms.GetMapZoneValues("de_test", "kills", zoneEmptyFilter())
+	rows, err := zoneMapRows(t, st, "de_test", "kills", zoneEmptyFilter())
 	if err != nil {
 		t.Fatalf("GetMapZoneValues(de_test): %v", err)
 	}
@@ -678,7 +670,7 @@ func TestMapZoneValuesPoolMatchesReadyMapMatches(t *testing.T) {
 		"\x00de_test|4":    pf(1),
 	})
 
-	rows, err = ms.GetMapZoneValues("de_other", "kills", zoneEmptyFilter())
+	rows, err = zoneMapRows(t, st, "de_other", "kills", zoneEmptyFilter())
 	if err != nil {
 		t.Fatalf("GetMapZoneValues(de_other): %v", err)
 	}
@@ -688,7 +680,7 @@ func TestMapZoneValuesPoolMatchesReadyMapMatches(t *testing.T) {
 	})
 
 	// Side-at-round on the map pool: every fixture's attacker is ct.
-	rows, err = ms.GetMapZoneValues("de_test", "kills",
+	rows, err = zoneMapRows(t, st, "de_test", "kills",
 		HeatmapFilter{RoundFrom: -1, RoundTo: -1, Team: "t"})
 	if err != nil {
 		t.Fatalf("GetMapZoneValues(team t): %v", err)
@@ -697,7 +689,7 @@ func TestMapZoneValuesPoolMatchesReadyMapMatches(t *testing.T) {
 		t.Errorf("map team t rows = %v, want none", rows)
 	}
 
-	if _, err := ms.GetMapZoneValues("workshop/5/de_x", "kills", zoneEmptyFilter()); err == nil {
+	if _, err := zoneMapRows(t, st, "workshop/5/de_x", "kills", zoneEmptyFilter()); err == nil {
 		t.Fatal("workshop id: err = nil, want the not-a-map-id error")
 	}
 }
