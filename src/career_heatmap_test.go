@@ -19,7 +19,7 @@ import (
 // seedCareerMatch stores one more match (map de_test, players 100/200 on
 // ct/t, one counted round) into an open store. sha keeps each match's
 // import key distinct.
-func seedCareerMatch(t *testing.T, st *store.Store, sha string, events []models.Event) int64 {
+func seedCareerMatch(t testing.TB, st *store.Store, sha string, events []models.Event) int64 {
 	t.Helper()
 	return seedCareerMatchWith(t, st, sha, events,
 		[]models.Round{{Number: 1, Winner: "ct", StartTick: 0, EndTick: 1000}}, models.VoiceAbsent)
@@ -27,7 +27,7 @@ func seedCareerMatch(t *testing.T, st *store.Store, sha string, events []models.
 
 // seedCareerMatchWith is seedCareerMatch with the match's rounds and voice
 // status given (the voice raster reads both).
-func seedCareerMatchWith(t *testing.T, st *store.Store, sha string, events []models.Event,
+func seedCareerMatchWith(t testing.TB, st *store.Store, sha string, events []models.Event,
 	rounds []models.Round, voice string) int64 {
 	t.Helper()
 	id, err := st.CreateMatchRow("/d-"+sha+".dem", sha, 1)
