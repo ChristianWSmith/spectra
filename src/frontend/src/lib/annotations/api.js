@@ -6,6 +6,7 @@ import {
   saveAnnotationRecord,
   deleteAnnotationRecord,
   deleteAnnotationDocument as removeAnnotationDocument,
+  deleteOtherAnnotationDocument as removeOtherAnnotationDocument,
   exportAnnotationBundle as writeAnnotationBundle,
   saveFile,
   getAnnotatorIdentity as readAnnotatorIdentity,
@@ -14,8 +15,9 @@ import {
 } from '../services.js';
 import { MarkError, encodeMarks } from './marks.js';
 
-// getMatchAnnotations resolves to { document, records }: the signed-in install's document on the
-// match (null when none exists yet) and its records in order. A record's marks are JSON text
+// getMatchAnnotations resolves to { document, records, others }: the signed-in install's document
+// on the match (null when none exists yet) and its records in order, and the other annotators'
+// sets on the same demo ({ document, records }, read-only). A record's marks are JSON text
 // (parseMarks reads it).
 export function getMatchAnnotations(matchId) {
   return readMatchAnnotations(matchId);
@@ -83,6 +85,12 @@ export async function exportBundle(matchId, defaultName = 'spectra-notes.spectra
 // deleteDocument removes the whole document (every record) on the match.
 export function deleteDocument(matchId) {
   return removeAnnotationDocument(matchId);
+}
+
+// deleteOtherDocument removes another annotator's set on the match (every record of it). The
+// service refuses the signed-in install's own UUID, so this never reaches the own document.
+export function deleteOtherDocument(matchId, annotatorUuid) {
+  return removeOtherAnnotationDocument(matchId, annotatorUuid);
 }
 
 // onAnnotationsChanged calls back with { matchIds } after a save or a delete: the matches whose

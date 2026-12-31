@@ -1,7 +1,10 @@
 <script>
   // The replay's notes panel: the match's notes in tick order, one row per note with its moment,
-  // the first lines of its text and a marks count. A paused replay that rests on a note shows that
-  // note in full (Replay draws its marks). Add, edit and delete write through lib/annotations/api.js.
+  // the first lines of its text and a marks count. Another annotator's notes (imported from a
+  // bundle) are in the same list, labelled with their nickname and read-only: they have no edit,
+  // draw or add, and their whole set is removed by one action in the list's head. A paused replay
+  // that rests on a note shows that note in full (Replay draws its marks). Add, edit and delete of
+  // this install's notes write through lib/annotations/api.js.
   // The editor is bound to the moment it opened on and to its draft (drafts.js), which the session
   // keeps per match: a save clears the draft it wrote, whichever panel is showing it.
   import ConfirmDialog from './ConfirmDialog.svelte';
@@ -9,8 +12,8 @@
   import MarkIcon from './MarkIcon.svelte';
   import { annotations as A, fill } from '../strings/index.js';
   import * as S from '../strings/index.js';
-  import { annotationTemplates as T } from '../strings/annotations.js';
-  import { saveRecord, deleteRecord, getAnnotatorIdentity, setAnnotatorNickname, uploadImage, imageUrl, exportBundle } from '../annotations/api.js';
+  import { annotationTemplates as T, annotationBundles as B } from '../strings/annotations.js';
+  import { saveRecord, deleteRecord, deleteOtherDocument, getAnnotatorIdentity, setAnnotatorNickname, uploadImage, imageUrl, exportBundle } from '../annotations/api.js';
   import { parseMarks } from '../annotations/marks.js';
   import { compareRecords, isNicknameRequired, refusalText } from '../annotations/records.js';
   import {
@@ -78,10 +81,13 @@
   const SHAPE_TOOLS = ['line', 'arrow', 'number', 'letter', 'cross', 'triangle', 'square', 'circle'];
   const COLOUR_TEXT = { c1: A.colourC1, c2: A.colourC2, c3: A.colourC3, c4: A.colourC4, c5: A.colourC5, c6: A.colourC6 };
 
+  // records: every annotator's notes in order. own: this install's, the only ones the editor, the
+  // export and the Add choice act on.
   const records = $derived(notes.records);
-  // The export is offered for a loaded note list; with none, the panel says why it is off.
-  const exportReady = $derived(notes.status === 'ready' && !notes.unidentified && records.length > 0);
-  const exportReason = $derived(notes.status === 'ready' && !notes.unidentified && !records.length ? A.noNotes : '');
+  const own = $derived(notes.own);
+  // The export is offered for a loaded list of this install's notes; with none, the panel says why it is off.
+  const exportReady = $derived(notes.status === 'ready' && !notes.unidentified && own.length > 0);
+  const exportReason = $derived(notes.status === 'ready' && !notes.unidentified && !own.length ? A.noNotes : '');
   const restingIds = $derived(new Set(resting.map((r) => r.id)));
 
   // A draft the session kept for this match comes back as the open editor, locked while its save
@@ -143,10 +149,16 @@
     return momentText(rounds, t, tickRate);
   }
 
-  // The notes on the playhead's frame, read from the props at the moment of the call: the same
-  // frame rule as the resting notes, so Add and Edit see every note the paused replay rests on.
+  // The notes of this install on the playhead's frame, read from the props at the moment of the
+  // call: the same frame rule as the resting notes, so Add and Edit see every note of ours the
+  // paused replay rests on. Another annotator's note on the frame does not make it "a note here".
   function notesOnMoment() {
-    return restingRecords(records, ticks, frame, false);
+    return restingRecords(own, ticks, frame, false);
+  }
+
+  // nameOf is the label of an annotator: the nickname, or the unnamed copy when there is none.
+  function nameOf(annotator) {
+    return annotator?.nickname || B.unnamed;
   }
 
   function marksCount(r) {
@@ -176,6 +188,7 @@
   }
 
   function openEdit(r) {
+    if (r.foreign) return;
     choice = false;
     const key = newDraftKey();
     editor = { key, id: r.id, tick: r.tick, text: r.commentary || '', images: imagesOf(r), busy: false, error: '', askNick: false };
@@ -328,6 +341,25 @@
     }
   }
 
+  // removeOthers deletes another annotator's whole set on this match, after the confirm.
+  async function removeOthers(set) {
+    const name = nameOf(set.annotator);
+    const ok = await confirmDlg?.ask({
+      title: A.othersDeleteTitle,
+      message: fill(T.othersDeleteMessage, { name }),
+      confirmLabel: A.othersDelete,
+      danger: true,
+    });
+    if (!ok) return;
+    actionError = '';
+    try {
+      await deleteOtherDocument(matchId, set.annotator.uuid);
+      notes.reload();
+    } catch (err) {
+      actionError = refusalText(err, A.deleteFailed);
+    }
+  }
+
   async function remove(r) {
     const ok = await confirmDlg?.ask({
       title: A.deleteTitle,
@@ -346,7 +378,7 @@
     }
   }
 
-  // onExport writes the notes to a file the owner picks. Only saved notes are in the bundle.
+  // onExport writes this install's notes to a file the owner picks. Only saved notes of ours are in the bundle.
   async function onExport() {
     if (!exportReady || exporting) return;
     exporting = true;
@@ -563,6 +595,20 @@
   {/if}
 
   {#if actionError}<p class="error" role="alert">{actionError}</p>{/if}
+  {#if notes.status === 'ready' && !notes.unidentified && notes.foreignSets.length}
+    <ul class="notes-others" aria-label={A.othersLabel}>
+      {#each notes.foreignSets as set (set.annotator.uuid)}
+        <li class="notes-other">
+          <span class="note-by">{fill(T.othersHeading, { name: nameOf(set.annotator) })}</span>
+          <span class="muted">{fill(T.othersCount, { n: set.count })}</span>
+          <span class="spacer"></span>
+          <button class="btn small ghost" aria-label={A.othersDelete} title={A.othersDelete} onclick={() => removeOthers(set)}>
+            <span class="codicon codicon-trash" aria-hidden="true"></span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
   <div class="notes-body">
     {#if notes.status === 'loading'}
       <p class="muted" role="status">{A.loading}</p>
@@ -575,13 +621,16 @@
     {:else}
       <ol class="notes-list" bind:this={listEl}>
         {#each records as r (r.id)}
-          <li class={["note-item", { active: restingIds.has(r.id) }]} data-note-id={r.id}>
+          <li class={["note-item", { active: restingIds.has(r.id), foreign: r.foreign }]} data-note-id={r.id}>
             <button
               class="note-select"
               aria-current={restingIds.has(r.id) ? 'true' : undefined}
               onclick={() => onSeek?.(r.tick)}
             >
               <span class="note-moment mono">{momentLabel(r.tick)}</span>
+              {#if r.foreign}
+                <span class="note-by">{fill(T.from, { name: nameOf(r.annotator) })}</span>
+              {/if}
               {#if restingIds.has(r.id)}
                 <span class="note-full">{r.commentary || wordless(r)}</span>
               {:else}
@@ -615,14 +664,16 @@
                 {/each}
               </span>
             {/if}
-            <span class="note-actions">
-              <button class="btn small ghost" aria-label={A.editNote} title={A.editNote} disabled={!!editor} onclick={() => openEdit(r)}>
-                <span class="codicon codicon-pencil" aria-hidden="true"></span>
-              </button>
-              <button class="btn small ghost" aria-label={A.deleteNote} title={A.deleteNote} onclick={() => remove(r)}>
-                <span class="codicon codicon-trash" aria-hidden="true"></span>
-              </button>
-            </span>
+            {#if !r.foreign}
+              <span class="note-actions">
+                <button class="btn small ghost" aria-label={A.editNote} title={A.editNote} disabled={!!editor} onclick={() => openEdit(r)}>
+                  <span class="codicon codicon-pencil" aria-hidden="true"></span>
+                </button>
+                <button class="btn small ghost" aria-label={A.deleteNote} title={A.deleteNote} onclick={() => remove(r)}>
+                  <span class="codicon codicon-trash" aria-hidden="true"></span>
+                </button>
+              </span>
+            {/if}
           </li>
         {/each}
       </ol>

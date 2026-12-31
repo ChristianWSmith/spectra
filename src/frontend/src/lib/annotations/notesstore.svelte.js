@@ -5,11 +5,19 @@ import { getMatchAnnotations, onAnnotationsChanged } from './api.js';
 import { compareRecords, refusalCode, refusalText } from './records.js';
 import { annotations } from '../strings/annotations.js';
 
-// createNotes(matchId) → { records, status, error, unidentified, reload(), destroy() }.
+// Every record the store holds carries its annotator: `annotator` = { uuid, nickname, local }, and
+// `foreign` is true for another annotator's note (read-only: no edit, no draw, no add to it).
+// `records` is every annotator's notes on the match in the store's order; `own` is this install's
+// alone (the export and its length estimate); `foreignSets` lists the other annotators' sets, one
+// per UUID, so two bundles that share a nickname stay two sets.
+//
+// createNotes(matchId) → { records, own, foreignSets, status, error, unidentified, reload(), destroy() }.
 // status: 'loading' | 'ready' | 'error'. A refusal match_unidentified sets unidentified (the match
 // cannot hold notes); any other failure is status 'error' with its player-facing text.
 export function createNotes(matchId) {
   let records = $state([]);
+  let own = $state([]);
+  let foreignSets = $state([]);
   let status = $state('loading');
   let error = $state('');
   let unidentified = $state(false);
@@ -21,7 +29,16 @@ export function createNotes(matchId) {
     try {
       const res = await getMatchAnnotations(matchId);
       if (!alive || my !== seq) return;
-      records = (res?.records ?? []).slice().sort(compareRecords);
+      const me = res?.document?.annotatorUuid ?? '';
+      const meNick = res?.document?.annotatorNickname ?? '';
+      const ownList = (res?.records ?? []).map((r) => ({ ...r, foreign: false, annotator: { uuid: me, nickname: meNick, local: true } }));
+      const sets = (res?.others ?? []).map((set) => {
+        const annotator = { uuid: set.document.annotatorUuid, nickname: set.document.annotatorNickname, local: false };
+        return { annotator, count: set.records.length, records: set.records.map((r) => ({ ...r, foreign: true, annotator })) };
+      });
+      own = ownList.slice().sort(compareRecords);
+      foreignSets = sets.map(({ annotator, count }) => ({ annotator, count }));
+      records = [...ownList, ...sets.flatMap((s) => s.records)].sort(compareRecords);
       unidentified = false;
       error = '';
       status = 'ready';
@@ -42,6 +59,12 @@ export function createNotes(matchId) {
   return {
     get records() {
       return records;
+    },
+    get own() {
+      return own;
+    },
+    get foreignSets() {
+      return foreignSets;
     },
     get status() {
       return status;

@@ -50,6 +50,7 @@ export const AnnotationService = {
   SaveAnnotationRecord: rec('SaveAnnotationRecord'),
   DeleteAnnotationRecord: rec('DeleteAnnotationRecord'),
   DeleteAnnotationDocument: rec('DeleteAnnotationDocument'),
+  DeleteOtherAnnotationDocument: rec('DeleteOtherAnnotationDocument'),
   ExportBundle: rec('ExportBundle'),
 };
 export const MetricsService = {
