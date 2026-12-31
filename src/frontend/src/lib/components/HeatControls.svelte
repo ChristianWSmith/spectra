@@ -1,6 +1,8 @@
 <script>
   import * as S from '../strings/index.js';
-  import { heatKindLabel, sideloadControls } from '../heatkinds.js';
+  import { untrack } from 'svelte';
+  import { heatKindLabel, sideloadControls, sideloadDef, sideloadId } from '../heatkinds.js';
+  import { getUserZoneFilters } from '../services.js';
   import { roundScoreAt, roundScoreLabel } from '../rounds.js';
   import { KIND_GROUPS, heatDefaults } from '../heatmapshared.js';
 
@@ -40,7 +42,10 @@
   //   layers        the pack's radar panels (empty until a pack loads): the
   //                 floor select shows only for a genuinely multi-floor pack
   //   kinds         the sideloaded kinds the view declares (the same config the read takes, see
-  //                 heatkinds.js sideloadDef): listed under kindsLabel, with their own labels
+  //                 heatkinds.js sideloadDef): listed under kindsLabel, with their own labels.
+  //                 A zones kind ({ id, label, kind: 'zones', sql, events? }) shows only the filters
+  //                 its statements read (the filter binds, services.js getUserZoneFilters); a
+  //                 heatmap kind shows them all, as the raster applies them itself.
   //   kindsLabel    the selector group the sideloaded kinds are listed under
   //   extraControls a snippet rendered as the first field of the group (the
   //                 Profile map select); absent on the Match card
@@ -74,6 +79,37 @@
   // "all floors" option).
   const showLayers = $derived(layers.length >= 2);
   const sideload = $derived(sideloadControls(kinds, kindsLabel));
+
+  // The filter binds each zones kind reads, by selector id (the Go gate's answer). A kind not yet
+  // answered shows no filter until its answer lands, so a field never appears for a bind the
+  // statement does not read.
+  let zoneBinds = $state({});
+  $effect(() => {
+    let live = true;
+    for (const k of kinds) {
+      if (k.kind !== 'zones') continue;
+      const id = sideloadId(k.id);
+      getUserZoneFilters(sideloadDef(k, {}))
+        .then((b) => {
+          if (live) zoneBinds = { ...untrack(() => zoneBinds), [id]: b ?? [] };
+        })
+        .catch(() => {
+          if (live) zoneBinds = { ...untrack(() => zoneBinds), [id]: [] };
+        });
+    }
+    return () => {
+      live = false;
+    };
+  });
+  // honoured is the selected zones kind's filter binds, or null for every other kind (all filters).
+  const honoured = $derived(kind in zoneBinds ? zoneBinds[kind] : null);
+  const has = (bind) => honoured === null || honoured.includes(bind);
+  const showSide = $derived(has(':side_rounds'));
+  const showTeamField = $derived(showTeam && has(':steam_ids'));
+  const showPlayerField = $derived(showPlayer && has(':steam_id'));
+  const showFrom = $derived(showRoundRange && has(':round_from'));
+  const showTo = $derived(showRoundRange && has(':round_to'));
+  const showFloor = $derived(showLayers && (has(':z_min') || has(':z_max')));
 </script>
 
 <div class="heat-head">
@@ -94,6 +130,7 @@
           {/each}
         </select>
       </div>
+      {#if showSide}
       <div class="heat-field">
         <!-- The selector is SIDE-AT-ROUND (the exact freeze-end sample via
              GetRoundPlayerSides) — relabelled to Side at round (R3). The option
@@ -106,10 +143,11 @@
           <option value="t">{S.match.sideT}</option>
         </select>
       </div>
+      {/if}
     </div>
-    {#if showTeam || showPlayer}
+    {#if showTeamField || showPlayerField}
     <div class="heat-row">
-      {#if showTeam}
+      {#if showTeamField}
       <div class="heat-field">
         <!-- The TEAM filter (CR-072): a team is its FINAL side, whatever
              side the players held at a round. Independent of Side and
@@ -123,7 +161,7 @@
         </select>
       </div>
       {/if}
-      {#if showPlayer}
+      {#if showPlayerField}
       <div class="heat-field">
         <label class="field-label" for="heat-player">{S.heatmaps.playerLabel}</label>
         <select class="input" id="heat-player" bind:value={player}>
@@ -136,8 +174,9 @@
       {/if}
     </div>
     {/if}
-    {#if showRoundRange}
+    {#if showFrom || showTo}
     <div class="heat-row">
+      {#if showFrom}
       <div class="heat-field">
         <label class="field-label" for="heat-from">{S.heatmaps.roundsFrom}</label>
         <select class="input" id="heat-from" bind:value={roundFrom}>
@@ -147,6 +186,8 @@
           {/each}
         </select>
       </div>
+      {/if}
+      {#if showTo}
       <div class="heat-field">
         <label class="field-label" for="heat-to">{S.heatmaps.roundsTo}</label>
         <select class="input" id="heat-to" bind:value={roundTo}>
@@ -156,14 +197,15 @@
           {/each}
         </select>
       </div>
+      {/if}
     </div>
     {/if}
     <!-- The floor/zones row shows nothing before a map is picked (no pack →
          no floors, and the zones checkbox is a map's own): the empty row
          would consume a gap inside the opaque controls box. -->
-    {#if showLayers || showMap}
+    {#if showFloor || showMap}
     <div class="heat-row">
-      {#if showLayers}
+      {#if showFloor}
       <!-- Multi-floor pack only (see showLayers): the pack's own panels,
            default first, named as the pack names them. Switching flips the
            RADAR immediately; it is drawn again on Regenerate. -->

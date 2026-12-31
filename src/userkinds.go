@@ -39,6 +39,9 @@ type UserKindDef struct {
 	// Params are the values of the named binds the statements read (:name). A component's own
 	// selectors supply them; every statement's bind must be :match_id or one of these names.
 	Params map[string]any `json:"params"`
+	// Events is a zones kind's optional events statement: the rows a zone's list shows, read
+	// with the zones' filter binds. Empty for a heatmap kind and for a zones kind without a list.
+	Events string `json:"events"`
 }
 
 // validUserKind refuses a definition the runs cannot take, before any statement runs.
@@ -52,6 +55,9 @@ func validUserKind(def UserKindDef) error {
 			return errors.New("a zones kind is one statement; it can't be polar")
 		}
 	case UserKindHeatmap:
+		if def.Events != "" {
+			return errors.New("only a zones kind has an events statement")
+		}
 		if !def.Polar {
 			if def.Negative != "" || def.PositiveLabel != "" || def.NegativeLabel != "" {
 				return errors.New("a single-source heatmap has one statement and no labels")
@@ -123,10 +129,10 @@ func (s *UserKindService) GetUserHeatmap(sc metrics.UserScope, def UserKindDef, 
 }
 
 // GetUserZoneValues returns a zones kind's per-zone rows for a scope, as the zones views read
-// them: the statement runs once for the whole scope, with the scope's binds, and its rows are
-// returned as they are (a multi-match scope is never summed or averaged here). The zone views'
-// live filters do not apply to a user kind.
-func (s *UserKindService) GetUserZoneValues(sc metrics.UserScope, def UserKindDef) ([]ZoneValue, error) {
+// them: the statement runs once for the whole scope, with the scope's binds and the view's filter
+// binds (f, as userFilter takes it), and its rows are returned as they are (a multi-match scope is
+// never summed or averaged here).
+func (s *UserKindService) GetUserZoneValues(sc metrics.UserScope, def UserKindDef, f HeatmapFilter) ([]ZoneValue, error) {
 	if def.Kind != UserKindZones {
 		return nil, fmt.Errorf("user kind %q is not a zones kind", def.Kind)
 	}
@@ -146,7 +152,14 @@ func (s *UserKindService) GetUserZoneValues(sc metrics.UserScope, def UserKindDe
 	if err := s.gateAll(ctx, sc, ids, def); err != nil {
 		return nil, err
 	}
-	rows, err := metrics.RunUserZones(ctx, s.st, def.Positive, sc, ids, def.Params)
+	if sc.Kind == metrics.UserScopeCareer {
+		f.SteamID = sc.SteamID
+	}
+	uf, err := s.userFilter(sc, ids, f)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := metrics.RunUserZones(ctx, s.st, def.Positive, sc, ids, def.Params, uf)
 	if err != nil {
 		return nil, err
 	}

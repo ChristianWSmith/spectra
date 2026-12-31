@@ -1,7 +1,6 @@
 package main
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/metrics"
@@ -35,7 +34,7 @@ func TestUserKindMatchIDsAreTheBuiltInSet(t *testing.T) {
 			t.Fatalf("window %s: ReadProfileScopeMatchIDs: %v", window, err)
 		}
 		// Each fixture match holds exactly one kill by subject 100, so the count is the set's size.
-		rows, err := us.GetUserZoneValues(career, UserKindDef{Kind: UserKindZones, Positive: userZonesByMatchIDs})
+		rows, err := us.GetUserZoneValues(career, UserKindDef{Kind: UserKindZones, Positive: userZonesByMatchIDs}, noFilter)
 		if err != nil {
 			t.Fatalf("window %s: GetUserZoneValues: %v", window, err)
 		}
@@ -57,14 +56,14 @@ func TestUserKindMatchIDsAreTheBuiltInSet(t *testing.T) {
 		t.Fatalf("ReadyMatchIDsForMap: %v", err)
 	}
 	rows, err := us.GetUserZoneValues(mapScope, UserKindDef{Kind: UserKindZones, Positive: userZonesByMatchIDs,
-		Params: map[string]any{}})
-	if err == nil || !strings.Contains(err.Error(), "steam_id") {
-		t.Fatalf("map zones with :steam_id: err = %v, want a refusal naming :steam_id (rows %+v)", err, rows)
+		Params: map[string]any{}}, noFilter)
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("map zones with :steam_id, no player set: err = %v rows %+v, want the statement to run with the player bind NULL", err, rows)
 	}
 	mapZones := `SELECT attacker AS subject_key, 'de_test|A' AS dim, COUNT(*) AS value
 		FROM events WHERE kind = 'kill' AND attacker <> ''
 		AND match_id IN (SELECT value FROM json_each(:match_ids)) GROUP BY attacker`
-	rows, err = us.GetUserZoneValues(mapScope, UserKindDef{Kind: UserKindZones, Positive: mapZones})
+	rows, err = us.GetUserZoneValues(mapScope, UserKindDef{Kind: UserKindZones, Positive: mapZones}, noFilter)
 	if err != nil {
 		t.Fatalf("map zones: %v", err)
 	}

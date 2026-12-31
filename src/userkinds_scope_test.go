@@ -91,7 +91,7 @@ func TestUserKindCareerScopeZones(t *testing.T) {
 	kills := UserKindDef{Kind: UserKindZones,
 		Positive: `SELECT attacker AS subject_key, 'de_test|A' AS dim, COUNT(*) AS value
 			FROM events WHERE kind = 'kill' AND attacker = :steam_id GROUP BY attacker`}
-	rows, err := us.GetUserZoneValues(career, kills)
+	rows, err := us.GetUserZoneValues(career, kills, noFilter)
 	if err != nil {
 		t.Fatalf("GetUserZoneValues: %v", err)
 	}
@@ -101,12 +101,12 @@ func TestUserKindCareerScopeZones(t *testing.T) {
 	perMatch := UserKindDef{Kind: UserKindZones,
 		Positive: `SELECT attacker AS subject_key, 'de_test|A' AS dim, COUNT(*) AS value
 			FROM events WHERE match_id = :match_id AND kind = 'kill' GROUP BY attacker`}
-	if _, err := us.GetUserZoneValues(career, perMatch); err == nil || !strings.Contains(err.Error(), ":match_id") {
+	if _, err := us.GetUserZoneValues(career, perMatch, noFilter); err == nil || !strings.Contains(err.Error(), ":match_id") {
 		t.Fatalf("a career zones statement binding :match_id: err = %v, want a refusal naming it", err)
 	}
 	steamParam := kills
 	steamParam.Params = map[string]any{"steam_id": "100"}
-	if _, err := us.GetUserZoneValues(career, steamParam); err == nil || !strings.Contains(err.Error(), "steam_id") {
+	if _, err := us.GetUserZoneValues(career, steamParam, noFilter); err == nil || !strings.Contains(err.Error(), "steam_id") {
 		t.Fatalf("a param named like a scope bind: err = %v, want a refusal", err)
 	}
 }
@@ -136,16 +136,19 @@ func TestUserKindMapScope(t *testing.T) {
 	zones := UserKindDef{Kind: UserKindZones,
 		Positive: `SELECT attacker AS subject_key, 'de_test|A' AS dim, COUNT(*) AS value
 			FROM events WHERE kind = 'kill' AND attacker <> '' AND :map_name = 'de_test' GROUP BY attacker`}
-	rows, err := us.GetUserZoneValues(mapScope, zones)
+	rows, err := us.GetUserZoneValues(mapScope, zones, noFilter)
 	if err != nil {
-		t.Fatalf("GetUserZoneValues(map): %v", err)
+		t.Fatalf("GetUserZoneValues(map, noFilter): %v", err)
 	}
 	if len(rows) != 2 {
 		t.Fatalf("map zones rows %+v, want one row per attacker", rows)
 	}
+	// :steam_id is the view's player filter in a zones statement: a map view that sets no player
+	// binds it NULL, so the statement runs and the row is the all-players subject.
 	steamZones := UserKindDef{Kind: UserKindZones, Positive: `SELECT :steam_id AS subject_key, 'de_test|A' AS dim, 1 AS value`}
-	if _, err := us.GetUserZoneValues(mapScope, steamZones); err == nil || !strings.Contains(err.Error(), ":steam_id") {
-		t.Errorf("a map zones statement binding :steam_id: err = %v, want a refusal naming it", err)
+	srows, err := us.GetUserZoneValues(mapScope, steamZones, noFilter)
+	if err != nil || len(srows) != 1 || srows[0].Subject != "" {
+		t.Errorf("a map zones statement binding :steam_id: rows %+v err %v, want one all-players row", srows, err)
 	}
 	if _, err := us.GetUserHeatmap(metrics.UserScope{Kind: metrics.UserScopeMap, Map: "all"}, UserKindDef{Kind: UserKindHeatmap, Positive: userKillsPerMatch}, f); err == nil {
 		t.Error("a map scope with no map ran")

@@ -21,17 +21,10 @@ func userHeatGrids(ctx context.Context, st *store.Store, sc metrics.UserScope, m
 		}
 		rows[i] = r
 	}
-	sides := map[int64]map[int]map[string]string{}
-	if f.Team != "" {
-		for _, id := range matchIDs {
-			exact, err := st.GetRoundPlayerSides(id)
-			if err != nil {
-				return nil, err
-			}
-			sides[id] = exact
-		}
+	sideAt, err := userSideLookup(st, matchIDs, f)
+	if err != nil {
+		return nil, err
 	}
-	sideAt := func(matchID int64, steamID string, round int) string { return sides[matchID][round][steamID] }
 	stream := func(_ bool, visit func([]heatPoint) error) error {
 		var buf []heatPoint
 		for layer, rs := range rows {
@@ -60,4 +53,20 @@ func userHeatGrids(ctx context.Context, st *store.Store, sc metrics.UserScope, m
 		kinds[i] = UserKindHeatmap
 	}
 	return rasterPoints(stream, kinds, f, sideAt)
+}
+
+// userSideLookup is the side each player had at a round, for the team filter: the stored round
+// sides of the match set when the filter sets a side, and no lookup otherwise (every side is "").
+func userSideLookup(st *store.Store, matchIDs []int64, f HeatmapFilter) (func(int64, string, int) string, error) {
+	sides := map[int64]map[int]map[string]string{}
+	if f.Team != "" {
+		for _, id := range matchIDs {
+			exact, err := st.GetRoundPlayerSides(id)
+			if err != nil {
+				return nil, err
+			}
+			sides[id] = exact
+		}
+	}
+	return func(matchID int64, steamID string, round int) string { return sides[matchID][round][steamID] }, nil
 }

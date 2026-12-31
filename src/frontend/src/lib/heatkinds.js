@@ -106,6 +106,7 @@ function heatKindDescriptor(kind) {
 // heatRegionTakesBBox — whether this kind may DRILL (the descriptor's drill):
 // a bbox-less kind does not navigate at all, and an unknown id has no drill.
 export function heatRegionTakesBBox(kind) {
+  if (isSideloadId(kind)) return true;
   return heatKindDescriptor(kind).drill;
 }
 
@@ -130,12 +131,27 @@ export function sideloadId(id) {
   return `user:${id}`;
 }
 
+// isSideloadId — whether a kind id names a sideloaded kind (sideloadId's spelling). A sideloaded
+// heatmap's region drill lists its rows from its own statement (getUserHeatmapEvents).
+export function isSideloadId(kind) {
+  return typeof kind === 'string' && kind.startsWith('user:');
+}
+
 // sideloadDef — the definition the sideloaded read takes for one config, with the params the
 // view's own selectors supply. Labels travel only with a polar heatmap (the Go run refuses a
 // single-source kind that names them).
 export function sideloadDef(k, params = {}) {
   if (k.kind === 'zones') {
-    return { kind: 'zones', polar: false, positive: k.sql, negative: '', positiveLabel: '', negativeLabel: '', params };
+    return {
+      kind: 'zones',
+      polar: false,
+      positive: k.sql,
+      negative: '',
+      positiveLabel: '',
+      negativeLabel: '',
+      events: k.events ?? '',
+      params,
+    };
   }
   if (!k.negativeSql) {
     return { kind: 'heatmap', polar: false, positive: k.sql, negative: '', positiveLabel: '', negativeLabel: '', params };

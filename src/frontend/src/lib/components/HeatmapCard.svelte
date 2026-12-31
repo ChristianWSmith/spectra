@@ -1,13 +1,14 @@
 <script>
   import * as S from '../strings/index.js';
   import { DASH, fmt1, fmtInt } from '../fmt.js';
-  import { heatKindSigned, heatKindTimed, heatRegionTakesBBox, sideloadId, sideloadDef } from '../heatkinds.js';
+  import { heatKindSigned, heatKindTimed, heatRegionTakesBBox, isSideloadId, sideloadId, sideloadDef } from '../heatkinds.js';
   import { HEAT_STOPS, HEAT_STOPS_CB, DEATH_STOPS, rampCss, signedRampCss } from '../heatramp.js';
   import { colorblindOn } from '../chartcolors.svelte.js';
   import { seed, remember } from '../viewstate.svelte.js';
   import { whileCurrent } from '../current.js';
-  import { errText, getCareerHeatmapEvents, getMapHeatmapEvents, getMatchHeatmapEvents, onAssetsChanged } from '../services.js';
+  import { errText, getCareerHeatmapEvents, getMapHeatmapEvents, getMatchHeatmapEvents, getUserHeatmapEvents, onAssetsChanged } from '../services.js';
   import HeatEventsPreview from './HeatEventsPreview.svelte';
+  import UserEventsPreview from './UserEventsPreview.svelte';
   import { fitRadar } from '../fitradar.js';
   import { loadCachedMapPack, invalidateCachedMapPacks } from './mapxform.js';
   import { loadTileSet, onTilesChanged } from './radartiles.js';
@@ -485,6 +486,9 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     return fetchList(kindNow, 0);
   }
 
+  // userLabel — the label a sideloaded kind's list titles itself with (its config's label).
+  const userLabel = (id) => kinds.find((k) => sideloadId(k.id) === id)?.label ?? id;
+
   function listPage(delta) {
     if (!listBox) return;
     const next = listOffset + delta * LIST_PAGE_SIZE;
@@ -504,8 +508,9 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
     listResult = null;
     const filter = listFilter();
     try {
-      const rows =
-        listScope.kind === 'match'
+      const rows = isSideloadId(kindNow)
+        ? await getUserHeatmapEvents(listScope, userDefs[kindNow], filter, box, LIST_PAGE_SIZE, offset)
+        : listScope.kind === 'match'
           ? await getMatchHeatmapEvents(listScope.matchId, kindNow, filter, box, LIST_PAGE_SIZE, offset)
           : listScope.kind === 'career'
             ? await getCareerHeatmapEvents(listScope.steamId, listScope.window, listScope.map, listScope.side, kindNow, filter, box, LIST_PAGE_SIZE, offset)
@@ -700,7 +705,20 @@ import { subscribeActiveZones, zoneEpoch } from '../activezones.svelte.js';
       </div>
     </div>
   </section>
-  {#if listScope}
+  {#if listScope && isSideloadId(listKindNow)}
+    <UserEventsPreview
+      open={listOpen}
+      {spectra}
+      kind={userLabel(listKindNow)}
+      loading={listLoading}
+      error={listError}
+      result={listResult}
+      offset={listOffset}
+      pageSize={LIST_PAGE_SIZE}
+      onPage={listPage}
+      onClose={() => (listOpen = false)}
+    />
+  {:else if listScope}
     <HeatEventsPreview
       open={listOpen}
       {spectra}

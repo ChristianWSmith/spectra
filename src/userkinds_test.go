@@ -22,6 +22,9 @@ const (
 		FROM events WHERE match_id = :match_id AND kind = 'kill' AND attacker <> '' GROUP BY attacker`
 )
 
+// noFilter is the view filter of a read that sets no round, player, team or floor.
+var noFilter = HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+
 func openUserKindService(t *testing.T, name string) (*UserKindService, *store.Store) {
 	t.Helper()
 	useTempXDG(t)
@@ -73,7 +76,7 @@ func TestUserKindPolarMatchesKD(t *testing.T) {
 func TestUserKindZonesRows(t *testing.T) {
 	us, st := openUserKindService(t, "userzones")
 	id := seedGoldenMatch(t, st, "sha-user-zones", 0)
-	rows, err := us.GetUserZoneValues(matchScope(id), UserKindDef{Kind: UserKindZones, Positive: userKillsByZone})
+	rows, err := us.GetUserZoneValues(matchScope(id), UserKindDef{Kind: UserKindZones, Positive: userKillsByZone}, noFilter)
 	if err != nil {
 		t.Fatalf("GetUserZoneValues: %v", err)
 	}
@@ -111,7 +114,7 @@ func TestUserKindRefusals(t *testing.T) {
 	for name, c := range cases {
 		var err error
 		if c.def.Kind == UserKindZones {
-			_, err = us.GetUserZoneValues(matchScope(id), c.def)
+			_, err = us.GetUserZoneValues(matchScope(id), c.def, noFilter)
 		} else {
 			_, err = us.GetUserHeatmap(matchScope(id), c.def, f)
 		}
@@ -181,7 +184,7 @@ func TestUserKindParams(t *testing.T) {
 	}
 	zones := UserKindDef{Kind: UserKindZones, Params: map[string]any{"who": "alpha"},
 		Positive: `SELECT :who AS subject_key, 'de_test|A' AS dim, 1 AS value`}
-	if rows, err := us.GetUserZoneValues(matchScope(id), zones); err != nil || len(rows) != 1 || rows[0].Subject != "alpha" {
+	if rows, err := us.GetUserZoneValues(matchScope(id), zones, noFilter); err != nil || len(rows) != 1 || rows[0].Subject != "alpha" {
 		t.Fatalf("zones with a param: rows %+v, err %v", rows, err)
 	}
 	withMetric := UserKindDef{Kind: UserKindHeatmap, Positive: `SELECT match_id, round, metric('x') AS x, 1 AS y, '' AS subject_key FROM events WHERE match_id = :match_id`}
