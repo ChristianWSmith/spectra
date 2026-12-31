@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 
@@ -18,10 +19,12 @@ import (
 const reprocessContentChanged = "This demo file changed since the match was imported, so the match was left as it was. Put the original file back to reparse it, or import the new file as a new match."
 
 // The content hash is SHA-256 of the DECOMPRESSED demo stream: the bytes the
-// parser reads, so a .dem and its .dem.zst give the same value. It is taken in
-// the import's own pass over the stream (the tee after the zstd decoder in
-// process), and it covers the whole stream even when the parser stops early:
-// drainStream reads the rest once the parse has returned.
+// parser reads, so a .dem and its .dem.zst give the same value. Every job takes
+// it in the hash stage, before the parse, in the same read that hashes the file
+// (hashDemoFile): a .dem's content is its own bytes, so it costs nothing extra,
+// and a .dem.zst is decoded once more in that read. An import refuses a demo
+// whose content is already in the library before it copies or parses anything,
+// and a reprocess refuses a file whose content changed.
 
 // contentDrainChunk is the read size of drainStream.
 const contentDrainChunk = 1 << 20
@@ -40,8 +43,8 @@ func sniffZstd(f *os.File) (bool, error) {
 }
 
 // drainStream reads r to its end and discards the bytes. Its job is to feed a
-// TeeReader the bytes the parser did not need; it stops at the first read
-// error or when ctx is cancelled, and reports which.
+// TeeReader every byte of the stream; it stops at the first read error or when
+// ctx is cancelled, and reports which.
 func drainStream(ctx context.Context, r io.Reader) error {
 	buf := make([]byte, contentDrainChunk)
 	for {
@@ -58,61 +61,66 @@ func drainStream(ctx context.Context, r io.Reader) error {
 	}
 }
 
-// contentSHA256 hashes a demo file's decompressed stream on its own, for the
-// reprocess check that must run before the parse touches anything.
-func contentSHA256(ctx context.Context, path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	isZstd, err := sniffZstd(f)
-	if err != nil {
-		return "", err
-	}
-	var r io.Reader = f
-	if isZstd {
-		dec, err := zstd.NewReader(f)
-		if err != nil {
-			return "", err
-		}
-		defer dec.Close()
-		r = dec
-	}
-	h := sha256.New()
-	if err := drainStream(ctx, io.TeeReader(r, h)); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+// demoHashes is what the hash stage learns from one read of a demo file.
+type demoHashes struct {
+	raw     string // SHA-256 of the file's bytes (matches.sha256)
+	content string // SHA-256 of the decompressed stream (match_content_identity); equal to raw for a .dem
+	size    int64  // the file's size in bytes
 }
 
-// reprocessContentRefusal decides whether a reprocess may run on the file at
-// path, whose raw sha is rawSHA. The match's raw sha equal means the same bytes,
-// so the same content: no hash is read. Otherwise the file's content hash must
-// equal the match's stored one. It returns the refusal text ("" when the
-// reprocess may run), or an error when the check itself could not be made.
-func (im *Importer) reprocessContentRefusal(ctx context.Context, matchID int64, path, rawSHA string) (string, error) {
-	m, err := im.st.GetMatch(matchID)
+// hashDemoFile reads the file once, from its start: its bytes are hashed as
+// they come (raw), and a zstd file is also decoded in that same read so its
+// decompressed stream is hashed (content). onRead receives the running count of
+// file bytes read. A read error, a damaged zstd stream or a cancelled ctx fails
+// the whole hash: a prefix's hash is never used.
+func hashDemoFile(ctx context.Context, f *os.File, onRead func(consumed int64)) (demoHashes, error) {
+	isZstd, err := sniffZstd(f)
 	if err != nil {
-		return "", err
+		return demoHashes{}, err
 	}
-	if m.SHA256 == rawSHA {
-		return "", nil
+	rawHash := sha256.New()
+	cr := &countingReader{r: f, onRead: onRead}
+	file := io.TeeReader(cr, rawHash)
+	if !isZstd {
+		if err := drainStream(ctx, file); err != nil {
+			return demoHashes{}, err
+		}
+		sum := hex.EncodeToString(rawHash.Sum(nil))
+		return demoHashes{raw: sum, content: sum, size: cr.read}, nil
 	}
+	dec, err := zstd.NewReader(file)
+	if err != nil {
+		return demoHashes{}, err
+	}
+	defer dec.Close()
+	contentHash := sha256.New()
+	if err := drainStream(ctx, io.TeeReader(dec, contentHash)); err != nil {
+		return demoHashes{}, err
+	}
+	// The decoder reads the file to its end (a zstd file is whole frames), so
+	// every byte has passed through the raw hash by now.
+	return demoHashes{
+		raw:     hex.EncodeToString(rawHash.Sum(nil)),
+		content: hex.EncodeToString(contentHash.Sum(nil)),
+		size:    cr.read,
+	}, nil
+}
+
+// reprocessContentRefusal decides whether a reprocess may run on a file whose
+// content hash is content: the match's stored identity must equal it. A match
+// with no identity (its import never reached the end of the parse) has no data
+// to protect, so a repaired or re-downloaded file may be parsed. It returns the
+// refusal text ("" when the reprocess may run), or an error when the check
+// itself could not be made.
+func (im *Importer) reprocessContentRefusal(matchID int64, content string) (string, error) {
 	stored, err := im.st.ContentSHA256(matchID)
 	if errors.Is(err, store.ErrNotFound) {
-		// The match was never extracted (its import failed), so there is no data to
-		// protect: a repaired or re-downloaded file may be parsed.
 		return "", nil
 	}
 	if err != nil {
 		return "", err
 	}
-	got, err := contentSHA256(ctx, path)
-	if err != nil {
-		return "", err
-	}
-	if got != stored {
+	if content != stored {
 		return reprocessContentChanged, nil
 	}
 	return "", nil
@@ -131,4 +139,30 @@ func (im *Importer) refuseReprocess(jobID, matchID int64, prior matchLifecycle, 
 	}
 	im.emitEvent(EventJobDone, JobDoneEvent{JobID: jobID, MatchID: matchID, Status: models.JobFailed, Error: msg})
 	im.emitEvent(EventLibraryChanged, LibraryChangedEvent{})
+}
+
+// refuseDuplicate ends an import whose demo is already in the library (or is
+// being imported right now): the job fails with the duplicate's match id, and
+// no row, copy or sidecar is made.
+func (im *Importer) refuseDuplicate(jobID, existing int64) {
+	msg := fmt.Sprintf("already imported (match %d)", existing)
+	if err := im.st.UpdateJob(jobID, models.JobFailed, models.StageQueued, 0, msg); err != nil {
+		terminalWrite("job failed", jobID, existing, models.StageQueued, err)
+	}
+	im.emitEvent(EventJobDone, JobDoneEvent{JobID: jobID, MatchID: existing, Status: models.JobFailed, Error: msg})
+	im.emitEvent(EventLibraryChanged, LibraryChangedEvent{})
+}
+
+// releaseClaim drops an import's content claim once the import has ended. It
+// takes the content sha's gate, so the claim leaves between two duplicate
+// checks, never inside one: a check either sees the identity row the import
+// wrote, or the claim it still held.
+func (im *Importer) releaseClaim(content string, matchID int64) {
+	release := im.sha.lock(content)
+	defer release()
+	im.mu.Lock()
+	defer im.mu.Unlock()
+	if im.claims[content] == matchID {
+		delete(im.claims, content)
+	}
 }

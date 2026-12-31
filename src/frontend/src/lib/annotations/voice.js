@@ -21,6 +21,12 @@ export function formatElapsed(ms) {
   return `${m}:${s}`;
 }
 
+// clockText(seconds) is mm:ss with two digits each (00:01, 00:07), for a voice note's progress and length.
+export function clockText(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
 // meterPercent(level) is a 0..1 level as a 0..100 width for the meter, clamped. The level is an RMS
 // value, so a speaking voice sits well below full scale; it is stretched so that it reads mid-meter.
 export function meterPercent(level) {
@@ -122,7 +128,7 @@ async function fetchVoiceBytes(sha256) {
 
 // createNotePlayer({ fetchBytes, makeContext, onChange }) plays one voice note at a time, by a press.
 // toggle(sha) starts a note, or pauses it when it is the one playing, or resumes it where it was
-// paused. stop() ends whatever plays and keeps the pause positions of the notes it stopped; the
+// paused. positionOf(sha) is its progress, for the progress line. stop() ends whatever plays and keeps the pause positions of the notes it stopped; the
 // replay's play and the editor's close call it. onChange hears the playing hash (or '') after each
 // change. Decoded buffers are kept for the session.
 export function createNotePlayer({
@@ -171,6 +177,11 @@ export function createNotePlayer({
   return {
     get playing() {
       return playing;
+    },
+    // positionOf(sha256) is how far into the note playback is, in seconds: the playing note's live
+    // position, or where a paused or stopped note was left (0 before it has played).
+    positionOf(sha256) {
+      return playing === sha256 ? position() : (offsets.get(sha256) ?? 0);
     },
     async toggle(sha256) {
       if (playing === sha256) {

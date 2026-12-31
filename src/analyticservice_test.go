@@ -1665,6 +1665,7 @@ func TestSetAnalysisConfigRejectsASideRestrictedItem(t *testing.T) {
 // when the machinery stops. It is not computed, and the token it waited for is left to its holder.
 func TestVisibilityRunWaitGivesUpAtShutdown(t *testing.T) {
 	b := budget.New(1)
+	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	hold, _ := b.Acquire(nil, "test", "")
 	rc := &recomputeRunner{}
 	rc.useBudget(b)

@@ -80,13 +80,11 @@ test('normaliseCommentary turns CRLF and CR into LF and a tab into a space', () 
   assert.equal(normaliseCommentary(null), '');
 });
 
-test('previewText keeps the first two non-empty lines and cuts long text', () => {
-  assert.equal(previewText('one\n\n two \nthree'), 'one two');
+test('previewText is the first non-empty line, trimmed (the panel truncates it in CSS)', () => {
+  assert.equal(previewText('one\n\n two \nthree'), 'one');
   assert.equal(previewText(''), '');
   assert.equal(previewText('   \n '), '');
-  const p = previewText('x'.repeat(300));
-  assert.equal([...p].length, 141);
-  assert.ok(p.endsWith('…'));
+  assert.equal(previewText('x'.repeat(300)), 'x'.repeat(300));
 });
 
 // Rounds: warmup until 2000; round 1 starts at 2000, freezes until 2100, wins at 2900; round 2 at 3000.

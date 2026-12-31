@@ -1255,6 +1255,81 @@ func applyDeleteMatchData(tx *sql.Tx, p *deleteMatchDataPayload) error {
 	return nil
 }
 
+// deleteMatchAndNotesWrites is the user's delete's table set: the match delete's, and the annotation
+// tables the notes cascade removes.
+var deleteMatchAndNotesWrites = append(append([]string{}, deleteMatchDataWrites...), annotationWrites...)
+
+// applyDeleteMatchAndNotes is the user's delete: the notes cascade reads the match's content hash, so
+// it runs before the match rows (and their identity row) go, in the same transaction.
+func applyDeleteMatchAndNotes(tx *sql.Tx, p *deleteMatchDataPayload) error {
+	if err := applyMatchNotesCascade(tx, p.ID); err != nil {
+		return err
+	}
+	return applyDeleteMatchData(tx, p)
+}
+
+// applyMatchNotesCascade removes the notes on a match's content (every annotator's document, record
+// and picture reference) unless another match row still holds that content: a .dem and its .dem.zst
+// share the notes, and they go with the last copy. A match with no identity row holds no notes. The
+// pictures the references held are left to the sweep (annotation_media rows with no reference go
+// after their grace).
+func applyMatchNotesCascade(tx *sql.Tx, id int64) error {
+	var hash string
+	err := tx.QueryRow(`SELECT content_sha256 FROM match_content_identity WHERE match_id = ?`, id).Scan(&hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("couldn't delete the match data: %w", err)
+	}
+	var other int
+	err = tx.QueryRow(`SELECT 1 FROM match_content_identity WHERE content_sha256 = ? AND match_id <> ? LIMIT 1`, hash, id).Scan(&other)
+	switch {
+	case err == nil:
+		return nil
+	case !errors.Is(err, sql.ErrNoRows):
+		return fmt.Errorf("couldn't delete the match data: %w", err)
+	}
+	for _, q := range []string{
+		`DELETE FROM annotation_media_refs WHERE match_hash = ?`,
+		`DELETE FROM annotation_records WHERE match_hash = ?`,
+		`DELETE FROM annotation_documents WHERE match_hash = ?`,
+	} {
+		if _, err := tx.Exec(q, hash); err != nil {
+			return fmt.Errorf("couldn't delete the match data: %w", err)
+		}
+	}
+	return nil
+}
+
+// MatchNotesOnDelete reports what deleting the match would do to its notes: how many notes (all
+// annotators) sit on its content, and whether another match row keeps them. Records is 0 for a match
+// with no identity or no notes.
+func (s *Store) MatchNotesOnDelete(id int64) (models.MatchNotesOnDelete, error) {
+	var out models.MatchNotesOnDelete
+	q := fencedReads{s}
+	var hash string
+	err := q.QueryRow(`SELECT content_sha256 FROM match_content_identity WHERE match_id = ?`, id).Scan(&hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return out, fmt.Errorf("couldn't read the match's notes: %w", err)
+	}
+	if err := q.QueryRow(`SELECT COUNT(*) FROM annotation_records WHERE match_hash = ?`, hash).Scan(&out.Records); err != nil {
+		return out, fmt.Errorf("couldn't read the match's notes: %w", err)
+	}
+	var other int
+	err = q.QueryRow(`SELECT 1 FROM match_content_identity WHERE content_sha256 = ? AND match_id <> ? LIMIT 1`, hash, id).Scan(&other)
+	switch {
+	case err == nil:
+		out.Kept = true
+	case !errors.Is(err, sql.ErrNoRows):
+		return out, fmt.Errorf("couldn't read the match's notes: %w", err)
+	}
+	return out, nil
+}
+
 // deleteMatchDataWrites is DeleteMatchData's table set: every child table
 // it removes, floor_scans, utility_pins, the matches row itself and the
 // freshness marks it makes before the rows go.
@@ -1265,7 +1340,9 @@ var deleteMatchDataWrites = func() []string {
 }()
 
 // DeleteMatchData removes a match row and all of its child data (the
-// childTables) in one transaction. Returns ErrNotFound when no such match exists.
+// childTables) in one transaction, and leaves its notes: the notes are keyed by
+// content, so a re-import, a reparse or a cancelled import (which all come
+// through here) must never lose them. Returns ErrNotFound when no such match exists.
 //
 // The delete is Durable: a lost delete leaves a demo the user removed
 // sitting in the library. It is an admission (plan 7 Phase
@@ -1278,9 +1355,28 @@ var deleteMatchDataWrites = func() []string {
 // the writer applies it after the rows are gone (a second op, so a
 // failed refresh still leaves the delete applied).
 func (s *Store) DeleteMatchData(id int64) error {
+	return s.deleteMatch(id, false)
+}
+
+// DeleteMatchDataAndNotes is the user's delete of a match: DeleteMatchData, and in the same
+// transaction the notes on the match's content when no other match row still holds that content
+// (see applyMatchNotesCascade). Only the library's DeleteMatch calls it.
+func (s *Store) DeleteMatchDataAndNotes(id int64) error {
+	return s.deleteMatch(id, true)
+}
+
+// deleteMatch is the shared admission of both deletes: the kind, its table set and its apply are the
+// only difference, so the notes cascade cannot be reached by any other path.
+func (s *Store) deleteMatch(id int64, withNotes bool) error {
 	p := &deleteMatchDataPayload{ID: id}
+	kind, writes, apply := "delete-match-data", deleteMatchDataWrites, applyDeleteMatchData
+	reads := matchExistsReads
+	if withNotes {
+		kind, writes, apply = "delete-match-and-notes", deleteMatchAndNotesWrites, applyDeleteMatchAndNotes
+		reads = append(append([]string{}, matchExistsReads...), annotationReads...)
+	}
 	var roster []string
-	err := s.admit(admitLocks(deleteMatchDataWrites, matchExistsReads...), func() (writeback.Op, error) {
+	err := s.admit(admitLocks(writes, reads...), func() (writeback.Op, error) {
 		if err := matchExistsGate(fencedReads{s}, id, "couldn't delete the match data"); err != nil {
 			return writeback.Op{}, err
 		}
@@ -1291,7 +1387,7 @@ func (s *Store) DeleteMatchData(id int64) error {
 			return writeback.Op{}, rerr
 		}
 		roster = ids
-		return writeback.Durable("delete-match-data", "couldn't delete the match data", "", deleteMatchDataWrites, p, applyDeleteMatchData), nil
+		return writeback.Durable(kind, "couldn't delete the match data", "", writes, p, apply), nil
 	})
 	if err != nil {
 		return err

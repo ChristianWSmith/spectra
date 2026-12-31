@@ -10,6 +10,7 @@
   import ConfirmDialog from './ConfirmDialog.svelte';
   import PreviewOverlay from './PreviewOverlay.svelte';
   import MarkIcon from './MarkIcon.svelte';
+  import VoiceClips from './VoiceClips.svelte';
   import { annotations as A, fill } from '../strings/index.js';
   import * as S from '../strings/index.js';
   import { annotationTemplates as T, annotationBundles as B } from '../strings/annotations.js';
@@ -371,7 +372,7 @@
     try {
       const info = await recorder.stop();
       if (!editor || editor.key !== key) return;
-      editor = { ...editor, audio: [...editor.audio, { sha256: info.sha256, mime: info.mime }], error: '' };
+      editor = { ...editor, audio: [...editor.audio, { sha256: info.sha256, mime: info.mime, seconds: info.seconds ?? 0 }], error: '' };
       if (info.lost) voiceNotice = A.voiceLost;
       persist();
     } catch (err) {
@@ -768,7 +769,7 @@
           </div>
         {/if}
       {/if}
-        <div class="notes-editor-add">
+        <div class="notes-pair notes-editor-add">
         <input
           type="file"
           accept="image/png,image/jpeg,image/webp"
@@ -823,30 +824,16 @@
         </ul>
       {/if}
       {#if editor.audio.length}
-        <ul class="note-voices-edit" aria-label={A.voiceNote}>
-          {#each editor.audio as va, i (va.sha256 + ':' + i)}
-            <li class="note-voice-edit">
-              <button
-                class="btn small ghost"
-                aria-label={playingSha === va.sha256 ? A.voicePause : A.voicePlay}
-                title={playingSha === va.sha256 ? A.voicePause : A.voicePlay}
-                onclick={() => togglePlayVoice(va.sha256)}
-              >
-                <span class={["codicon", playingSha === va.sha256 ? "codicon-debug-pause" : "codicon-play"]} aria-hidden="true"></span>
-              </button>
-              <span class="muted">{A.voiceAdded} {i + 1}</span>
-              <button
-                class="btn small ghost"
-                aria-label={A.voiceRemove}
-                title={A.voiceRemove}
-                onclick={() => removeVoice(i)}
-                disabled={editor.busy || rec.recording}
-              >
-                <span class="codicon codicon-close" aria-hidden="true"></span>
-              </button>
-            </li>
-          {/each}
-        </ul>
+        <VoiceClips
+          clips={editor.audio}
+          who={nickname || B.unnamed}
+          label={A.voiceNote}
+          playing={playingSha}
+          positionOf={(sha) => player.positionOf(sha)}
+          onToggle={togglePlayVoice}
+          onRemove={removeVoice}
+          removeDisabled={editor.busy || rec.recording}
+        />
       {/if}
       {#if rec.recording}
         <div class="voice-rec" role="group" aria-label={A.voiceRecording}>
@@ -871,8 +858,7 @@
       </div>
       {#if editor.error}<p class="error" role="alert">{editor.error}</p>{/if}
       {#if editor.errorDetail}<small class="muted note-error-detail">{editor.errorDetail}</small>{/if}
-      <div class="notes-editor-foot">
-        <span class="spacer"></span>
+      <div class="notes-pair notes-editor-foot">
         <button class="btn small" onclick={cancelEditor} disabled={editor.busy}>
           <span class="codicon codicon-close" aria-hidden="true"></span>
           {A.cancel}
@@ -914,74 +900,78 @@
       <ol class="notes-list" bind:this={listEl}>
         {#each records as r (r.id)}
           <li class={["note-item", { active: restingIds.has(r.id), foreign: r.foreign }]} data-note-id={r.id}>
-            <button
-              class="note-select"
-              aria-current={restingIds.has(r.id) ? 'true' : undefined}
-              onclick={() => onSeek?.(r.tick)}
-            >
-              <span class="note-moment mono">{momentLabel(r.tick)}</span>
-              {#if r.foreign}
-                <span class="note-by">{fill(T.from, { name: nameOf(r.annotator) })}</span>
-              {/if}
-              {#if restingIds.has(r.id)}
-                <span class="note-full">{r.commentary || wordless(r)}</span>
-              {:else}
-                <span class="note-preview">{previewText(r.commentary) || wordless(r)}</span>
-              {/if}
-              {#if marksCount(r)}
-                <span class="note-marks muted" title={fill(T.marksCount, { n: marksCount(r) })}>
-                  <span class="codicon codicon-edit" aria-hidden="true"></span>
-                  {marksCount(r)}
+            <div class="note-main">
+              <button
+                class="note-select"
+                aria-current={restingIds.has(r.id) ? 'true' : undefined}
+                onclick={() => onSeek?.(r.tick)}
+              >
+                <span class="note-moment mono">{momentLabel(r.tick)}</span>
+                {#if r.foreign}
+                  <span class="note-by">{fill(T.from, { name: nameOf(r.annotator) })}</span>
+                {/if}
+                {#if restingIds.has(r.id)}
+                  <span class="note-full">{r.commentary || wordless(r)}</span>
+                {:else}
+                  <span class="note-preview">{previewText(r.commentary) || wordless(r)}</span>
+                {/if}
+                {#if marksCount(r) || imagesOf(r).length || audioOf(r).length}
+                  <span class="note-counts">
+                    {#if marksCount(r)}
+                      <span class="note-marks muted" title={fill(T.marksCount, { n: marksCount(r) })}>
+                        <span class="codicon codicon-edit" aria-hidden="true"></span>
+                        {marksCount(r)}
+                      </span>
+                    {/if}
+                    {#if imagesOf(r).length}
+                      <span class="note-images muted" title={fill(T.imageCount, { n: imagesOf(r).length })}>
+                        <span class="codicon codicon-file-media" aria-hidden="true"></span>
+                        {imagesOf(r).length}
+                      </span>
+                    {/if}
+                    {#if audioOf(r).length}
+                      <span class="note-voices muted" title={A.voiceNoteCount}>
+                        <span class="codicon codicon-mic" aria-hidden="true"></span>
+                        {audioOf(r).length}
+                      </span>
+                    {/if}
+                  </span>
+                {/if}
+              </button>
+              {#if restingIds.has(r.id) && imagesOf(r).length}
+                <span class="note-pictures">
+                  {#each imagesOf(r) as im, i (im.sha256 + ':' + i)}
+                    <button class="note-thumb" aria-label={A.imageOpen} title={A.imageOpen} onclick={() => openLarge(imagesOf(r), i)}>
+                      <img
+                        src={imageUrl(im.sha256)}
+                        alt={imageAltText(i + 1, imagesOf(r).length)}
+                        width={im.width}
+                        height={im.height}
+                        loading="lazy"
+                      />
+                    </button>
+                  {/each}
                 </span>
               {/if}
-              {#if imagesOf(r).length}
-                <span class="note-images muted" title={fill(T.imageCount, { n: imagesOf(r).length })}>
-                  <span class="codicon codicon-file-media" aria-hidden="true"></span>
-                  {imagesOf(r).length}
-                </span>
+              {#if (restingIds.has(r.id) || r.foreign) && audioOf(r).length}
+                <div class="note-voices-play">
+                  <VoiceClips
+                    clips={audioOf(r)}
+                    who={r.foreign ? nameOf(r.annotator) : nickname || B.unnamed}
+                    label={A.voiceNote}
+                    playing={playingSha}
+                    positionOf={(sha) => player.positionOf(sha)}
+                    onToggle={togglePlayVoice}
+                  />
+                </div>
               {/if}
-              {#if audioOf(r).length}
-                <span class="note-voices muted" title={A.voiceNoteCount}>
-                  <span class="codicon codicon-mic" aria-hidden="true"></span>
-                  {audioOf(r).length}
-                </span>
-              {/if}
-            </button>
-            {#if (restingIds.has(r.id) || r.foreign) && audioOf(r).length}
-              <span class="note-voices-play">
-                {#each audioOf(r) as va, i (va.sha256 + ':' + i)}
-                  <button
-                    class="btn small ghost"
-                    aria-label={playingSha === va.sha256 ? A.voicePause : A.voicePlay}
-                    title={playingSha === va.sha256 ? A.voicePause : A.voicePlay}
-                    onclick={() => togglePlayVoice(va.sha256)}
-                  >
-                    <span class={["codicon", playingSha === va.sha256 ? "codicon-debug-pause" : "codicon-play"]} aria-hidden="true"></span>
-                  </button>
-                {/each}
-              </span>
-            {/if}
-            {#if restingIds.has(r.id) && imagesOf(r).length}
-              <span class="note-pictures">
-                {#each imagesOf(r) as im, i (im.sha256 + ':' + i)}
-                  <button class="note-thumb" aria-label={A.imageOpen} title={A.imageOpen} onclick={() => openLarge(imagesOf(r), i)}>
-                    <img
-                      src={imageUrl(im.sha256)}
-                      alt={imageAltText(i + 1, imagesOf(r).length)}
-                      width={im.width}
-                      height={im.height}
-                      loading="lazy"
-                    />
-                  </button>
-                {/each}
-              </span>
-            {/if}
+            </div>
             {#if !r.foreign}
               <span class="note-actions">
                 <button class="btn small ghost" aria-label={A.editNote} title={A.editNote} disabled={!!editor} onclick={() => openEdit(r)}>
                   <span class="codicon codicon-pencil" aria-hidden="true"></span>
                 </button>
-                <button class="btn small ghost" aria-label={A.deleteNote} title={A.deleteNote} onclick={() => remove(r)}>
+                <button class="btn small ghost danger" aria-label={A.deleteNote} title={A.deleteNote} onclick={() => remove(r)}>
                   <span class="codicon codicon-trash" aria-hidden="true"></span>
                 </button>
               </span>
@@ -992,7 +982,7 @@
     {/if}
   </div>
   <footer class="notes-foot">
-    <button class="btn small ghost" onclick={onExport} disabled={!exportReady || exporting}>
+    <button class="btn small" onclick={onExport} disabled={!exportReady || exporting}>
       <span class="codicon codicon-save" aria-hidden="true"></span>
       {exporting ? A.exporting : A.exportNotes}
     </button>
@@ -1049,19 +1039,7 @@
     background: var(--accent, #4a9);
     transition: width 100ms linear;
   }
-  .note-voices-edit,
   .note-voices-play {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.25em;
-    list-style: none;
-    padding: 0;
-    margin: 0.3em 0;
-  }
-  .note-voice-edit {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.2em;
+    padding: 0 6px 6px;
   }
 </style>

@@ -20,6 +20,16 @@ const AudioSampleRate = 16000
 // WAVHeaderSize is the length of the canonical header.
 const WAVHeaderSize = 44
 
+// AudioSeconds is the length of a voice note of size bytes: its data after the canonical header,
+// at the sample rate, 16-bit mono. A file no longer than its header is 0 seconds.
+func AudioSeconds(size int64) float64 {
+	data := size - WAVHeaderSize
+	if data <= 0 {
+		return 0
+	}
+	return float64(data) / float64(AudioSampleRate*2)
+}
+
 // WAVHeader returns the canonical header for a data chunk of dataBytes bytes.
 func WAVHeader(dataBytes uint32) []byte {
 	out := make([]byte, WAVHeaderSize)

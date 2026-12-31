@@ -3625,15 +3625,6 @@ button.rcut.rcut-side-hidden {
   overflow-y: auto;
 }
 
-.notes-editor-add {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.notes-editor-add .btn {
-  flex: 1 1 0;
-}
 
 .notes-editor textarea {
   width: 100%;
@@ -3650,6 +3641,19 @@ button.rcut.rcut-side-hidden {
 
 .notes-editor-foot .btn {
   flex: 1 1 0;
+  justify-content: center;
+}
+
+/* Two equal columns: the editor's add row (Add image, Voice note) and its footer (Cancel, Save) share
+   the same edges, so each button lines up under the one above it. */
+.notes-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+}
+
+.notes-pair .btn {
+  width: 100%;
   justify-content: center;
 }
 
@@ -3752,6 +3756,15 @@ button.rcut.rcut-side-hidden {
   overflow-y: auto;
 }
 
+/* The panel's foot: Export notes sits in the bottom right corner, its status text after it. */
+.notes-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .notes-list {
   list-style: none;
   margin: 0;
@@ -3762,11 +3775,20 @@ button.rcut.rcut-side-hidden {
 }
 
 .note-item {
-  display: flex;
-  align-items: flex-start;
+  /* The row is the text column and the actions column. The actions stay top right whatever the
+     row holds (a selected note's pictures and voice notes run under the text, never beside the buttons). */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: 4px;
   border-radius: var(--radius);
   border: 1px solid transparent;
+}
+
+.note-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .note-item.active {
@@ -3775,11 +3797,10 @@ button.rcut.rcut-side-hidden {
 }
 
 .note-select {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 2px;
   padding: 6px;
   background: none;
@@ -3795,17 +3816,26 @@ button.rcut.rcut-side-hidden {
   color: var(--muted, inherit);
 }
 
-.note-preview,
 .note-full {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
+/* A note that is not selected shows its first line only, cut with an ellipsis. */
 .note-preview {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The counts sit on a line under the text. */
+.note-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .note-marks {
@@ -3814,8 +3844,10 @@ button.rcut.rcut-side-hidden {
 
 .note-actions {
   display: flex;
-  flex-direction: column;
-  padding-top: 4px;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 0 0;
 }
 
 /* Another annotator's note: its nickname on the row, and a rule down its edge; the set's head in the list. */
@@ -3845,10 +3877,6 @@ button.rcut.rcut-side-hidden {
 }
 
 /* A note's pictures: a strip of thumbnails under its row (resting notes), and the editor's list. */
-.note-item {
-  flex-wrap: wrap;
-}
-
 .note-pictures,
 .note-pictures-edit {
   display: flex;
@@ -3866,7 +3894,6 @@ button.rcut.rcut-side-hidden {
 }
 
 .note-pictures {
-  flex-basis: 100%;
   padding: 0 6px 6px;
 }
 

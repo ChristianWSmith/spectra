@@ -278,7 +278,7 @@ func TestExtractMapPacksBudgetSerializesMaps(t *testing.T) {
 	}
 	done := make(chan outcome, 1)
 	go func() {
-		maps, _, errs, err := ExtractMapPacksAndGeometry(install, out, WithMapSet([]string{"de_ancient", "de_anubis", "de_cache", "de_dust2"}), WithBudget(budget.New(1)))
+		maps, _, errs, err := ExtractMapPacksAndGeometry(install, out, WithMapSet([]string{"de_ancient", "de_anubis", "de_cache", "de_dust2"}), WithBudget(hermeticBudget(1)))
 		done <- outcome{len(maps), errs, err}
 	}()
 
@@ -329,4 +329,12 @@ func TestPoolSizeFollowsThreadLadder(t *testing.T) {
 		t.Errorf("poolSize() = %d, want ≥1 (the ladder's single-threaded fallback)", got)
 	}
 	t.Logf("poolSize() = %d (budget.MachineTokens() = %d)", got, budget.MachineTokens())
+}
+
+// hermeticBudget is a budget whose free-memory gate is off, so a test's
+// token waits never depend on the machine's real free memory.
+func hermeticBudget(n int) *budget.Budget {
+	b := budget.New(n)
+	b.SetHeadroom(0)
+	return b
 }

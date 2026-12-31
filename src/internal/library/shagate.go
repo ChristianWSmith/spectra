@@ -1,6 +1,9 @@
 package library
 
-import "sync"
+import (
+	"sort"
+	"sync"
+)
 
 // shaGate hands out ONE lock per content hash. With concurrent workers
 // two import jobs can hash identical bytes from different paths, and an
@@ -54,5 +57,26 @@ func (g *shaGate) lock(sha string) (release func()) {
 			delete(g.entries, sha)
 		}
 		g.mu.Unlock()
+	}
+}
+
+// lockAll acquires the gates of several hashes (an import's raw sha and its
+// content sha) and returns one release func. The keys are taken in sorted
+// order, once each, so two callers holding overlapping sets can never wait on
+// each other: the lower key is always taken first. The release func drops
+// them in reverse order.
+func (g *shaGate) lockAll(keys ...string) (release func()) {
+	sort.Strings(keys)
+	var held []func()
+	for i, k := range keys {
+		if i > 0 && k == keys[i-1] {
+			continue
+		}
+		held = append(held, g.lock(k))
+	}
+	return func() {
+		for i := len(held) - 1; i >= 0; i-- {
+			held[i]()
+		}
 	}
 }

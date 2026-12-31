@@ -87,7 +87,7 @@ function isControlTarget(t) {
 // the status chip, so a failed save surfaces there instead of the console.
 // draw (optional) is the draw mode's adapter (annotations/drawsession.svelte.js, through the view):
 // { active(), down(x, y), move(x, y), up(x, y), cancel(), escape(), undo(), redo() } in CSS px of the
-// canvas. While active, a left press is a mark's gesture, not a pan; a middle press or Shift+press
+// canvas. While active, a left press (Shift or not) is a mark's gesture, not a pan; a middle press
 // still pans; the keys draw mode holds back are refused; Escape and Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y
 // are its own.
 // isActive (optional) gates EVERY handler — the keep-alive mini-player
@@ -228,7 +228,7 @@ export function attachReplayInput({
   function onPointerDown(e) {
     if (isActive && !isActive()) return; // collapsed: no pan, no follow release
     const drawNow = drawing();
-    if (drawNow && e.button === 0 && !e.shiftKey) {
+    if (drawNow && e.button === 0) {
       drawGesture = true;
       canvas.setPointerCapture(e.pointerId);
       draw.down(...local(e));

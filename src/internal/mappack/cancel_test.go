@@ -27,6 +27,7 @@ func waitResult(t *testing.T, fn func() bool) bool {
 // cancel: it takes no token, and the token it waited for is free once its holder lets go.
 func TestCancelledWaitForWorkTokenGivesUp(t *testing.T) {
 	b := budget.New(1)
+	b.SetHeadroom(0)                      // hermetic: the real free-memory gate must not decide these tests
 	hold, _ := b.Acquire(nil, "test", "") // another job holds the only token
 	ctx, cancel := context.WithCancel(context.Background())
 	c := extractConfig{budget: b, ctx: ctx}
@@ -49,6 +50,7 @@ func TestCancelledWaitForWorkTokenGivesUp(t *testing.T) {
 // same way.
 func TestCancelledWaitForSharedTokenGivesUp(t *testing.T) {
 	b := budget.New(1)
+	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	hold, _ := b.Acquire(nil, "test", "")
 	ctx, cancel := context.WithCancel(context.Background())
 	c := extractConfig{budget: b, ctx: ctx}
@@ -71,6 +73,7 @@ func TestCancelledWaitForSharedTokenGivesUp(t *testing.T) {
 // no job; the job it waited for is free once its holder lets go.
 func TestCancelledRenderWaitGivesUp(t *testing.T) {
 	b := budget.New(1)
+	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	holder, ok := b.Acquire(nil, budget.KindMapDrawing, "de_holder")
 	if !ok || holder == nil {
 		t.Fatal("the first render did not start")

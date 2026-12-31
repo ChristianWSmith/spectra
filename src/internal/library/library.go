@@ -22,8 +22,6 @@ package library
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -495,9 +493,14 @@ type Importer struct {
 	ownRows   map[int64]bool           // import jobs that created their match row and have not ended (key = jobID, value = the job also made the managed copy)
 	stopping  bool                     // Shutdown started: claims are refused
 	running   int                      // jobs holding a concurrency slot (claimed → body done)
-	sha       *shaGate                 // per-content-hash admission (shagate.go)
-	once      sync.Once
-	wg        sync.WaitGroup
+	sha       *shaGate                 // per-hash admission (shagate.go): an import holds its raw and content sha
+	// claims: content sha -> match id of an import that passed the duplicate
+	// check and has not ended. Its identity row is written only at the end of
+	// the parse, so the claim is what refuses a second copy of the same demo
+	// meanwhile. Set and cleared under the content sha's gate (see process).
+	claims map[string]int64
+	once   sync.Once
+	wg     sync.WaitGroup
 }
 
 // New creates an Importer and starts its worker pool (workerCount
@@ -532,6 +535,7 @@ func New(o Options) *Importer {
 		pending:           map[int64]matchLifecycle{},
 		ownRows:           map[int64]bool{},
 		sha:               newSHAGate(),
+		claims:            map[string]int64{},
 	}
 	if im.computeLock == nil {
 		im.computeLock = &sync.Mutex{}
@@ -990,8 +994,11 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	rep.setPlan(copyOn)
 	defer rep.close()
 
-	// Hash the file as it sits on disk (compressed bytes for .zst) — the
-	// first stage with determinate progress (bytes read ÷ file size).
+	// Hash the file as it sits on disk: one read gives its raw sha and its
+	// content sha (the decompressed stream: a .dem's own bytes, a .zst decoded
+	// in the same pass). It is the first stage with determinate progress (bytes
+	// read ÷ file size). Every refusal below happens before the copy, the
+	// sidecar or the parse touch anything.
 	f, err := os.Open(item.path)
 	if err != nil {
 		im.failJob(jobID, matchID, models.StageQueued, err.Error(), false)
@@ -1003,27 +1010,25 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		total = fi.Size()
 	}
 	rep.emit(models.StageHash, 0)
-	hasher := sha256.New()
-	size, err := io.Copy(hasher, &countingReader{r: f, onRead: func(consumed int64) {
+	hashes, err := hashDemoFile(ctx, f, func(consumed int64) {
 		if frac, ok := byteFrac(consumed, total); ok {
 			rep.tick(models.StageHash, frac)
 		}
-	}})
+	})
 	if err != nil {
-		im.failJob(jobID, matchID, models.StageQueued, err.Error(), false)
+		if ctx.Err() != nil {
+			im.failJob(jobID, matchID, models.StageHash, "cancelled", true)
+			return
+		}
+		im.failJob(jobID, matchID, models.StageHash, "the demo could not be read to its end: "+err.Error(), false)
 		return
 	}
 	rep.emit(models.StageHash, 1)
-	sha := hex.EncodeToString(hasher.Sum(nil))
-	// A reprocess of a demo whose content changed is refused here, before the
-	// sidecar, the copy or the parse touch anything: the match keeps its data.
+	sha, contentSHA, size := hashes.raw, hashes.content, hashes.size
+	// A reprocess of a demo whose content changed is refused here: the match keeps its data.
 	if kind == jobKindReprocess {
-		msg, err := im.reprocessContentRefusal(ctx, matchID, item.path, sha)
+		msg, err := im.reprocessContentRefusal(matchID, contentSHA)
 		if err != nil {
-			if ctx.Err() != nil {
-				im.failJob(jobID, matchID, models.StageQueued, "cancelled", true)
-				return
-			}
 			im.refuseReprocess(jobID, matchID, item.prior, "couldn't check the demo file against the match: "+err.Error())
 			return
 		}
@@ -1048,7 +1053,20 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// matches.sha256 insert (a raw constraint error in the jobs list) or
 	// the managed-copy rename. Released before the long parse (release()
 	// after the branches): only the row-creating section is sha-scoped.
-	unlockSHA := im.sha.lock(sha)
+	// An import's content claim (see Importer.claims) ends with the job, on every
+	// exit. releaseClaim takes the content sha's gate, so this defer must run
+	// after the gate's release below: it is registered before the gate.
+	claimed := false
+	defer func() {
+		if claimed {
+			im.releaseClaim(contentSHA, matchID)
+		}
+	}()
+	keys := []string{sha}
+	if kind == jobKindImport {
+		keys = append(keys, contentSHA)
+	}
+	unlockSHA := im.sha.lockAll(keys...)
 	shaHeld := true
 	// release ends the sha-critical section; calling it twice is a no-op,
 	// so the deferred call below stays correct on every early exit.
@@ -1098,12 +1116,28 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 			return
 		}
 		if found {
-			msg := fmt.Sprintf("already imported (match %d)", existing)
-			if err := im.st.UpdateJob(jobID, models.JobFailed, models.StageQueued, 0, msg); err != nil {
-				terminalWrite("job failed", jobID, existing, models.StageQueued, err)
-			}
-			im.emitEvent(EventJobDone, JobDoneEvent{JobID: jobID, MatchID: existing, Status: models.JobFailed, Error: msg})
-			im.emitEvent(EventLibraryChanged, LibraryChangedEvent{})
+			im.refuseDuplicate(jobID, existing)
+			return
+		}
+		// The same demo in another file (a .dem and its .dem.zst, or the same
+		// stream compressed differently): its content is already in the library,
+		// or an import of it is in flight and has not written its identity yet.
+		// Both checks run under the content sha's gate, so a second copy cannot
+		// slip between them and the first import's claim.
+		ids, err := im.st.MatchIDsOfHash(contentSHA)
+		if err != nil {
+			im.failJob(jobID, 0, models.StageStore, err.Error(), false)
+			return
+		}
+		if len(ids) > 0 {
+			im.refuseDuplicate(jobID, ids[0])
+			return
+		}
+		im.mu.Lock()
+		claimID, inFlight := im.claims[contentSHA]
+		im.mu.Unlock()
+		if inFlight {
+			im.refuseDuplicate(jobID, claimID)
 			return
 		}
 		// Copy-on-import (the default; skipped when the copy_on_import
@@ -1148,7 +1182,9 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		}
 		im.mu.Lock()
 		im.ownRows[jobID] = createdCopy
+		im.claims[contentSHA] = matchID
 		im.mu.Unlock()
+		claimed = true
 		rep.setMatch(matchID) // every point from here on carries the match id
 		// The import's row exists now and its job points at it: announce it, so
 		// the list hands the import from its pending row to its match row in
@@ -1216,11 +1252,6 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		defer dec.Close()
 		reader = dec
 	}
-	// The content hash: every byte the parser reads from the decompressed
-	// stream is hashed on the way; the rest is drained after the parse.
-	contentHash := sha256.New()
-	reader = io.TeeReader(reader, contentHash)
-
 	rep.emit(models.StageParse, 0)
 
 	// Position sidecar: sampled frames stream into a per-match
@@ -1362,20 +1393,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		im.failJob(jobID, matchID, models.StageParse, "cancelled", true)
 		return
 	}
-	// The parser may stop before the end of the file: the rest of the
-	// decompressed stream is hashed now, so the identity covers the whole
-	// demo. A read error here means the content is not fully known, and the
-	// import fails rather than store a hash of a prefix.
-	if err := drainStream(ctx, reader); err != nil {
-		cleanupPartial()
-		if ctx.Err() != nil {
-			im.failJob(jobID, matchID, models.StageParse, "cancelled", true)
-			return
-		}
-		im.failJob(jobID, matchID, models.StageParse, "the demo could not be read to its end: "+err.Error(), false)
-		return
-	}
-	em.ContentSHA256 = hex.EncodeToString(contentHash.Sum(nil))
+	em.ContentSHA256 = contentSHA
 
 	// An extraction with no players or no rounds must NOT be stored as a
 	// "ready" match (2026-11-17, owner bug: a demo whose entity stream

@@ -35,11 +35,11 @@ func TestRunningSetFollowsNamedAcquireAndRelease(t *testing.T) {
 	b := New(4)
 	var n notes
 	b.SetHeavyNotify(n.fn)
-	a, _ := b.Acquire(nil, KindMapDrawing, "de_dust2")
+	a := mustAcquire(b, KindMapDrawing, "de_dust2")
 	if got := n.last(); !reflect.DeepEqual(got, []string{"de_dust2"}) {
 		t.Fatalf("running set = %v, want [de_dust2]", got)
 	}
-	c, _ := b.Acquire(nil, KindMapDrawing, "de_nuke")
+	c := mustAcquire(b, KindMapDrawing, "de_nuke")
 	if got := n.last(); !reflect.DeepEqual(got, []string{"de_dust2", "de_nuke"}) {
 		t.Fatalf("running set = %v, want both, sorted", got)
 	}
@@ -57,8 +57,8 @@ func TestRunningSetLeavesUnnamedJobsOut(t *testing.T) {
 	b := New(4)
 	var n notes
 	b.SetHeavyNotify(n.fn)
-	imp, _ := b.Acquire(nil, KindDemoImport, "")
-	vis, _ := b.Acquire(nil, KindVisibility, "")
+	imp := mustAcquire(b, KindDemoImport, "")
+	vis := mustAcquire(b, KindVisibility, "")
 	if got := n.last(); len(got) != 0 {
 		t.Fatalf("unnamed jobs listed in the running set: %v", got)
 	}
@@ -71,6 +71,6 @@ func TestRunningSetNilBudgetAndNilCallback(t *testing.T) {
 	nilB.SetHeavyNotify(func([]string) { t.Error("nil budget must not notify") })
 	b := New(2)
 	b.SetHeavyNotify(nil)
-	j, _ := b.Acquire(nil, KindMapDrawing, "de_x")
+	j := mustAcquire(b, KindMapDrawing, "de_x")
 	j.Release()
 }

@@ -6,7 +6,7 @@ import "testing"
 // wait, count as held while taken, and go back once (a second give is a no-op).
 func TestTakeSpareCountsAgainstPool(t *testing.T) {
 	b := New(4)
-	job, ok := b.Acquire(nil, "render", "")
+	job, ok := tryAcquireNil(b, "render", "")
 	if !ok {
 		t.Fatal("first job not admitted")
 	}

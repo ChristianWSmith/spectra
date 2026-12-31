@@ -33,6 +33,7 @@ import (
 // stranded.
 func TestBudgetSerializesParsesAtOne(t *testing.T) {
 	b := budget.New(1)
+	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	entered := make(chan struct{}, 4)
 	block := make(chan struct{})
 	release := sync.OnceFunc(func() { close(block) })
@@ -117,6 +118,7 @@ func TestBudgetSerializesParsesAtOne(t *testing.T) {
 // token, so TryLock cannot flake.
 func TestTokenWaitPrecedesComputeLock(t *testing.T) {
 	b := budget.New(1)
+	b.SetHeadroom(0)                      // hermetic: the real free-memory gate must not decide these tests
 	hold, _ := b.Acquire(nil, "test", "") // the machine's only token is out
 	defer hold.Release()
 	lock := &sync.Mutex{}
@@ -144,6 +146,7 @@ func TestTokenWaitPrecedesComputeLock(t *testing.T) {
 // job must land terminal (cancelled), never stranded running.
 func TestShutdownUnblocksTokenWaiter(t *testing.T) {
 	b := budget.New(1)
+	b.SetHeadroom(0)                      // hermetic: the real free-memory gate must not decide these tests
 	hold, _ := b.Acquire(nil, "test", "") // the pool's only token held by "another subsystem"
 	defer hold.Release()
 	im, st := newTestImporterWith(t, Options{
@@ -176,6 +179,7 @@ func TestShutdownUnblocksTokenWaiter(t *testing.T) {
 // finish with the encounter stamp current and the token returned to the pool.
 func TestImportWithBudgetOneCompletesEncounterBuild(t *testing.T) {
 	b := budget.New(1)
+	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	im, st := newTestImporterWith(t, Options{
 		Parse:       fakeParse,
 		Concurrency: func() int { return 1 },
@@ -268,6 +272,7 @@ func TestAnalyzeProgressThrottled(t *testing.T) {
 // takes no token: after the held token is released, a fresh Acquire grants.
 func TestCancelUnblocksTokenWaiter(t *testing.T) {
 	b := budget.New(1)
+	b.SetHeadroom(0)                      // hermetic: the real free-memory gate must not decide these tests
 	hold, _ := b.Acquire(nil, "test", "") // the pool's only token is held by "another subsystem"
 	im, st := newTestImporterWith(t, Options{
 		Parse:       fakeParse,

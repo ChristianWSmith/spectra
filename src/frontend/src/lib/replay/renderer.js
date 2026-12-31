@@ -479,6 +479,17 @@ export const DEATH_MARK = Object.freeze({
   strokeWidth: DEATH_STROKE_W,
   visible: DEATH_X_VISIBLE,
 });
+// The question mark's ink reaches this far from its anchor on every side: the hook's top and the
+// dot's bottom sit DEATH_X_HALF from the anchor, and the dark outline adds half its width. The
+// canvas clips anything past its edge, so the anchor is pinned this far inside it.
+const QUESTION_INK_HALF = DEATH_X_HALF + DEATH_OUTLINE_W / 2;
+// pinMarkInside(v, size) — the anchor coordinate v moved into [QUESTION_INK_HALF, size − QUESTION_INK_HALF],
+// so the whole question mark is on the canvas. A position already inside is returned unchanged.
+// The mark stays at the edge when its last-seen spot is off the canvas, so the dot is never cut.
+export function pinMarkInside(v, size) {
+  if (!(size > 2 * QUESTION_INK_HALF)) return size / 2;
+  return Math.min(Math.max(v, QUESTION_INK_HALF), size - QUESTION_INK_HALF);
+}
 
 // Plant/defuse PROGRESS ring (drawPlayers, after the follow ring): a
 // partial arc around the arming planter / defusing CT. The color names
@@ -2730,6 +2741,17 @@ export function createRenderer(
   // (same size and duration, in the hidden team's red) with a dark outline so it
   // reads on sand and dark maps as well as the white talking bloom does, and a
   // slightly slower fade. Nothing while no team is hidden.
+  // heardByShownAt(slot, tick) — a hidden player is visible to the shown team at this tick. The same
+  // source as the last-seen question mark (drawQuestionMarks): the player's enemy-visibility ranges
+  // (enemyRangesOf), and a force-revealed player (opponentDeadOf) who is on the radar. With no
+  // visibility data for the match (enemyRangesOf unset) nothing is visible, so the cue draws as before.
+  function heardByShownAt(slot, tick) {
+    if (opponentDeadOf && opponentDeadOf(slot, tick) === true) return true;
+    const ranges = enemyRangesOf ? enemyRangesOf(slot, tick) : null;
+    if (!ranges) return false;
+    for (const r of ranges) if (tick >= r.start_tick && tick <= r.end_tick) return true;
+    return false;
+  }
   function drawSoundPulses(tick) {
     if (!teamTintOf || !soundPulseGate || !store) return;
     const idx = pulseIndexes();
@@ -2739,6 +2761,10 @@ export function createRenderer(
       .concat(pulsesFromIndex(idx.sounds, tick, tr, VOICE_BLOOM_PERIOD_S).map(({ row }) => ({ row, shot: false })));
     for (const h of hits) {
       const row = h.row;
+      // A hidden player's sound is a visual cue only while no shown-team player sees them.
+      // A team maker (a plant, a defuse) has no player to test: it always draws.
+      const slot = h.shot ? row.slot : slotOfSteam.get(String(row.steamId || ''));
+      if (slot != null && heardByShownAt(slot, tick)) continue;
       const p = h.shot ? playerPosAt(row.slot, row.frame) : soundCueAt(row);
       if (!p) continue;
       const bloom = shotBloom(tick, row.tick, tr, dotRadiusAt(p.z));
@@ -4282,9 +4308,13 @@ export function createRenderer(
         // No extracted reach: an HE blast draws no circle (never a guessed size).
         if (heBlast && heBlastReachU === null) continue;
         const spu = heBlast ? (cam.fit * cam.zoom) / scaleForZ(l.z) : 0;
+        // The ring fades to nothing over its animation: the reach is the damage range, and the
+        // fade shows the damage falling off with distance, not a blast that stops at the edge.
+        const fade = 1 - age / dur;
+        const alpha = (0.9 - age * 0.4) * fade;
         const r = heRingRadius(age / dur, spu, heBlastReachU);
-        hvRing(c.x, c.y, r, 2, 0.9 - age * 0.4);
-        ctx.strokeStyle = rgbaOf(stageTones().danger, 0.9 - age * 0.4);
+        hvRing(c.x, c.y, r, 2, alpha);
+        ctx.strokeStyle = rgbaOf(stageTones().danger, alpha);
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
@@ -5015,8 +5045,11 @@ export function createRenderer(
       const f0 = engine.frameForTick(Math.max(engine.firstTick, mark.tick));
       for (let f = f0, n = 0; f >= 0 && n < 256 && !pos; f--, n++) pos = playerPosAt(slot, f);
       if (!pos) continue;
-      const c = worldToScreen(pos.x, pos.y, pos.z, scr1);
-      if (c.x < -60 || c.y < -60 || c.x > cssW + 60 || c.y > cssH + 60) continue;
+      const w = worldToScreen(pos.x, pos.y, pos.z, scr1);
+      if (w.x < -60 || w.y < -60 || w.x > cssW + 60 || w.y > cssH + 60) continue;
+      // Pinned inside the canvas: a last-seen spot at or past the bottom edge would otherwise
+      // cut the dot, the lowest part of the mark, off the canvas.
+      const c = { x: pinMarkInside(w.x, cssW), y: pinMarkInside(w.y, cssH) };
       ctx.save();
       ctx.globalAlpha = mark.alpha;
       ctx.lineCap = 'round';

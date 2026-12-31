@@ -109,6 +109,8 @@ func TestExtractWeaponDataHoldsSharedToken(t *testing.T) {
 	t.Cleanup(func() { sharedJobHook = prev })
 
 	b := budget.New(1)
+
+	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	_, err := ExtractWeaponData(filepath.Join(t.TempDir(), "no-cs2"), WithBudget(b))
 	if err == nil {
 		t.Fatal("want an error for a missing install")

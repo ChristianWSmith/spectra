@@ -856,7 +856,7 @@ export const EXPECTED = {
   // library 209 → 270 (2026-12-22, job-row section U): the measured count. Section U adds
   // three pins (a running row on a live queued stage reads parsing, the newest point shows,
   // analyze_wait keeps its label); the floor had lagged the sections added since 209.
-  'library.dom.mjs': 270,
+  'library.dom.mjs': 285,
   // map-pack-prompt 48 → 43 (2026-11-17, w29 — close-on-extract): −5.
   // The accept legs went 24 → 19: the popup's progress-display pins
   // (StatusChip block shown, the per-step details text, the family
@@ -1117,7 +1117,12 @@ export const EXPECTED = {
   // annotation-sidebar 175 → 192 (2026-12-31, the notes file import from the panel: section I, the
   // preview, confirm, an older file and a file of another match; section L, the editor's stacked order).
   // Measured by a plain run: 195, ALL PASS (section S: a failed save shows its sentence and raw text).
-  'annotation-sidebar.dom.mjs': 195,
+  // annotation-sidebar 195 → 219 (2026-12-31, the notes UI: the export outlined, the editor's two-column
+  // add row and footer (L2), the row's layout by class (L3), the counts, pictures, clips with length,
+  // attribution, progress and the fixed actions (P), the first-line preview and the editor's clip length).
+  // 219 → 220: the export button's bottom-right foot layout pin (section X).
+  // Measured by a plain run: 220, ALL PASS.
+  'annotation-sidebar.dom.mjs': 220,
   // reports 18 → 20: section G gained the
   // two EXPORTED-document order pins (the appendix sections follow the
   // match sequence with the pref, and return to the default order when

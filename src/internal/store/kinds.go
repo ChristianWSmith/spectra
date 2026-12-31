@@ -55,6 +55,7 @@ func init() {
 	registerKind("save-extracted", 1, saveExtractedWrites, applySaveExtracted)
 	registerKind("set-position-meta", 1, setPositionMetaWrites, applySetPositionMeta)
 	registerKind("delete-match-data", 1, deleteMatchDataWrites, applyDeleteMatchData)
+	registerKind("delete-match-and-notes", 1, deleteMatchAndNotesWrites, applyDeleteMatchAndNotes)
 	registerKind("repair-jobs", 1, []string{"jobs"}, applyRepairJobs)
 	registerKind("repair-matches", 1, setMatchStatusWrites, applyRepairMatches)
 

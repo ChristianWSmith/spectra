@@ -61,7 +61,6 @@ export const annotations = {
   voicePlay: 'Play voice note',
   voicePause: 'Pause voice note',
   voiceRemove: 'Remove voice note',
-  voiceAdded: 'Voice note',
   voicePlayFailed: "Couldn't play that voice note.",
   voiceNoteCount: 'Voice notes',
   voiceOnly: 'Voice note only',
@@ -115,7 +114,7 @@ export const annotations = {
   exporting: 'Exporting…',
   exportDone: 'Notes exported.',
 
-  // import refusals (the bundle import in Settings, lib/components/AnnotationBundles.svelte)
+  // import refusals (the bundle import in the replay's notes panel)
   importNotNewer: 'Those notes are not newer than the ones here. Nothing was imported.',
   bundleOtherMatch: 'These notes belong to another match. Nothing was imported.',
 
@@ -130,11 +129,9 @@ export const annotations = {
   deleteConfirm: 'Delete',
 };
 
-// The bundle import and the notes without a demo (Settings). {name} is the annotator's nickname,
+// The bundle import (the replay's notes panel). {name} is the annotator's nickname,
 // {when} a local date and time, {records} and {pictures} counts, {hash} a short demo id.
 export const annotationBundles = {
-  heading: 'Notes files',
-  hint: 'Notes for demos not in this library. Import more in a replay.',
   importButton: 'Import',
   checking: 'Checking the file…',
   unnamed: 'an unnamed annotator',
@@ -152,18 +149,6 @@ export const annotationBundles = {
   close: 'Close',
   imported: 'Notes imported.',
   importFailed: "Couldn't import the notes.",
-  orphanHeading: 'Notes without a demo',
-  orphanHint: 'Notes for demos not in this library; they show once imported.',
-  orphanNone: 'No notes are waiting for a demo.',
-  orphanRow: '{name}, {records} notes, changed {when}, demo {hash}',
-  orphanDelete: 'Delete',
-  orphanDeleteAll: 'Delete all',
-  orphanDeleted: 'Notes deleted.',
-  orphanDeleteTitle: 'Delete these notes?',
-  orphanDeleteMessage: 'The notes and their marks are removed. This cannot be undone.',
-  orphanDeleteAllTitle: 'Delete all notes without a demo?',
-  orphanDeleteAllMessage: 'Every note without a demo is removed. This cannot be undone.',
-  orphanDeleteAllConfirm: 'Delete all',
 };
 
 // The copy with placeholders, filled with S.fill at the call site: {n} a number, {clock} a round

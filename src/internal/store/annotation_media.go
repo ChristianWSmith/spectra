@@ -145,7 +145,7 @@ type recordMedia struct {
 // annotationMediaOf reads the files of every record of the annotator's document on the hash, keyed
 // by record id.
 func annotationMediaOf(q rowQuerier, hash, uuid string) (map[string]recordMedia, error) {
-	rows, err := q.Query(`SELECT r.record_id, r.kind, m.sha256, m.mime, m.width, m.height FROM annotation_media_refs r
+	rows, err := q.Query(`SELECT r.record_id, r.kind, m.sha256, m.mime, m.width, m.height, m.size FROM annotation_media_refs r
 		JOIN annotation_media m ON m.sha256 = r.sha256
 		WHERE r.match_hash = ? AND r.annotator_uuid = ? ORDER BY r.record_id, r.kind, r.slot`, hash, uuid)
 	if err != nil {
@@ -155,12 +155,14 @@ func annotationMediaOf(q rowQuerier, hash, uuid string) (map[string]recordMedia,
 	out := map[string]recordMedia{}
 	for rows.Next() {
 		var id, kind string
+		var size int64
 		var img models.AnnotationImage
-		if err := rows.Scan(&id, &kind, &img.SHA256, &img.Mime, &img.Width, &img.Height); err != nil {
+		if err := rows.Scan(&id, &kind, &img.SHA256, &img.Mime, &img.Width, &img.Height, &size); err != nil {
 			return nil, fmt.Errorf("couldn't load the annotations: %w", err)
 		}
 		m := out[id]
 		if kind == mediaKindAudio {
+			img.Seconds = annotation.AudioSeconds(size)
 			m.Audio = append(m.Audio, img)
 		} else {
 			m.Images = append(m.Images, img)
