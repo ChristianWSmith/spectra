@@ -1085,6 +1085,24 @@ Rich rows. A row of a region drill or a zone list that names its event (its \`ma
 
 Composing by hand. A view that needs its own layout uses \`HeatControls\` (the kind, side, team, player and round fields) with \`HeatmapLayer\` or \`ZonesRadar\`. Both take the same \`kinds\` config, and \`sideloadDef\`, \`sideloadId\` and \`sideloadControls\` from \`spectra/helpers\` derive the read definition, the selector id and the selector groups from it. A zones kind is read with \`spectra.getUserZoneValues({ kind: 'match', matchId }, sideloadDef(config, params))\`; its rows are the zones radar's unit. The same reads take a career or a map scope: \`{ kind: 'career', steamId, window, map, side }\` and \`{ kind: 'map', map }\`.
 
+A scope view. The built-in heatmap and zones views are one composition: a view declares its scope and nothing else. \`HeatmapScope\` (or \`ZonesScope\` for zones) takes a scope of \`{ kind: 'match', matchId, map }\`, \`{ kind: 'map', map }\` or \`{ kind: 'career', steamId, map }\`, and supplies the controls, the raster, the drill and the viewstate record for that scope. A pooled scope (map, career) shows no team, player or round controls. A view that needs a map control uses \`HeatMapPicker\` and passes it as \`extraControls\`. The Positioning heatmap of a player's career on one map is the whole view:
+
+\`\`\`svelte
+<script>
+  import { HeatmapScope, HeatMapPicker } from 'spectra/helpers';
+  let { spectra, context } = $props();
+  let mapPick = $state('all');
+  let maps = $state([]); // filled once from spectra.stateful.listMapNames()
+  const map = $derived(mapPick === 'all' ? '' : mapPick);
+</script>
+
+{#snippet mapSelect()}
+  <HeatMapPicker id="my-map" bind:value={mapPick} {maps} />
+{/snippet}
+
+<HeatmapScope {spectra} scope={{ kind: 'career', steamId: context.steamId, map }} extraControls={mapSelect} />
+\`\`\`
+
 What a custom view cannot do yet. A user kind cannot use \`metric()\`, and a zones statement cannot bind \`:match_id\` (it runs once for its whole scope; select the scope's matches with \`:match_ids\`). The side at the round is the app's list in \`:side_rounds\`, so a statement cannot join the round sides itself. A list pages the rows it returns, but a read loads all of its rows first, as the raster does. Generate is on demand: a selector change makes the raster stale rather than rerunning it by itself. The zones view has no whole-card component of its own, so a zones view is composed from \`HeatControls\`, \`ZonesRadar\` and, for its lists, \`ZoneEvents\`.
 
 A heatmap of a player's kills in a career. The scope is the profile scope, so the card's generate sends the kind through the read with the career scope. The statement selects the scope's matches with \`:match_ids\`, and the subject is the scope's player, as in the built-in career heatmap:

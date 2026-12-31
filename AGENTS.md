@@ -1330,6 +1330,21 @@ buy_loadouts precedent). The mechanism, end to end:
 - **Components:** the same. Build a new builtin component from the shared
   components and helpers, and add the shared piece in the same change when the
   new work justifies one.
+- **One composition per surface (rule, owner 2026-12-31).** Every built-in
+  heatmap and zones view is the same composition: the view declares its SCOPE
+  and nothing else. `HeatmapScope` (`components/HeatmapScope.svelte`) takes
+  `{kind:'match',matchId,map}`, `{kind:'map',map}` or `{kind:'career',steamId,map}`
+  and supplies the viewstate key, the read, the list scope, the busy marker and
+  the filter set. `ZonesScope` (`components/ZonesScope.svelte`) is the zones
+  twin. A host panel loads what the scope needs (the match's scoreboard, rounds
+  and players, bots included) and passes it in; it holds no read of its own.
+  A pooled scope (map, career) shows no team, player or round controls and
+  reserves its radar while no map is picked. The map control is `HeatMapPicker`,
+  passed as `extraControls`. A user component uses the same two components
+  from `spectra/helpers`, which is the model a user copies. A heatmap or zones
+  scope is a content group: it holds no tab group and no sub-tab group. The Match, Map and Profile heatmaps and zones panels are the only
+  users, and a new heatmap or zones built-in declares its scope rather than
+  writing its own generate, key or map pick.
 
 ### Adopting principles (meta)
 
