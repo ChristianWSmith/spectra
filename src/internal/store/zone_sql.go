@@ -66,19 +66,6 @@ const (
 	zoneGateDamage = " JOIN damage_credit AS dcr ON dcr.match_id = e.match_id AND dcr.seq = e.seq AND dcr.counts = 1"
 )
 
-// zoneGateJoin is the credit join of a ZoneKindPopulation.Gate name ("" = no join).
-func zoneGateJoin(gate string) string {
-	switch gate {
-	case "kill":
-		return zoneGateKill
-	case "death":
-		return zoneGateDeath
-	case "damage":
-		return zoneGateDamage
-	}
-	return ""
-}
-
 // zoneCountKinds is THE kind → population table of the match-grain zone
 // counts. The grenade ids are "<util>_<flavor>" exactly as heatkinds.js
 // spells them; "<util>_thrown" reads grenade_throw (the throw origin) and
@@ -99,53 +86,6 @@ var zoneCountKinds = map[string]zoneKindSpec{
 	"molotov_det":    {eventKind: models.EventGrenade, weapons: []string{"Molotov", "Incendiary Grenade"}, role: "attacker", subject: "e.attacker"},
 	"decoy_thrown":   {eventKind: models.EventGrenadeThrow, weapons: []string{"Decoy Grenade"}, role: "attacker", subject: "e.attacker"},
 	"decoy_det":      {eventKind: models.EventGrenade, weapons: []string{"Decoy Grenade"}, role: "attacker", subject: "e.attacker"},
-}
-
-// ZoneKindPopulation is the exported read of one zone kind's row
-// population — the table above, spelled for the zone-value bindings
-// (package main's zone values read), so a binding's admit rule and the
-// stored seed share ONE kind table instead of a second kind vocabulary.
-// EventKind/Weapons/Role are the seed's own predicates (zoneCountBody);
-// the two empty shapes are presence's, whose population is every zoned
-// linkage of both party roles (zonePresenceCountText — no event-kind and
-// no weapon filter). "kd" is not a member: it composes the kills and
-// deaths reads (zoneKDFoldText) and has no population of its own.
-// DATA-BOUNDARY-EXCEPTION-5 — Zone-value reads re-derive, server-side, the same guarded population the stored match_zone_* metrics read — a stored metric cannot answer HeatmapFilter predicates; declared in PRODUCT.md rule 1 (Where a number may be computed).
-type ZoneKindPopulation struct {
-	EventKind string   // events.kind the rows come from ("" = every kind)
-	Weapons   []string // the weapons the kind accepts (empty = every weapon)
-	Role      string   // the event_zones role ("" = both party roles)
-	// Gate is the credit gate the population carries, the same one the zone count
-	// metrics join: "kill" (kill_credit.counts_as_kill), "death" (kill_credit.counts_as_death),
-	// "damage" (damage_credit.counts), or "" for none (grenades, presence).
-	Gate string
-}
-
-// zoneGateName is the ZoneKindPopulation.Gate name of a zoneKindSpec gate join ("" = none).
-func zoneGateName(gate string) string {
-	switch gate {
-	case zoneGateKill:
-		return "kill"
-	case zoneGateDeath:
-		return "death"
-	case zoneGateDamage:
-		return "damage"
-	}
-	return ""
-}
-
-// ZoneKindPopulationFor returns the population of one zone kind — presence
-// (the no-filter shape) or a zoneCountKinds member. ok is false for any
-// other string, kd included (the caller composes it).
-func ZoneKindPopulationFor(kind string) (ZoneKindPopulation, bool) {
-	if kind == "presence" {
-		return ZoneKindPopulation{}, true
-	}
-	s, ok := zoneCountKinds[kind]
-	if !ok {
-		return ZoneKindPopulation{}, false
-	}
-	return ZoneKindPopulation{EventKind: s.eventKind, Weapons: s.weapons, Role: s.role, Gate: zoneGateName(s.gate)}, true
 }
 
 // zoneCountText is {{ZONE_COUNT:kind}}'s body: one match's zone count for

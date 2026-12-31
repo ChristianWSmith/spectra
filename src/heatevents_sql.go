@@ -10,6 +10,9 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/zones"
 )
 
+// heatListChunk is the number of matches one statement read covers.
+const heatListChunk = 64
+
 // heatStatementWalk fills buf with the admitted in-box candidates of a built-in kind: the rows of
 // its statement (kd runs the kills statement then the deaths statement, so a kill row is listed as
 // a kill and as a death). Each statement row carries the event's columns (Cols) and its plotted
@@ -27,43 +30,48 @@ func heatStatementWalk(st *store.Store, sc metrics.UserScope, ids []int64, kind 
 		if err != nil {
 			return err
 		}
-		prs, err := metrics.RunPositionCols(context.Background(), st, stmt, sc, ids, nil)
-		if err != nil {
-			return err
-		}
-		for _, pr := range prs {
-			p := heatPoint{X: pr.X, Y: pr.Y, Weight: pr.Weight, MatchID: pr.MatchID, Round: pr.Round, Subject: pr.Subject}
-			if pr.Z != nil {
-				p.Z, p.HasZ = *pr.Z, true
-			}
-			if !p.admit(f, sideAt) {
-				continue
-			}
-			if box.Zone != nil {
-				if zoneOf.Resolve(pr.X, pr.Y, pr.Z) != *box.Zone {
-					continue
-				}
-			} else if !box.contains(pr.X, pr.Y) {
-				continue
-			}
-			row, err := statementEventRow(pr)
+		// The statement runs over the matches in chunks, so the rows held at once are one chunk's,
+		// and the buffer is trimmed after each chunk.
+		for start := 0; start < len(ids); start += heatListChunk {
+			end := min(start+heatListChunk, len(ids))
+			prs, err := metrics.RunPositionCols(context.Background(), st, stmt, sc, ids[start:end], nil)
 			if err != nil {
 				return err
 			}
-			*total++
-			*buf = append(*buf, heatEventCand{rank: rank[pr.MatchID], kindIdx: ki,
-				mr: store.MatchEventRow{MatchID: pr.MatchID, Row: row},
-				pt: HeatmapPoint{X: pr.X, Y: pr.Y, Z: pr.Z}, kind: k})
-		}
-		if len(*buf) > 2*keep {
-			trim()
+			for _, pr := range prs {
+				p := heatPoint{X: pr.X, Y: pr.Y, Weight: pr.Weight, MatchID: pr.MatchID, Round: pr.Round, Subject: pr.Subject}
+				if pr.Z != nil {
+					p.Z, p.HasZ = *pr.Z, true
+				}
+				if !p.admit(f, sideAt) {
+					continue
+				}
+				if box.Zone != nil {
+					if zoneOf.Resolve(pr.X, pr.Y, pr.Z) != *box.Zone {
+						continue
+					}
+				} else if !box.contains(pr.X, pr.Y) {
+					continue
+				}
+				row, err := statementEventRow(pr)
+				if err != nil {
+					return err
+				}
+				*total++
+				*buf = append(*buf, heatEventCand{rank: rank[pr.MatchID], kindIdx: ki,
+					mr: store.MatchEventRow{MatchID: pr.MatchID, Row: row},
+					pt: HeatmapPoint{X: pr.X, Y: pr.Y, Z: pr.Z}, kind: k})
+			}
+			if len(*buf) > 2*keep {
+				trim()
+			}
 		}
 	}
 	return nil
 }
 
 // statementEventRow rebuilds the event row a kill-shaped statement row describes: the same
-// fields the events walk reads for the kind (the names, the flags, the victim point in Pos*, the
+// fields the event rows of the kind carry (the names, the flags, the victim point in Pos*, the
 // attacker point in AttackerPos*, which the list's kill-shaped linkage reads through
 // analytics.AttackerLinkPoint).
 func statementEventRow(pr metrics.PositionRow) (models.EventRow, error) {

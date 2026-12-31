@@ -245,10 +245,11 @@ func TestCommsPoolAddsNothingWithoutVoice(t *testing.T) {
 	}
 }
 
-// TestCommsIsNotAZoneKind: the zones reads take no comms population.
+// TestCommsIsNotAZoneKind: the zones reads take no comms population: no built-in zone statement
+// is declared for comms.
 func TestCommsIsNotAZoneKind(t *testing.T) {
-	if err := validZoneValuesKind(heatmapKindComms); err == nil {
-		t.Error("comms must be refused by the zone-value read")
+	if _, ok := builtinZoneStatements(t)[heatmapKindComms]; ok {
+		t.Error("comms must have no built-in zone statement")
 	}
 }
 

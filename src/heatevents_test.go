@@ -885,7 +885,7 @@ func TestZoneCountEqualsZoneClick(t *testing.T) {
 	}
 	want := map[int]float64{0: 2, 1: 1, 2: 2}
 	for _, filter := range filters {
-		counts, err := zoneValuesForMatches(st, []int64{id}, "he_thrown", filter)
+		counts, err := zoneMatchRows(t, st, id, "he_thrown", filter)
 		if err != nil {
 			t.Fatalf("zone values: %v", err)
 		}
@@ -1005,9 +1005,9 @@ func heatListLines(l HeatmapEventList) []string {
 }
 
 // TestHeatKillListPinned pins the kill-shaped built-in lists on the fixture: the rows, their order,
-// the totals, and a page. The expected values are the rows the events walk produced before the
-// walk stopped reading kill-shaped kinds (the statement rows are the one source now), so a change
-// to the statements, the admission or the row fields moves these lines.
+// the totals, and a page. The expected values are the rows the events walk produced before the walk
+// stopped reading these kinds (the statement rows are the one source now), so a change to the
+// statements, the admission or the row fields moves these lines.
 func TestHeatKillListPinned(t *testing.T) {
 	st, ids := heatEventsFixture(t)
 	huge := HeatmapBBox{MinX: -1e9, MinY: -1e9, MaxX: 1e9, MaxY: 1e9}

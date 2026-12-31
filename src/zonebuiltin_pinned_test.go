@@ -102,19 +102,80 @@ func TestBuiltinZoneValuesPinned(t *testing.T) {
 
 // builtinZoneDigests is the pinned digest of each built-in zone kind (TestBuiltinZoneValuesPinned).
 var builtinZoneDigests = map[string]string{
-	"presence": "3e51be34cb6ce6441ba2285ade84825ae036f5244a60796eca5c4fcbb6fbcd56",
-	"kills": "6925eb4683dca8fb2cf01b82737d98765022afd515584d59170cae83995aac23",
-	"deaths": "defd472fa4e76fc1f1ae3479cf5878ba7f3612eeb5867bf06b3d16c8797cc7c6",
-	"damage": "52b82769f4c36e3a84ca86e6b630a7aec722a6c18664269bc6e9a780f11d8e0a",
-	"kd": "1a80499a317b4a820ee56e2067c79f7c14df0bf091c32e06b369328000bb8738",
-	"he_thrown": "71e931ff68f7494794b0b9aa2b9806c6691cef2d7b30662c7da847f381fff26a",
-	"he_det": "50fc505f8b690cf56d108a0849a872af1028168f0241ec62aadad30bedf37879",
-	"flash_thrown": "c40d6c9bc1afff66e19012b0f23db8e5cb8c4598c6b95ce62fdcbcb696353cd6",
-	"flash_det": "c40d6c9bc1afff66e19012b0f23db8e5cb8c4598c6b95ce62fdcbcb696353cd6",
-	"smoke_thrown": "c40d6c9bc1afff66e19012b0f23db8e5cb8c4598c6b95ce62fdcbcb696353cd6",
-	"smoke_det": "c40d6c9bc1afff66e19012b0f23db8e5cb8c4598c6b95ce62fdcbcb696353cd6",
+	"presence":       "3e51be34cb6ce6441ba2285ade84825ae036f5244a60796eca5c4fcbb6fbcd56",
+	"kills":          "6925eb4683dca8fb2cf01b82737d98765022afd515584d59170cae83995aac23",
+	"deaths":         "defd472fa4e76fc1f1ae3479cf5878ba7f3612eeb5867bf06b3d16c8797cc7c6",
+	"damage":         "52b82769f4c36e3a84ca86e6b630a7aec722a6c18664269bc6e9a780f11d8e0a",
+	"kd":             "1a80499a317b4a820ee56e2067c79f7c14df0bf091c32e06b369328000bb8738",
+	"he_thrown":      "71e931ff68f7494794b0b9aa2b9806c6691cef2d7b30662c7da847f381fff26a",
+	"he_det":         "50fc505f8b690cf56d108a0849a872af1028168f0241ec62aadad30bedf37879",
+	"flash_thrown":   "c40d6c9bc1afff66e19012b0f23db8e5cb8c4598c6b95ce62fdcbcb696353cd6",
+	"flash_det":      "c40d6c9bc1afff66e19012b0f23db8e5cb8c4598c6b95ce62fdcbcb696353cd6",
+	"smoke_thrown":   "c40d6c9bc1afff66e19012b0f23db8e5cb8c4598c6b95ce62fdcbcb696353cd6",
+	"smoke_det":      "c40d6c9bc1afff66e19012b0f23db8e5cb8c4598c6b95ce62fdcbcb696353cd6",
 	"molotov_thrown": "c40d6c9bc1afff66e19012b0f23db8e5cb8c4598c6b95ce62fdcbcb696353cd6",
-	"molotov_det": "c40d6c9bc1afff66e19012b0f23db8e5cb8c4598c6b95ce62fdcbcb696353cd6",
-	"decoy_thrown": "c40d6c9bc1afff66e19012b0f23db8e5cb8c4598c6b95ce62fdcbcb696353cd6",
-	"decoy_det": "c40d6c9bc1afff66e19012b0f23db8e5cb8c4598c6b95ce62fdcbcb696353cd6",
+	"molotov_det":    "c40d6c9bc1afff66e19012b0f23db8e5cb8c4598c6b95ce62fdcbcb696353cd6",
+	"decoy_thrown":   "c40d6c9bc1afff66e19012b0f23db8e5cb8c4598c6b95ce62fdcbcb696353cd6",
+	"decoy_det":      "c40d6c9bc1afff66e19012b0f23db8e5cb8c4598c6b95ce62fdcbcb696353cd6",
+}
+
+// zoneSQLRows is the figures of one built-in zone kind through the sideloaded zones read, under the
+// built-in statement the frontend sends (HEAT_BUILTIN_ZONE_SQL). The tests read the built-in zone
+// figures through it: the production read has no other path.
+func zoneSQLRows(t *testing.T, st *store.Store, sc metrics.UserScope, kind string, f HeatmapFilter) ([]ZoneValue, error) {
+	t.Helper()
+	stmt, ok := builtinZoneStatements(t)[kind]
+	if !ok {
+		return nil, fmt.Errorf("unknown zone type %s", kind)
+	}
+	return (&UserKindService{st: st}).GetUserZoneValues(sc, UserKindDef{Kind: UserKindZones, Positive: stmt}, f)
+}
+
+// zoneMatchRows is one match's built-in zone figures.
+func zoneMatchRows(t *testing.T, st *store.Store, matchID int64, kind string, f HeatmapFilter) ([]ZoneValue, error) {
+	t.Helper()
+	return zoneSQLRows(t, st, metrics.UserScope{Kind: metrics.UserScopeMatch, MatchID: matchID}, kind, f)
+}
+
+// zoneCareerRows is one player's career built-in zone figures on one map (an empty map pools every
+// map), the all-window, all-side scope the profile read takes.
+func zoneCareerRows(t *testing.T, st *store.Store, steamID, mapName, kind string, f HeatmapFilter) ([]ZoneValue, error) {
+	t.Helper()
+	if mapName == "" {
+		mapName = "all"
+	}
+	return zoneSQLRows(t, st, metrics.UserScope{Kind: metrics.UserScopeCareer, SteamID: steamID, Window: "all", Map: mapName, Side: "all"}, kind, f)
+}
+
+// zoneMapRows is one official map's built-in zone figures pooled over its ready matches.
+func zoneMapRows(t *testing.T, st *store.Store, mapName, kind string, f HeatmapFilter) ([]ZoneValue, error) {
+	t.Helper()
+	return zoneSQLRows(t, st, metrics.UserScope{Kind: metrics.UserScopeMap, Map: mapName}, kind, f)
+}
+
+// TestBuiltinZoneTeamKill: a team kill counts as a death of its victim and never as a kill of its
+// attacker in the built-in zone statements: the deaths statement carries the victim, the kills
+// statement does not carry the attacker.
+func TestBuiltinZoneTeamKill(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "zone-team.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	teamMatchID := seedTeamKillMatch(t, st)
+	metrics.InstallReadGate(st)
+	teamDeaths, err := zoneMatchRows(t, st, teamMatchID, "deaths", zoneEmptyFilter())
+	if err != nil {
+		t.Fatalf("built-in deaths team match: %v", err)
+	}
+	if got := zonePairs(t, teamDeaths)["300\x00de_test|0"]; got == nil || *got != 1 {
+		t.Fatalf("team-kill fixture: victim 300 deaths = %v, want 1", got)
+	}
+	teamKills, err := zoneMatchRows(t, st, teamMatchID, "kills", zoneEmptyFilter())
+	if err != nil {
+		t.Fatalf("built-in kills team match: %v", err)
+	}
+	if _, ok := zonePairs(t, teamKills)["100\x00de_test|0"]; ok {
+		t.Fatalf("team-kill fixture: attacker 100 counted a kill for a team kill")
+	}
 }

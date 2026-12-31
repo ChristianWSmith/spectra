@@ -290,6 +290,9 @@ func BenchmarkRasterEventStream(b *testing.B) {
 // stored side, so sides are never guessed).
 func eventSample(mr store.MatchEventRow, kind string, f HeatmapFilter,
 	sideAt func(matchID int64, steamID string, round int) string) (x, y float64, ok bool) {
-	_, x, y, ok = admitEventPoint(mr, kind, f, sideAt)
-	return x, y, ok
+	p, ok := eventHeatPoint(mr, kind)
+	if !ok || !p.admit(f, sideAt) {
+		return 0, 0, false
+	}
+	return p.X, p.Y, true
 }
