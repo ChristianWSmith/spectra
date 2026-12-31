@@ -447,10 +447,11 @@ func main() {
 	app.RegisterService(application.NewService(&ZoneService{st: st, emit: appEmit(app)}))
 	app.RegisterService(application.NewService(&VoiceService{app: app}))
 	app.RegisterService(application.NewService(metricsSvc))
+	app.RegisterService(application.NewService(&UserKindService{st: st}))
 	app.RegisterService(application.NewService(&QueryService{st: st, app: app}))
 	app.RegisterService(application.NewService(&ComponentService{st: st}))
 	app.RegisterService(application.NewService(&UtilityService{st: st}))
-	app.RegisterService(application.NewService(&AnnotationService{st: st, kvs: kvs, emit: appEmit(app)}))
+	app.RegisterService(application.NewService(&AnnotationService{st: st, kvs: kvs, emit: appEmit(app), media: data.AnnotationMediaDir()}))
 	// The picture sweep runs once at startup, off the startup path.
 	go func() {
 		if err := annotationMedia.Sweep(time.Now()); err != nil {

@@ -33,7 +33,7 @@ const DRAINER_FETCHES = ['runAndRecord'];
 // purpose; a new binding call in an export that is neither a route nor listed
 // here fails the guard.
 const ACTIONS = [
-  'importDialog', 'importPaths', 'cancelJob', 'reprocess', 'deleteMatch', 'evictDemoCopy',
+  'importDialog', 'importPaths', 'cancelJob', 'cancelUserKindRuns', 'reprocess', 'deleteMatch', 'evictDemoCopy',
   'setDemoDirs', 'resetDemoDirs', 'chooseDemoDir', 'setDemoCopyOnImport', 'setParallelWork',
   'setMemoryHeadroom', 'setFirstReserve',
   // The CS2 data archive: an export and an import are runs (a file written, the data folder changed), and
@@ -69,6 +69,8 @@ const ACTIONS = [
   // and the next read must show it; a cached list would not. The reads are the store's own answers.
   'getMatchAnnotations', 'saveAnnotationRecord', 'deleteAnnotationRecord', 'deleteAnnotationDocument',
   'getAnnotatorIdentity', 'setAnnotatorNickname',
+  // The bundle export: written straight to the file the owner picked, never cached.
+  'exportAnnotationBundle',
   // The Saving dialog's "Quit anyway": a deliberate direct call, not a
   // lazy route read — it exists to force a quit the drain refused.
   'quitAnyway',

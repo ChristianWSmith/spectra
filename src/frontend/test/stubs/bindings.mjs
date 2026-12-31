@@ -50,6 +50,7 @@ export const AnnotationService = {
   SaveAnnotationRecord: rec('SaveAnnotationRecord'),
   DeleteAnnotationRecord: rec('DeleteAnnotationRecord'),
   DeleteAnnotationDocument: rec('DeleteAnnotationDocument'),
+  ExportBundle: rec('ExportBundle'),
 };
 export const MetricsService = {
   // Library-wide metric definitions (listMetrics — the read-cache tests).
@@ -258,6 +259,12 @@ export const UtilityService = {
   ListUtilityPins: rec('ListUtilityPins'),
   PinUtility: rec('PinUtility'),
   UnpinUtility: rec('UnpinUtility'),
+};
+// A component's own heatmap and zones kinds (lib/services.js getUserHeatmap, getUserZoneValues, cancelUserKindRuns).
+export const UserKindService = {
+  GetUserHeatmap: rec('GetUserHeatmap'),
+  GetUserZoneValues: rec('GetUserZoneValues'),
+  CancelUserKindRuns: rec('CancelUserKindRuns'),
 };
 export const DialogService = {};
 // The export session control (services.js startExport/finishExport/cancelExport).

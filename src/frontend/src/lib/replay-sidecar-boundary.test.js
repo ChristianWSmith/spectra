@@ -54,6 +54,7 @@ const SERVICE_RATCHET = {
   saveAnnotationRecord: { wave: 'allowed', reason: 'writes one note of the signed-in install (annotation service)' },
   deleteAnnotationRecord: { wave: 'allowed', reason: 'deletes one note of the signed-in install (annotation service)' },
   deleteAnnotationDocument: { wave: 'allowed', reason: 'deletes the signed-in install notes on a match (annotation service)' },
+  exportAnnotationBundle: { wave: 'allowed', reason: 'writes the signed-in install notes on a match to a file the owner picked (annotation service)' },
   getAnnotatorIdentity: { wave: 'allowed', reason: 'the install annotator nickname and id (app prefs)' },
   setAnnotatorNickname: { wave: 'allowed', reason: 'stores the annotator nickname (app prefs)' },
   getReplayMeta: { wave: 'allowed', reason: 'replay meta from the sidecar meta.json alone (match facts, roster, rounds)' },

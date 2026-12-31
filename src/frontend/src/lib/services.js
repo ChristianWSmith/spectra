@@ -26,6 +26,7 @@ import {
   ComponentService,
   ZoneService,
   UtilityService,
+  UserKindService,
 } from '../../bindings/github.com/ChristianWSmith/spectra';
 import { KVStoreService } from '../../bindings/github.com/wailsapp/wails/v3/pkg/services/kvstore';
 import { resetIconManifest } from './replay/icons.js';
@@ -1016,6 +1017,22 @@ export function getHeatmap(matchId, kind, filter) {
   return metricValues.readRecordIn(`match:${matchId}`, 'GetHeatmap', { kind, filter: filter || {} }, () =>
     AnalyticsService.GetHeatmap(matchId, kind, filter || {}),
   );
+}
+// A user heatmap kind (a component's extra kind, lib/heatkinds.js userKindDef): the raw SQL is
+// passed each call and never stored, so the read is uncached like the built-in heatmaps.
+export function getUserHeatmap(matchId, def, filter) {
+  return metricValues.readRecordIn(`match:${matchId}`, 'GetUserHeatmap', { def, filter: filter || {} }, () =>
+    UserKindService.GetUserHeatmap(matchId, def, filter || {}),
+  );
+}
+// A user zones kind: per-zone rows the zone views read, no live filters.
+export function getUserZoneValues(matchId, def) {
+  return metricValues.readRecordIn(`match:${matchId}`, 'GetUserZoneValues', { def }, () =>
+    UserKindService.GetUserZoneValues(matchId, def),
+  );
+}
+export function cancelUserKindRuns() {
+  return UserKindService.CancelUserKindRuns();
 }
 export function getHeatmapKD(matchId, filter) {
   return metricValues.readRecordIn(`match:${matchId}`, 'GetHeatmapKD', { filter }, () =>
@@ -2202,5 +2219,6 @@ export function saveAnnotationRecord(matchId, recordId, tick, commentary, marksJ
 }
 export function deleteAnnotationRecord(matchId, recordId) { return AnnotationService.DeleteAnnotationRecord(matchId, recordId); }
 export function deleteAnnotationDocument(matchId) { return AnnotationService.DeleteAnnotationDocument(matchId); }
+export function exportAnnotationBundle(matchId, path) { return AnnotationService.ExportBundle(matchId, path); }
 export function getAnnotatorIdentity() { return AppService.GetAnnotatorIdentity(); }
 export function setAnnotatorNickname(name) { return AppService.SetAnnotatorNickname(name); }

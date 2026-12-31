@@ -1,6 +1,6 @@
 <script>
   import * as S from '../strings/index.js';
-  import { heatKindLabel } from '../heatkinds.js';
+  import { heatKindLabel, sideloadControls } from '../heatkinds.js';
   import { roundScoreAt, roundScoreLabel } from '../rounds.js';
   import { KIND_GROUPS, heatDefaults } from '../heatmapshared.js';
 
@@ -39,6 +39,9 @@
   //                 single-floor pack
   //   layers        the pack's radar panels (empty until a pack loads): the
   //                 floor select shows only for a genuinely multi-floor pack
+  //   kinds         the sideloaded kinds the view declares (the same config the read takes, see
+  //                 heatkinds.js sideloadDef): listed under kindsLabel, with their own labels
+  //   kindsLabel    the selector group the sideloaded kinds are listed under
   //   extraControls a snippet rendered as the first field of the group (the
   //                 Profile map select); absent on the Match card
   let {
@@ -51,6 +54,8 @@
     layer = $bindable(0),
     showZones = $bindable(heatDefaults().showZones),
     kindGroups = KIND_GROUPS,
+    kinds = [],
+    kindsLabel = '',
     players = [],
     rounds = [],
     roundScores = [],
@@ -68,6 +73,7 @@
   // set or raster cannot be split across floors, so there is deliberately no
   // "all floors" option).
   const showLayers = $derived(layers.length >= 2);
+  const sideload = $derived(sideloadControls(kinds, kindsLabel));
 </script>
 
 <div class="heat-head">
@@ -79,10 +85,10 @@
       <div class="heat-field">
         <label class="field-label" for="heat-kind">{S.heatmaps.kindLabel}</label>
         <select class="input" id="heat-kind" bind:value={kind}>
-          {#each kindGroups as group (group.label)}
+          {#each [...kindGroups, ...sideload.groups] as group (group.label)}
             <optgroup label={group.label}>
               {#each group.kinds as k (k)}
-                <option value={k}>{heatKindLabel(k)}</option>
+                <option value={k}>{sideload.labels[k] ?? heatKindLabel(k)}</option>
               {/each}
             </optgroup>
           {/each}
