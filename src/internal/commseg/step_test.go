@@ -2,6 +2,7 @@ package commseg
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -68,7 +69,7 @@ func TestStepFreshStaleAndRestamped(t *testing.T) {
 	if err != nil || !built {
 		t.Fatalf("first step: built=%v err=%v, want built", built, err)
 	}
-	got, err := st.CommSegments(id)
+	got, err := commSegRows(st, id)
 	if err != nil {
 		t.Fatalf("CommSegments: %v", err)
 	}
@@ -95,7 +96,7 @@ func TestStepFreshStaleAndRestamped(t *testing.T) {
 	if built, err := Step(st, id, src); err != nil || !built {
 		t.Fatalf("step on a stale match: built=%v err=%v, want built", built, err)
 	}
-	if got, _ := st.CommSegments(id); len(got) != 2 {
+	if got, _ := commSegRows(st, id); len(got) != 2 {
 		t.Fatalf("reprocess rows = %d, want 2 (replaced, not appended)", len(got))
 	}
 	fp, err := analytics.CommSegmentsFingerprint()
@@ -117,7 +118,7 @@ func TestStepAbsentAndUnknownStampWithoutRows(t *testing.T) {
 		if err != nil || !built {
 			t.Fatalf("%s: first step built=%v err=%v", status, built, err)
 		}
-		if got, _ := st.CommSegments(id); len(got) != 0 {
+		if got, _ := commSegRows(st, id); len(got) != 0 {
 			t.Fatalf("%s: rows = %d, want 0", status, len(got))
 		}
 		if built, err := Step(st, id, src); err != nil || built {
@@ -151,15 +152,54 @@ func TestStepDeleteRemovesRows(t *testing.T) {
 	if _, err := Step(st, id, Source{MatchesDir: dir}); err != nil {
 		t.Fatalf("step: %v", err)
 	}
-	if got, _ := st.CommSegments(id); len(got) != 1 {
+	if got, _ := commSegRows(st, id); len(got) != 1 {
 		t.Fatalf("rows before delete = %d, want 1", len(got))
 	}
 	if err := st.DeleteMatchData(id); err != nil {
 		t.Fatalf("DeleteMatchData: %v", err)
 	}
-	if got, _ := st.CommSegments(id); len(got) != 0 {
+	if got, _ := commSegRows(st, id); len(got) != 0 {
 		t.Fatalf("rows after delete = %d, want 0", len(got))
 	}
+}
+
+// commSegRows reads one match's talk segments in stored order (round, start tick,
+// speaker) through the store's read-only query path, so the test checks the rows
+// Step wrote without a production reader for them.
+func commSegRows(st *store.Store, matchID int64) ([]models.CommSegment, error) {
+	res, err := st.RunReadOnly(`SELECT round, steam_id, start_tick, end_tick, chunk_count,
+		pos_status, anchor_x, anchor_y, anchor_z, anchor_zone
+		FROM comm_segments WHERE match_id = ? ORDER BY round, start_tick, steam_id`, []any{matchID}, 0, 0)
+	if err != nil {
+		return nil, fmt.Errorf("reading talk segments: %w", err)
+	}
+	var out []models.CommSegment
+	for _, r := range res.Rows {
+		c := models.CommSegment{
+			Round:      int(r[0].(int64)),
+			SteamID:    r[1].(string),
+			StartTick:  int(r[2].(int64)),
+			EndTick:    int(r[3].(int64)),
+			ChunkCount: int(r[4].(int64)),
+			PosStatus:  r[5].(string),
+			AnchorX:    optFloat(r[6]),
+			AnchorY:    optFloat(r[7]),
+			AnchorZ:    optFloat(r[8]),
+		}
+		if zone, ok := r[9].(string); ok {
+			c.AnchorZone = &zone
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+func optFloat(v any) *float64 {
+	f, ok := v.(float64)
+	if !ok {
+		return nil
+	}
+	return &f
 }
 
 // sameSegment compares two segments including their anchors (pointers by value).

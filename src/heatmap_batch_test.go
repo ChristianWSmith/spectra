@@ -282,3 +282,14 @@ func BenchmarkRasterEventStream(b *testing.B) {
 		}
 	})
 }
+
+// eventSample is the one admit rule for an event heatmap kind: the plotted
+// point of one event row under the kind's round, grenade-type, player, team
+// and z-band filters, or ok=false when the row is dropped. sideAt resolves a
+// party's side in the row's own match (a team filter drops a party with no
+// stored side, so sides are never guessed).
+func eventSample(mr store.MatchEventRow, kind string, f HeatmapFilter,
+	sideAt func(matchID int64, steamID string, round int) string) (x, y float64, ok bool) {
+	_, x, y, ok = admitEventPoint(mr, kind, f, sideAt)
+	return x, y, ok
+}
