@@ -55,6 +55,7 @@ export const annotations = {
   voiceNote: 'Voice note',
   voiceRecording: 'Recording',
   voiceStop: 'Stop recording',
+  voiceStillRecording: 'Stop the recording before you save.',
   voiceDiscard: 'Discard recording',
   voiceLevel: 'Input level',
   voicePlay: 'Play voice note',
@@ -116,6 +117,7 @@ export const annotations = {
 
   // import refusals (the bundle import in Settings, lib/components/AnnotationBundles.svelte)
   importNotNewer: 'Those notes are not newer than the ones here. Nothing was imported.',
+  bundleOtherMatch: 'These notes belong to another match. Nothing was imported.',
 
   // another annotator's notes (read-only, from a bundle imported from another install)
   othersLabel: 'Notes from other annotators',
@@ -132,16 +134,14 @@ export const annotations = {
 // {when} a local date and time, {records} and {pictures} counts, {hash} a short demo id.
 export const annotationBundles = {
   heading: 'Notes files',
-  hint: 'Import a notes file exported from a copy of the demo.',
-  importButton: 'Import notes file…',
+  hint: 'Notes for demos not in this library. Import more in a replay.',
+  importButton: 'Import',
   checking: 'Checking the file…',
   unnamed: 'an unnamed annotator',
   previewSummary: 'From {name}, exported {when}: {records} notes and {pictures} pictures.',
   previewVoices: '{voices} voice notes.',
   previewOwn: 'These notes are from this install.',
   previewOther: 'From another annotator: the replay shows these read only.',
-  previewMatched: 'The demo is in this library, so the notes show on its match.',
-  previewOrphan: 'The demo is not in this library yet, so the notes wait below.',
   decisionNew: 'No notes from this annotator are here yet. They will be imported.',
   decisionReplace: 'This file is newer than the notes here. Importing replaces them.',
   localWhen: 'Notes here last changed {when}.',

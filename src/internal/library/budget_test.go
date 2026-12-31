@@ -70,9 +70,9 @@ func TestBudgetSerializesParsesAtOne(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("first parse never started — the budget never handed out its token")
 	}
-	// The other job has a free concurrency slot and is CLAIMED (running)
-	// — but the token is held, so it cannot enter parse.
-	waitStatus(t, st, ids[1], models.JobRunning)
+	// The other job has a free concurrency slot but the token is held, so
+	// it waits in the queue: its row stays queued until it actually starts
+	// (running means started), and it cannot enter parse.
 	select {
 	case <-entered:
 		t.Fatal("second parse entered while the budget's only token was held — WithBudget is not bounding")
@@ -120,14 +120,14 @@ func TestTokenWaitPrecedesComputeLock(t *testing.T) {
 	hold, _ := b.Acquire(nil, "test", "") // the machine's only token is out
 	defer hold.Release()
 	lock := &sync.Mutex{}
-	im, st := newTestImporterWith(t, Options{
+	im, _ := newTestImporterWith(t, Options{
 		Parse:       fakeParse,
 		Concurrency: func() int { return 1 },
 		Budget:      b,
 		ComputeLock: lock,
 	})
-	id := im.Enqueue([]string{writeDemo(t, "token-order.dem", "x")})[0]
-	waitStatus(t, st, id, models.JobRunning) // claimed → parked waiting for the token
+	im.Enqueue([]string{writeDemo(t, "token-order.dem", "x")})
+	waitClaimed(t, im, 1) // claimed → parked waiting for the token
 
 	if !lock.TryLock() {
 		t.Fatal("job holds computeLock while waiting for a work token — lock order reversed (token must be acquired BEFORE the compute lock)")
@@ -152,7 +152,7 @@ func TestShutdownUnblocksTokenWaiter(t *testing.T) {
 		Budget:      b,
 	})
 	id := im.Enqueue([]string{writeDemo(t, "shut-token.dem", "x")})[0]
-	waitStatus(t, st, id, models.JobRunning) // claimed → parked in AcquireWait (the token is held, so it cannot proceed)
+	waitClaimed(t, im, 1) // claimed → parked in AcquireWait (the token is held, so it cannot proceed)
 
 	done := make(chan struct{})
 	go func() {
@@ -275,7 +275,7 @@ func TestCancelUnblocksTokenWaiter(t *testing.T) {
 		Budget:      b,
 	})
 	id := im.Enqueue([]string{writeDemo(t, "cancel-token.dem", "x")})[0]
-	waitStatus(t, st, id, models.JobRunning) // claimed → parked in AcquireWait
+	waitClaimed(t, im, 1) // claimed → parked in AcquireWait
 
 	if err := im.Cancel(id); err != nil {
 		t.Fatalf("cancel: %v", err)
@@ -294,4 +294,22 @@ func TestCancelUnblocksTokenWaiter(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("a cancelled token waiter kept the token: a fresh Acquire parked forever")
 	}
+}
+
+// waitClaimed waits until the importer has claimed n jobs (its running count):
+// a claimed job parked for the budget's token stays queued in its row until it
+// starts, so the claim is observed here, not through the status.
+func waitClaimed(t *testing.T, im *Importer, n int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		im.mu.Lock()
+		got := im.running
+		im.mu.Unlock()
+		if got >= n {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("no job claimed within 5 s, want %d", n)
 }
