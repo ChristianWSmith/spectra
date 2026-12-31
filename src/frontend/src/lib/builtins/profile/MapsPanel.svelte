@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { ProfileBasis } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   import { DASH, compareAsc, openRow, fmt1, fmt2, fmtInt, fmtPercent, S } from 'spectra/helpers';
@@ -42,40 +43,38 @@
 
 <div>
   <ProfileBasis />
-  <div class="table-scroll">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th scope="col">{S.profiles.thMap}</th>
-          <th scope="col" class="num" title={defs.get('career_map_matches')?.doc}>{S.profiles.thMatches}</th>
-          <th scope="col" class="num" title={defs.get('career_map_win_pct')?.doc}>{S.profiles.thWinRate}</th>
-          <th scope="col" class="num" title={defs.get('career_map_adr')?.doc}>{S.profiles.thAdr}</th>
-          <th scope="col" class="num" title={defs.get('career_map_kpr')?.doc}>{S.profiles.thKpr}</th>
-          <th scope="col" class="num" title={defs.get('career_map_dpr')?.doc}>{S.profiles.thDpr}</th>
-          <th scope="col" class="num" title={defs.get('career_map_apr')?.doc}>{S.profiles.thApr}</th>
-          <th scope="col" class="num" title={defs.get('career_map_kd')?.doc}>{S.profiles.colKdHead}</th>
+  <DataTable>
+    {#snippet thead()}
+      <tr>
+        <th scope="col">{S.profiles.thMap}</th>
+        <th scope="col" class="num" title={defs.get('career_map_matches')?.doc}>{S.profiles.thMatches}</th>
+        <th scope="col" class="num" title={defs.get('career_map_win_pct')?.doc}>{S.profiles.thWinRate}</th>
+        <th scope="col" class="num" title={defs.get('career_map_adr')?.doc}>{S.profiles.thAdr}</th>
+        <th scope="col" class="num" title={defs.get('career_map_kpr')?.doc}>{S.profiles.thKpr}</th>
+        <th scope="col" class="num" title={defs.get('career_map_dpr')?.doc}>{S.profiles.thDpr}</th>
+        <th scope="col" class="num" title={defs.get('career_map_apr')?.doc}>{S.profiles.thApr}</th>
+        <th scope="col" class="num" title={defs.get('career_map_kd')?.doc}>{S.profiles.colKdHead}</th>
+      </tr>
+    {/snippet}
+    {#snippet tbody()}
+      {#each maps as m (m.map)}
+        <tr
+          class="clickable"
+          tabindex="0"
+          title={S.fill(S.profiles.openMapTitle, { map: m.map || DASH })}
+          {...openRow(() => openMapInLibrary(m.map))}
+        >
+          <td>{m.map || DASH}</td>
+          {#each [['career_map_matches', fmtInt], ['career_map_win_pct', fmtPercent], ['career_map_adr', fmt1], ['career_map_kpr', fmt2], ['career_map_dpr', fmt2], ['career_map_apr', fmt2], ['career_map_kd', fmt2]] as [name, fmt] (name)}
+            {const p = $derived(cellFor(name, m.map))}
+            <MetricTd pres={p} format={(v) => fmt(v)} />
+          {/each}
         </tr>
-      </thead>
-      <tbody>
-        {#each maps as m (m.map)}
-          <tr
-            class="clickable"
-            tabindex="0"
-            title={S.fill(S.profiles.openMapTitle, { map: m.map || DASH })}
-            {...openRow(() => openMapInLibrary(m.map))}
-          >
-            <td>{m.map || DASH}</td>
-            {#each [['career_map_matches', fmtInt], ['career_map_win_pct', fmtPercent], ['career_map_adr', fmt1], ['career_map_kpr', fmt2], ['career_map_dpr', fmt2], ['career_map_apr', fmt2], ['career_map_kd', fmt2]] as [name, fmt] (name)}
-              {const p = $derived(cellFor(name, m.map))}
-              <MetricTd pres={p} format={(v) => fmt(v)} />
-            {/each}
-          </tr>
-        {:else}
-          {#if !table.pendingOf(SEEDS)}<EmptyTableRow colspan={8} {empty} text={S.profiles.noMaps} />{/if}
-        {/each}
-      </tbody>
-    </table>
-  </div>
+      {:else}
+        {#if !table.pendingOf(SEEDS)}<EmptyTableRow colspan={8} {empty} text={S.profiles.noMaps} />{/if}
+      {/each}
+    {/snippet}
+  </DataTable>
 </div>
 
 <style>

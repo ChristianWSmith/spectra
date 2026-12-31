@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { NODATA_READ, PENDING_READ, settledValue } from 'spectra/helpers';
   import { LoadMore, createPager, S, Slot, EmptyNote, openMatch, openRow, progressive, whileCurrent, OutcomeChip, ClutchToggles, MatchCells } from 'spectra/helpers';
   // A row whose match is known but has no stored row is no data: the yellow dot.
@@ -95,47 +96,45 @@
     {#if shownList.length === 0}
       <EmptyNote>{clutchEmptyText}</EmptyNote>
     {:else}
-    <div class="table-scroll">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th scope="col">{S.heatmaps.listColMatch}</th>
-            <th scope="col">{S.profiles.thMap}</th>
-            <th scope="col" title={S.profiles.importedTitle}>{S.profiles.thImported}</th>
-            <th scope="col" class="num">{S.profilePanels.thClutchRound}</th>
-            <th scope="col">{S.profilePanels.thClutchSize}</th>
-            <th scope="col">{S.profilePanels.thClutchOutcome}</th>
+    <DataTable>
+      {#snippet thead()}
+        <tr>
+          <th scope="col">{S.heatmaps.listColMatch}</th>
+          <th scope="col">{S.profiles.thMap}</th>
+          <th scope="col" title={S.profiles.importedTitle}>{S.profiles.thImported}</th>
+          <th scope="col" class="num">{S.profilePanels.thClutchRound}</th>
+          <th scope="col">{S.profilePanels.thClutchSize}</th>
+          <th scope="col">{S.profilePanels.thClutchOutcome}</th>
+        </tr>
+      {/snippet}
+      {#snippet tbody()}
+        {#each rows as c (c.matchId + ':' + c.round + ':' + c.startTick)}
+          {const m = $derived(matchOf(c))}
+          <tr class="clickable" tabindex="0" {...openRow(() => openMatch(spectra, c.matchId))}>
+            {#if !matches.has(c.matchId)}
+              <MatchCells slot={PENDING_READ} />
+            {:else if m}
+              <MatchCells
+                ctName={m.ctName}
+                tName={m.tName}
+                scoreCt={m.scoreCT}
+                scoreT={m.scoreT}
+                map={m.map}
+                extractedAt={m.extractedAt}
+                navigate={spectra.navigate}
+              />
+            {:else}
+              <MatchCells slot={NODATA_READ} />
+            {/if}
+            <td class="num">{c.round}</td>
+            <td>{S.fill(S.profilePanels.clutchSizeLabel, { n: c.size })}</td>
+            <td>
+              <OutcomeChip won={c.won} text={c.won ? S.combat.clutchWon : S.combat.clutchLost} />
+            </td>
           </tr>
-        </thead>
-        <tbody>
-          {#each rows as c (c.matchId + ':' + c.round + ':' + c.startTick)}
-            {const m = $derived(matchOf(c))}
-            <tr class="clickable" tabindex="0" {...openRow(() => openMatch(spectra, c.matchId))}>
-              {#if !matches.has(c.matchId)}
-                <MatchCells slot={PENDING_READ} />
-              {:else if m}
-                <MatchCells
-                  ctName={m.ctName}
-                  tName={m.tName}
-                  scoreCt={m.scoreCT}
-                  scoreT={m.scoreT}
-                  map={m.map}
-                  extractedAt={m.extractedAt}
-                  navigate={spectra.navigate}
-                />
-              {:else}
-                <MatchCells slot={NODATA_READ} />
-              {/if}
-              <td class="num">{c.round}</td>
-              <td>{S.fill(S.profilePanels.clutchSizeLabel, { n: c.size })}</td>
-              <td>
-                <OutcomeChip won={c.won} text={c.won ? S.combat.clutchWon : S.combat.clutchLost} />
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
+        {/each}
+      {/snippet}
+    </DataTable>
     <LoadMore {pager} total={shownList.length} />
     {/if}
   {/if}

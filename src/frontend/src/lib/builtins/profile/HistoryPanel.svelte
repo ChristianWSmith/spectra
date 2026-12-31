@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { LoadMore, createPager, openMatch, whileCurrent, openRow, liveMetrics, fmt1, fmtMetric, S } from 'spectra/helpers';
   // Match history (builtin profile panel), most recent first. The three
   // leading cells are the match standard (MatchCells): the score line, the map
@@ -58,47 +59,45 @@
 </script>
 
 <div>
-  <div class="table-scroll">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th scope="col">{S.heatmaps.listColMatch}</th>
-          <th scope="col">{S.profiles.thMap}</th>
-          <th scope="col" title={S.profiles.importedTitle}>{S.profiles.thImported}</th>
-          <th scope="col" class="num" title={defs.get('match_kd')?.doc}>{S.profiles.colKdHead}</th>
-          <th scope="col" class="num" title={defs.get('match_adr')?.doc}>{S.profiles.thAdr}</th>
-          <th scope="col" class="num" title={defs.get('match_kast')?.doc}>{S.profiles.thKastPct}</th>
+  <DataTable>
+    {#snippet thead()}
+      <tr>
+        <th scope="col">{S.heatmaps.listColMatch}</th>
+        <th scope="col">{S.profiles.thMap}</th>
+        <th scope="col" title={S.profiles.importedTitle}>{S.profiles.thImported}</th>
+        <th scope="col" class="num" title={defs.get('match_kd')?.doc}>{S.profiles.colKdHead}</th>
+        <th scope="col" class="num" title={defs.get('match_adr')?.doc}>{S.profiles.thAdr}</th>
+        <th scope="col" class="num" title={defs.get('match_kast')?.doc}>{S.profiles.thKastPct}</th>
+      </tr>
+    {/snippet}
+    {#snippet tbody()}
+      {#each rows as h, i (i)}
+        {const kd = $derived(stored(h, 'match_kd'))}
+        {const adr = $derived(stored(h, 'match_adr'))}
+        {const kast = $derived(stored(h, 'match_kast'))}
+        <tr
+          class="clickable"
+          tabindex="0"
+          title={S.fill(S.profiles.openMatchRow, { id: h.matchId })}
+          {...openRow(() => openMatch(spectra, h.matchId))}
+        >
+          <MatchCells
+            ctName={h.ctName}
+            tName={h.tName}
+            scoreCt={h.scoreCT}
+            scoreT={h.scoreT}
+            map={h.map}
+            extractedAt={h.extractedAt}
+            navigate={spectra.navigate}
+          />
+          <MetricTd pres={kd} format={(v) => fmtMetric(v, 'float2')} />
+          <MetricTd pres={adr} format={(v) => fmt1(v)} />
+          <MetricTd pres={kast} format={(v) => fmtMetric(v, 'percent')} />
         </tr>
-      </thead>
-      <tbody>
-        {#each rows as h, i (i)}
-          {const kd = $derived(stored(h, 'match_kd'))}
-          {const adr = $derived(stored(h, 'match_adr'))}
-          {const kast = $derived(stored(h, 'match_kast'))}
-          <tr
-            class="clickable"
-            tabindex="0"
-            title={S.fill(S.profiles.openMatchRow, { id: h.matchId })}
-            {...openRow(() => openMatch(spectra, h.matchId))}
-          >
-            <MatchCells
-              ctName={h.ctName}
-              tName={h.tName}
-              scoreCt={h.scoreCT}
-              scoreT={h.scoreT}
-              map={h.map}
-              extractedAt={h.extractedAt}
-              navigate={spectra.navigate}
-            />
-            <MetricTd pres={kd} format={(v) => fmtMetric(v, 'float2')} />
-            <MetricTd pres={adr} format={(v) => fmt1(v)} />
-            <MetricTd pres={kast} format={(v) => fmtMetric(v, 'percent')} />
-          </tr>
-        {:else}
-          {#if historyDone}<EmptyTableRow colspan={6} text={S.profiles.noHistory} />{/if}
-        {/each}
-      </tbody>
-    </table>
-  </div>
+      {:else}
+        {#if historyDone}<EmptyTableRow colspan={6} text={S.profiles.noHistory} />{/if}
+      {/each}
+    {/snippet}
+  </DataTable>
   <LoadMore {pager} total={history.length} />
 </div>

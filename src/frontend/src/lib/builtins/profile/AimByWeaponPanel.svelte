@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { S, cellFormat, compareAsc, dimsOf, MetricTd, splitTable } from 'spectra/helpers';
   import { WeaponCell, liveIconManifest, LoadMore, createPager, isWorldWeapon } from 'spectra/helpers';
   // Aim by weapon (builtin profile panel, DESIGN 5.12 P8): the aim time-to-damage and
@@ -43,27 +44,25 @@
 <div>
   {#if weapons.length || table.pendingOf(BY_WEAPON)}
     <h2>{S.profilePanels.aimByWeaponHeading}</h2>
-    <div class="table-scroll">
-      <table class="data-table prof-aim-weapons">
-        <thead>
+    <DataTable class="prof-aim-weapons">
+      {#snippet thead()}
+        <tr>
+          <th scope="col">{S.profiles.thWeapon}</th>
+          <th scope="col" class="num" title={defs.get(BY_WEAPON[0])?.doc}>{S.profiles.thTimeToDamage}</th>
+          <th scope="col" class="num" title={defs.get(BY_WEAPON[1])?.doc}>{S.profiles.thTimeToKill}</th>
+        </tr>
+      {/snippet}
+      {#snippet tbody()}
+        {#each rows as w (w)}
           <tr>
-            <th scope="col">{S.profiles.thWeapon}</th>
-            <th scope="col" class="num" title={defs.get(BY_WEAPON[0])?.doc}>{S.profiles.thTimeToDamage}</th>
-            <th scope="col" class="num" title={defs.get(BY_WEAPON[1])?.doc}>{S.profiles.thTimeToKill}</th>
+            <td class="mono"><WeaponCell name={w} manifest={icons} /></td>
+            {#each BY_WEAPON as name (name)}
+              <MetricTd pres={cellFor(name, w)} format={cellFormat(defs, name, UNITS[name])} />
+            {/each}
           </tr>
-        </thead>
-        <tbody>
-          {#each rows as w (w)}
-            <tr>
-              <td class="mono"><WeaponCell name={w} manifest={icons} /></td>
-              {#each BY_WEAPON as name (name)}
-                <MetricTd pres={cellFor(name, w)} format={cellFormat(defs, name, UNITS[name])} />
-              {/each}
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
+        {/each}
+      {/snippet}
+    </DataTable>
   {/if}
   <LoadMore {pager} total={weapons.length} />
 </div>

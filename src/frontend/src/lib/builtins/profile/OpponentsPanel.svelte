@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { LoadMore, createPager, ProfileBasis } from 'spectra/helpers';
   import { NODATA_READ } from 'spectra/helpers';
   import { S, cellFormat, playerNames, splitTable, Slot, dimsOf, EmptyTableRow, MetricTd, sortRows, sortHeaders, SortTh, signedFmt1, withDiff, withDiffTone } from 'spectra/helpers';
@@ -65,34 +66,32 @@
 
 <div>
   <ProfileBasis />
-  <div class="table-scroll">
-    <table class="data-table">
-      <thead>
+  <DataTable>
+    {#snippet thead()}
+      <tr>
+        <SortTh label={S.profilePanels.thOpponent} ariaSort={head.ariaSort('opponent')} active={head.key === 'opponent'} desc={head.desc} onclick={() => head.onSort('opponent')} />
+        <SortTh label={S.profilePanels.thMatchupKd} cls="num" title={defs.get(KD)?.doc} ariaSort={head.ariaSort(KD)} active={head.key === KD} desc={head.desc} onclick={() => head.onSort(KD)} />
+        <SortTh label={S.profilePanels.thOpponentWinWith} cls="num" title={defs.get(WITH)?.doc} ariaSort={head.ariaSort(WITH)} active={head.key === WITH} desc={head.desc} onclick={() => head.onSort(WITH)} />
+        <SortTh label={S.profilePanels.thWinWithout} cls="num" title={defs.get(WITHOUT)?.doc} ariaSort={head.ariaSort(WITHOUT)} active={head.key === WITHOUT} desc={head.desc} onclick={() => head.onSort(WITHOUT)} />
+        <SortTh label={S.profilePanels.thWinDiff} cls="num" title={S.profilePanels.diffTitle} ariaSort={head.ariaSort('diff')} active={head.key === 'diff'} desc={head.desc} onclick={() => head.onSort('diff')} />
+      </tr>
+    {/snippet}
+    {#snippet tbody()}
+      {#each opponents as sid (sid)}
+        {const d = $derived(diffOf(sid))}
         <tr>
-          <SortTh label={S.profilePanels.thOpponent} ariaSort={head.ariaSort('opponent')} active={head.key === 'opponent'} desc={head.desc} onclick={() => head.onSort('opponent')} />
-          <SortTh label={S.profilePanels.thMatchupKd} cls="num" title={defs.get(KD)?.doc} ariaSort={head.ariaSort(KD)} active={head.key === KD} desc={head.desc} onclick={() => head.onSort(KD)} />
-          <SortTh label={S.profilePanels.thOpponentWinWith} cls="num" title={defs.get(WITH)?.doc} ariaSort={head.ariaSort(WITH)} active={head.key === WITH} desc={head.desc} onclick={() => head.onSort(WITH)} />
-          <SortTh label={S.profilePanels.thWinWithout} cls="num" title={defs.get(WITHOUT)?.doc} ariaSort={head.ariaSort(WITHOUT)} active={head.key === WITHOUT} desc={head.desc} onclick={() => head.onSort(WITHOUT)} />
-          <SortTh label={S.profilePanels.thWinDiff} cls="num" title={S.profilePanels.diffTitle} ariaSort={head.ariaSort('diff')} active={head.key === 'diff'} desc={head.desc} onclick={() => head.onSort('diff')} />
+          <td title={sid}>{#if nameOf(sid)}{nameOf(sid)}{:else}<Slot read={players.nameRead} />{/if}</td>
+          <MetricTd pres={cellFor(KD, sid)} format={cellFormat(defs, KD)} />
+          <MetricTd pres={cellFor(WITH, sid)} format={cellFormat(defs, WITH)} />
+          <MetricTd pres={cellFor(WITHOUT, sid)} format={cellFormat(defs, WITHOUT)} />
+          <td class="num" title={S.profilePanels.diffTitle}>
+            {#if d == null}<Slot read={NODATA_READ} />{:else}<span class={diffToneOf(d)}>{signedFmt1(d)} {S.profilePanels.diffUnit}</span>{/if}
+          </td>
         </tr>
-      </thead>
-      <tbody>
-        {#each opponents as sid (sid)}
-          {const d = $derived(diffOf(sid))}
-          <tr>
-            <td title={sid}>{#if nameOf(sid)}{nameOf(sid)}{:else}<Slot read={players.nameRead} />{/if}</td>
-            <MetricTd pres={cellFor(KD, sid)} format={cellFormat(defs, KD)} />
-            <MetricTd pres={cellFor(WITH, sid)} format={cellFormat(defs, WITH)} />
-            <MetricTd pres={cellFor(WITHOUT, sid)} format={cellFormat(defs, WITHOUT)} />
-            <td class="num" title={S.profilePanels.diffTitle}>
-              {#if d == null}<Slot read={NODATA_READ} />{:else}<span class={diffToneOf(d)}>{signedFmt1(d)} {S.profilePanels.diffUnit}</span>{/if}
-            </td>
-          </tr>
-        {:else}
-          {#if !table.pendingOf(SEEDS)}<EmptyTableRow colspan={5} {empty} text={S.profilePanels.noOpponents} />{/if}
-        {/each}
-      </tbody>
-    </table>
-  </div>
+      {:else}
+        {#if !table.pendingOf(SEEDS)}<EmptyTableRow colspan={5} {empty} text={S.profilePanels.noOpponents} />{/if}
+      {/each}
+    {/snippet}
+  </DataTable>
   <LoadMore {pager} total={ranked.length} />
 </div>
