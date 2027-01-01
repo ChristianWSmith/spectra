@@ -176,17 +176,28 @@ export async function setTileDetail(key) {
 }
 // The extracted maps (ExtractedMaps): the case's list, copied per call.
 export async function extractedMaps() { return (stub().extracted || []).map((m) => ({ ...m })); }
-// RenderMaps for one map: the case answers through s.render (a promise the test resolves); a clean
-// answer gives the map its render, as Go does.
+// RenderMaps for one batch: one call carries every map of the batch. The case answers each map through
+// s.render (a promise the test resolves per map); a clean answer gives each map its render, as Go does.
+// The first failure is the call's error.
 export async function renderMaps(cs2Dir, names) {
   const s = stub();
   (s.renderCalls ||= []).push([...names]);
-  const out = s.render ? await s.render(names[0]) : { error: '', run: null };
-  if (!out.error) {
-    const m = (s.extracted || []).find((x) => x.name === names[0]);
-    if (m) m.render = s.renderResolution || 'fhd';
-  }
-  return { error: out.error || '', run: out.run || null };
+  const outs = await Promise.all(names.map((n) => (s.render ? s.render(n) : { error: '', run: null })));
+  let error = '';
+  outs.forEach((out, i) => {
+    if (out.error && !error) error = out.error;
+    if (!out.error) {
+      const m = (s.extracted || []).find((x) => x.name === names[i]);
+      if (m) m.render = s.renderResolution || 'fhd';
+    }
+  });
+  return { error, run: null };
+}
+// cancelRenderMap: the backend takes a waiting map out of its batch (the case records the cancel).
+export async function cancelRenderMap(name) {
+  const s = stub();
+  (s.cancelCalls ||= []).push(name);
+  return true;
 }
 export async function setMapsSelected(cs2Dir, names, selected) {
   const s = stub();
