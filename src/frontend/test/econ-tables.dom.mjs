@@ -376,7 +376,8 @@ const counted = (n) =>
       firstDeathName: '',
       kills: 10,
       startTick: 1000 + i * 2000,
-      endTick: 2900 + i * 2000,
+      winTick: 2900 + i * 2000,
+      roundEndTick: 1000 + (i + 1) * 2000 - 1,
       freezeEndTick: 1160 + i * 2000,
     };
   });
@@ -792,7 +793,7 @@ function econDb(countedN, switches) {
     const winnerTeam = r.winner !== 'ct' && r.winner !== 't' ? '' : firstEra ? (r.winner === 'ct' ? 't' : 'ct') : r.winner;
     // The stored money-era start (rounds.money_reset, the TeamSides stamp): the money-reset cadence
     // (rules.MoneyResetIndexes): counted index 12, then 24 and every 3 OT rounds.
-    run('INSERT INTO rounds (match_id, number, winner, winner_team, money_reset, start_tick, end_tick, equip_ct, equip_t) VALUES (3, ?, ?, ?, ?, ?, ?, ?, ?)', r.number, r.winner, winnerTeam, moneyResetAt(r.number) ? 1 : 0, r.startTick, r.endTick, r.equipCT, r.equipT);
+    run('INSERT INTO rounds (match_id, number, winner, winner_team, money_reset, start_tick, win_tick, equip_ct, equip_t) VALUES (3, ?, ?, ?, ?, ?, ?, ?, ?)', r.number, r.winner, winnerTeam, moneyResetAt(r.number) ? 1 : 0, r.startTick, r.winTick, r.equipCT, r.equipT);
     const e = eco[i];
     // The stored team behind each side (round_economy.team, the TeamSides stamp): the team that played the side.
     const teamCT = teamKeyAt('ct', i, cnt.length, switches);
@@ -845,6 +846,7 @@ function econDb(countedN, switches) {
       r.number, 'BOT', 'AWP', 1,
     );
   });
+  run("UPDATE rounds SET round_end_tick = COALESCE((SELECT MIN(n.start_tick) FROM rounds n WHERE n.match_id = rounds.match_id AND n.start_tick > rounds.start_tick) - 1, (SELECT m.duration_ticks FROM matches m WHERE m.id = rounds.match_id), 0) WHERE match_id = 3");
   let seq = 0;
   for (const p of scoreboard) {
     run('INSERT INTO players (match_id, steam_id, name, side, is_bot) VALUES (3, ?, ?, ?, 0)', p.steamId, p.name, p.side);

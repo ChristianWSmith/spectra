@@ -31,8 +31,8 @@ func boundaryExtracted() *models.ExtractedMatch {
 			{SteamID: "200", Name: "bob", Side: "t"},
 		},
 		Rounds: []models.Round{
-			{Number: 1, Winner: "ct", Reason: "CTWin", StartTick: 100, EndTick: 499, FreezeEndTick: 150},
-			{Number: 2, Winner: "t", Reason: "TWin", StartTick: 500, EndTick: 899, FreezeEndTick: 550},
+			{Number: 1, Winner: "ct", Reason: "CTWin", StartTick: 100, WinTick: 499, FreezeEndTick: 150},
+			{Number: 2, Winner: "t", Reason: "TWin", StartTick: 500, WinTick: 899, FreezeEndTick: 550},
 		},
 		Events: []models.Event{
 			{Tick: 100, Round: 1, Kind: models.EventRoundStart},

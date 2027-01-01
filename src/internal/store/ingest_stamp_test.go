@@ -33,7 +33,7 @@ func stampFixture(sha string, at time.Time) *models.ExtractedMatch {
 	em.RoundSides = nil
 	for n := 1; n <= 24; n++ {
 		em.Rounds = append(em.Rounds, models.Round{
-			Number: n, Winner: "ct", StartTick: n * 100, EndTick: n*100 + 90,
+			Number: n, Winner: "ct", StartTick: n * 100, WinTick: n*100 + 90,
 			FreezeEndTick: n*100 + 30,
 		})
 		em.RoundEconomy = append(em.RoundEconomy,

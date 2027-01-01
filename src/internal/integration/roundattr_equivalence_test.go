@@ -130,8 +130,8 @@ func TestBombHandoutBelongsToTheStartingRound(t *testing.T) {
 	em := &models.ExtractedMatch{
 		Match: models.Match{Map: "de_test", TickRate: 64},
 		Rounds: []models.Round{
-			{Number: 1, Winner: "t", Reason: "TargetBombed", StartTick: 100, EndTick: 900},
-			{Number: 2, Winner: "ct", Reason: "CTWin", StartTick: 1000, EndTick: 1900},
+			{Number: 1, Winner: "t", Reason: "TargetBombed", StartTick: 100, WinTick: 900},
+			{Number: 2, Winner: "ct", Reason: "CTWin", StartTick: 1000, WinTick: 1900},
 		},
 		Events: []models.Event{
 			{Tick: 300, Round: 1, Kind: models.EventBombPickup, Attacker: "76561198000000002"},

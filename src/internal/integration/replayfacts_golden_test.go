@@ -110,7 +110,7 @@ func TestGoldenReplayFactsEqualDatabase(t *testing.T) {
 		for _, r := range rounds {
 			wantRounds = append(wantRounds, sidecar.RoundFact{
 				Number: r.Number, Winner: r.Winner, Reason: r.Reason,
-				BombSite: r.BombSite, StartTick: r.StartTick, EndTick: r.EndTick, FreezeEndTick: r.FreezeEndTick,
+				BombSite: r.BombSite, StartTick: r.StartTick, WinTick: r.WinTick, FreezeEndTick: r.FreezeEndTick,
 			})
 		}
 		if !reflect.DeepEqual(got.Rounds, wantRounds) {

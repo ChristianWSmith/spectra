@@ -719,8 +719,8 @@ const (
 	// names every other column and leaves those to their DEFAULT).
 	playerStatsCols = `steam_id, side, name, mvps, score, map`
 
-	roundCols = `number, winner, reason, start_tick, end_tick,
-		mvp, mvp_reason, equip_ct, equip_t, bomb_site, freeze_end_tick`
+	roundCols = `number, winner, reason, start_tick, win_tick,
+		mvp, mvp_reason, equip_ct, equip_t, bomb_site, freeze_end_tick, round_end_tick`
 
 	roundEconomyCols = `round, side, equip_value, money_sampled_sum, money_samples, spent`
 
@@ -861,17 +861,18 @@ func applySaveExtracted(tx *sql.Tx, p *saveExtractedPayload) error {
 
 	roundsStmt, err := tx.Prepare(
 		`INSERT INTO rounds (match_id, ` + roundCols + `)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("saving the match data: %w", err)
 	}
 	defer roundsStmt.Close()
+	models.StampRoundEnds(em.Rounds, em.Match.DurationTicks)
 	for _, r := range em.Rounds {
 		if _, err := roundsStmt.Exec(
-			matchID, r.Number, scrub(r.Winner), scrub(r.Reason), r.StartTick, r.EndTick,
+			matchID, r.Number, scrub(r.Winner), scrub(r.Reason), r.StartTick, r.WinTick,
 			scrub(r.MVP), scrub(r.MVPReason), r.EquipCT, r.EquipT,
-			scrub(r.BombSite), r.FreezeEndTick,
+			scrub(r.BombSite), r.FreezeEndTick, r.RoundEndTick,
 		); err != nil {
 			return fmt.Errorf("saving the match data: %w", err)
 		}

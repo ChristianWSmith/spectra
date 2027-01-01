@@ -123,7 +123,7 @@ func TestGoldenZoneMetricsCompute(t *testing.T) {
 	nuke := &models.ExtractedMatch{
 		Match:   models.Match{Map: "de_nuke", TickRate: 64},
 		Players: []models.Player{{SteamID: subject, Name: "z", Side: "ct"}, {SteamID: "999999999999999999", Name: "q", Side: "t"}},
-		Rounds:  []models.Round{{Number: 1, Winner: "ct", Reason: "CTWin", StartTick: 100, EndTick: 7620}},
+		Rounds:  []models.Round{{Number: 1, Winner: "ct", Reason: "CTWin", StartTick: 100, WinTick: 7620}},
 		Events: []models.Event{{
 			Tick: 100, Round: 1, Kind: models.EventKill, Attacker: subject, Victim: "999999999999999999",
 			Weapon: "ak47", PosX: fptr(1024), PosY: fptr(1024), PosZ: fptr(0),

@@ -52,7 +52,6 @@
 
 import { parseUiLayers } from './uilayers.js';
 import { roundPlayRange } from '../rounds.js';
-import { LAST_TICK } from '../nav.js';
 import { defaultVideoBitrate, VIDEO_BITRATE_FLOOR } from './exportSink.mp4.js';
 import { buildExportPlan, noteHoldFrames } from './exportPlan.js';
 
@@ -218,19 +217,18 @@ export function rosterSteamIds(players) {
   return ids;
 }
 
-// roundIntervalTicks(rounds, { startRound, endRound }, lastTick) → { startTick,
+// roundIntervalTicks(rounds, { startRound, endRound }) → { startTick,
 // endTick } | null. The export's tick span for a round range, reusing the
 // "play this round" bounds (rounds.js roundPlayRange): the start round's first
-// tick up to the tick before the next round starts, so the end is exclusive
-// and equals the next round's start. The last round runs to the demo's last
-// tick (lastTick, inclusive). Null when a round is unknown or the range is
-// backwards: the caller never guesses a span.
-export function roundIntervalTicks(rounds, { startRound, endRound }, lastTick) {
+// tick up to the stored round end of the end round (exclusive, so endTick is
+// that tick + 1). Null when a round is unknown or the range is backwards: the
+// caller never guesses a span.
+export function roundIntervalTicks(rounds, { startRound, endRound }) {
   if (!Number.isInteger(startRound) || !Number.isInteger(endRound) || endRound < startRound) return null;
   const from = roundPlayRange(rounds, startRound);
   const to = roundPlayRange(rounds, endRound);
   if (!from || !to) return null;
-  const endTick = to.to === LAST_TICK ? lastTick + 1 : to.to + 1;
+  const endTick = to.to + 1;
   if (!Number.isFinite(endTick) || endTick <= from.from) return null;
   return { startTick: from.from, endTick };
 }
@@ -568,7 +566,7 @@ export function bitrateMbps(settings, key) {
 // notes (each note holds noteHoldFrames of the chosen duration). It is the export's own plan, so
 // the dialog's figure and the export agree. Null when the interval or the tick rate is unknown.
 export function exportLengthEstimate(settings, { rounds = null, notes = [], tickRate, lastTick }) {
-  const span = roundIntervalTicks(rounds, settings.interval, lastTick);
+  const span = roundIntervalTicks(rounds, settings.interval);
   if (!span || !(tickRate > 0)) return null;
   const withNotes = settings.notes.include === true;
   const holdFrames = noteHoldFrames(settings.notes.seconds, settings.fps);

@@ -1201,7 +1201,7 @@
     const r = roundAtTick(rounds, tick);
     let ended = 0;
     for (const x of rounds) {
-      if (x && Number.isFinite(x.endTick) && x.endTick > 0 && x.endTick <= tick) {
+      if (x && Number.isFinite(x.winTick) && x.winTick > 0 && x.winTick <= tick) {
         ended = x.number; // rows are chronological — the last match wins
       }
     }
@@ -1224,7 +1224,7 @@
             label: roundIndexLabel(r),
             startTick: r.startTick,
             freezeEndTick: r.freezeEndTick,
-            endTick: r.endTick,
+            winTick: r.winTick,
             bombSite: r.bombSite || '',
             // The round_start payload's stored seconds (undefined when the
             // stream has none → the renderer's ROUND_TIME_S fallback).

@@ -1129,7 +1129,7 @@ export function announcerOrder(cues) {
 //   winner 'ct'                    → 'ctwin'   (reason-independent)
 //   winner 't'                     → 'terwin'  (reason-independent)
 //   winner '' + reason 'Draw'
-//     + round endTick > 0          → 'rounddraw'
+//     + round winTick > 0          → 'rounddraw'
 // anything else (unknown winner, a non-draw row without a winner) makes
 // no cue. No freeze gate: a round_end cannot
 // fall inside freeze time by construction (the round is over), unlike
@@ -1151,8 +1151,8 @@ export function roundEndCues(rows, rounds) {
     else if (
       winner === '' &&
       String(rnd.reason || '') === 'Draw' &&
-      Number.isFinite(rnd.endTick) &&
-      rnd.endTick > 0
+      Number.isFinite(rnd.winTick) &&
+      rnd.winTick > 0
     ) {
       name = 'rounddraw';
     } else {

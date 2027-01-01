@@ -143,7 +143,7 @@ func ecoFixture() *models.ExtractedMatch {
 	for _, r := range rounds {
 		em.Rounds = append(em.Rounds, models.Round{
 			Number: r.number, Winner: r.winner, StartTick: r.number * 1000,
-			EndTick: r.number*1000 + 999, FreezeEndTick: r.number*1000 + 32,
+			WinTick: r.number*1000 + 999, FreezeEndTick: r.number*1000 + 32,
 			EquipCT: r.ct, EquipT: r.t,
 		})
 		em.RoundEconomy = append(em.RoundEconomy,

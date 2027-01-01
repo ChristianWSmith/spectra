@@ -193,7 +193,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     roundScoreAt: 'the stored running team score {ct, t} through a round from the match_round_score rows, null when missing',
     roundClock: 'a round time as a clock',
     playClock: 'a tick as time into the gameplay of its round: from the freeze end, freeze excluded (the dash inside freeze or without a freeze end)',
-    roundEndTick: 'the tick a round was won (its round_end; the round itself runs to the next round’s start)',
+    roundWinTick: 'the tick a round’s point was scored (its round_end row); the round itself runs to its roundEndTick, the tick before the next round starts',
     roundPlayRange: 'a round’s replay range {from, to}: its start tick to the tick before the next round starts; the last round’s to is LAST_TICK (null when unknown)',
     roundIndexLabel: 'a round’s number label',
     roundsByNumber: 'a match’s rounds keyed by number',

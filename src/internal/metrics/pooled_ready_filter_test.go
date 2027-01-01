@@ -25,9 +25,10 @@ INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES
 INSERT INTO player_stats (match_id, steam_id, side, name, won, map) VALUES
  (910, '76561198000000910', 'ct', 'poolp', 1, 'de_nuke'),
  (911, '76561198000000910', 'ct', 'poolp', 1, 'de_nuke');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick) VALUES
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick) VALUES
  (910, 1, 'ct', 'elimination', 0, 640),
  (911, 1, 'ct', 'elimination', 0, 640);
+UPDATE rounds SET round_end_tick = COALESCE((SELECT MIN(n.start_tick) FROM rounds n WHERE n.match_id = rounds.match_id AND n.start_tick > rounds.start_tick) - 1, (SELECT m.duration_ticks FROM matches m WHERE m.id = rounds.match_id), 0);
 `
 
 const (
@@ -192,7 +193,7 @@ INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES
 INSERT INTO player_stats (match_id, steam_id, side, name, won, map) VALUES
  (920, '76561198000000920', 'ct', 'poolp', 1, 'de_nuke'),
  (921, '76561198000000920', 'ct', 'poolp', 0, 'de_nuke');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick) VALUES
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick) VALUES
  (920, 1, 'ct', 'elimination', 0, 640),
  (921, 1, 't', 'elimination', 0, 640);
 INSERT INTO round_player_sides (match_id, round, steam_id, side) VALUES
@@ -201,6 +202,7 @@ INSERT INTO round_player_sides (match_id, round, steam_id, side) VALUES
 INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES
  (920, 1, 'ct', 'full', '', 'ct'), (920, 1, 't', 'full', '', 't'),
  (921, 1, 'ct', 'full', '', 'ct'), (921, 1, 't', 'full', '', 't');
+UPDATE rounds SET round_end_tick = COALESCE((SELECT MIN(n.start_tick) FROM rounds n WHERE n.match_id = rounds.match_id AND n.start_tick > rounds.start_tick) - 1, (SELECT m.duration_ticks FROM matches m WHERE m.id = rounds.match_id), 0);
 ` + fixtureVerdictSQL
 
 const rawPoolReadySteam = "76561198000000920"
@@ -217,11 +219,12 @@ INSERT INTO matches (id, path, sha256, size, map, status) VALUES
  (922, '/seed/pool922.dem', 'pool922', 1, 'de_nuke', 'ready');
 INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES
  (920, '76561198000000921', 'poolq', 0, 'ct');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick) VALUES
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick) VALUES
  (922, 1, 'ct', 'elimination', 0, 640);
 INSERT INTO round_player_sides (match_id, round, steam_id, side) VALUES
  (920, 1, '76561198000000921', 'ct'),
  (922, 1, '76561198000000920', 'ct');
+UPDATE rounds SET round_end_tick = COALESCE((SELECT MIN(n.start_tick) FROM rounds n WHERE n.match_id = rounds.match_id AND n.start_tick > rounds.start_tick) - 1, (SELECT m.duration_ticks FROM matches m WHERE m.id = rounds.match_id), 0);
 `
 
 // TestRawPooledCareerSeedsCountOnlyReadyMatches: a career seed that pools over

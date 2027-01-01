@@ -189,7 +189,7 @@ func clSeedFixture(t *testing.T) clFixture {
 	seq := 0
 	seen := map[string]bool{}
 	for _, r := range clFixtureRounds() {
-		mustExec(`INSERT INTO rounds (match_id, number, winner, start_tick, end_tick, equip_ct, equip_t)
+		mustExec(`INSERT INTO rounds (match_id, number, winner, start_tick, win_tick, equip_ct, equip_t)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`, matchID, r.number, r.winner, r.start, r.end, r.equipCT, r.equipT)
 		for sid, side := range r.sides {
 			if !seen[sid] {
@@ -210,6 +210,9 @@ func clSeedFixture(t *testing.T) clFixture {
 				matchID, seq, e.tick, r.number, e.kind, e.attacker, e.victim, e.assister, weapon)
 		}
 	}
+	// The match's final tick: the latest event or win tick (the fixture carries no demo length).
+	mustExec(`UPDATE matches SET duration_ticks = MAX(COALESCE((SELECT MAX(tick) FROM events WHERE match_id = matches.id), 0), COALESCE((SELECT MAX(win_tick) FROM rounds WHERE match_id = matches.id), 0)) WHERE id = ?`, matchID)
+	mustExec(`UPDATE rounds SET round_end_tick = COALESCE((SELECT MIN(n.start_tick) FROM rounds n WHERE n.match_id = rounds.match_id AND n.start_tick > rounds.start_tick) - 1, (SELECT m.duration_ticks FROM matches m WHERE m.id = rounds.match_id), 0)`)
 	if err := tx.Commit(); err != nil {
 		t.Fatalf("seed commit: %v", err)
 	}

@@ -127,7 +127,7 @@ func seedKillCredit(t *testing.T, tx *sql.Tx, matchID int64) {
 // runs inside the seed transaction (see seedKillCreditAll).
 func seedClutches(t *testing.T, tx *sql.Tx, matchID int64, events []models.Event, sides map[int]map[string]string) {
 	t.Helper()
-	rrows, err := tx.Query(`SELECT number, winner, start_tick, end_tick, freeze_end_tick, equip_ct, equip_t
+	rrows, err := tx.Query(`SELECT number, winner, start_tick, win_tick, round_end_tick, freeze_end_tick, equip_ct, equip_t
 		FROM rounds WHERE match_id = ? ORDER BY number`, matchID)
 	if err != nil {
 		t.Fatalf("seedClutches rounds: %v", err)
@@ -135,7 +135,7 @@ func seedClutches(t *testing.T, tx *sql.Tx, matchID int64, events []models.Event
 	var rounds []models.RoundInfo
 	for rrows.Next() {
 		var r models.RoundInfo
-		if err := rrows.Scan(&r.Number, &r.Winner, &r.StartTick, &r.EndTick, &r.FreezeEndTick, &r.EquipCT, &r.EquipT); err != nil {
+		if err := rrows.Scan(&r.Number, &r.Winner, &r.StartTick, &r.WinTick, &r.RoundEndTick, &r.FreezeEndTick, &r.EquipCT, &r.EquipT); err != nil {
 			t.Fatalf("seedClutches scan round: %v", err)
 		}
 		rounds = append(rounds, r)

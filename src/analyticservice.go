@@ -1617,7 +1617,7 @@ type presenceSource struct {
 // presenceSourceFor reads one match's presence inputs from the store: the
 // canonical round rows (store.GetRoundInfos — every stored round is
 // counted; knife/warmup rounds are discarded at ingest) projected to the
-// Number/StartTick/EndTick/FreezeEndTick shape the tick→round mapping and
+// Number/StartTick/RoundEndTick/FreezeEndTick shape the tick→round mapping and
 // inFreezeTime read, and the exact freeze-end side samples. A round or
 // player without a stored sample resolves "", so a team filter excludes it.
 func presenceSourceFor(st *store.Store, matchID int64) (presenceSource, error) {
@@ -1630,7 +1630,7 @@ func presenceSourceFor(st *store.Store, matchID int64) (presenceSource, error) {
 		// FreezeEndTick rides along so presence can skip each round's
 		// freeze window (the stored round clock — inFreezeTime).
 		roundSpans[i] = models.Round{Number: r.Number, StartTick: r.StartTick,
-			EndTick: r.EndTick, FreezeEndTick: r.FreezeEndTick}
+			RoundEndTick: r.RoundEndTick, FreezeEndTick: r.FreezeEndTick}
 	}
 	exact, err := st.GetRoundPlayerSides(matchID)
 	if err != nil {

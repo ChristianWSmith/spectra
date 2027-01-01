@@ -60,7 +60,7 @@ export const SQL_MATCH_SCORES = 'SELECT score_ct, score_t FROM matches WHERE id 
 // SQL_ROUNDS is the Rounds tab's row read. It carries NO duration: the round
 // span is the store's one rule (internal/store/queries.go roundRowSelect —
 // the freeze end to the tick before the next round's start, freeze excluded,
-// never from end_tick, which is the tick the round was WON), served by
+// never from win_tick, which is the tick the round was WON), served by
 // getRounds, and the tab joins it onto
 // these rows by round number. It carries NO kill count either: the Kills column
 // is the round-grain metric round_counted_kills (the CREDITED count of
@@ -71,7 +71,7 @@ export const SQL_MATCH_SCORES = 'SELECT score_ct, score_t FROM matches WHERE id 
 export const SQL_ROUNDS =
   "SELECT r.number, r.winner, r.reason, r.bomb_site, r.mvp, COALESCE(mp.name, ''), " +
   "COALESCE(re.first_kill_steam, ''), COALESCE(fp.name, ''), COALESCE(re.first_death_steam, ''), COALESCE(dp.name, ''), " +
-  'r.start_tick, r.end_tick, r.winner_team FROM rounds r ' +
+  'r.start_tick, r.win_tick, r.winner_team FROM rounds r ' +
   "LEFT JOIN round_entries re ON re.match_id = r.match_id AND re.round = r.number " +
   "LEFT JOIN players mp ON mp.match_id = r.match_id AND r.mvp <> '' AND mp.steam_id = r.mvp " +
   "LEFT JOIN players fp ON fp.match_id = r.match_id AND re.first_kill_steam <> '' AND fp.steam_id = re.first_kill_steam " +
@@ -196,7 +196,7 @@ const ROUND_SPEC = {
   firstDeathSteam: [8, 'str'],
   firstDeathName: [9, 'str'],
   startTick: [10, 'num'],
-  endTick: [11, 'num'],
+  winTick: [11, 'num'],
   winnerTeam: [12, 'str'],
 };
 export function roundOf(r) {

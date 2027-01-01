@@ -1,8 +1,6 @@
 package encbuild
 
 import (
-	"sort"
-
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
@@ -51,28 +49,18 @@ func KillsOf(events []models.Event) []encounter.Kill {
 
 // RoundSpan is one round's stored number and tick range (the rounds table).
 type RoundSpan struct {
-	Number    int
-	StartTick int
-	EndTick   int
+	Number       int
+	StartTick    int
+	RoundEndTick int
 }
 
-// RoundRangesOf maps each counted round to its tick span (roundRanges at
-// import): a round owns every tick from its start up to the tick before the
-// next round's start; the last round runs to the demo's last tick. EndTick
-// is the win, never the bound.
-func RoundRangesOf(rounds []RoundSpan, durationTicks int) map[int]encounter.Range {
+// RoundRangesOf maps each counted round to its tick span: the stored
+// round_end_tick (the tick before the next round's start; the last round to
+// the match's final tick). The win tick never bounds a round.
+func RoundRangesOf(rounds []RoundSpan) map[int]encounter.Range {
 	out := make(map[int]encounter.Range, len(rounds))
-	sorted := append([]RoundSpan(nil), rounds...)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].StartTick < sorted[j].StartTick })
-	for i, r := range sorted {
-		end := durationTicks - 1
-		if i+1 < len(sorted) {
-			end = sorted[i+1].StartTick - 1
-		}
-		if end < r.StartTick {
-			end = r.EndTick
-		}
-		out[r.Number] = encounter.Range{Start: r.StartTick, End: end}
+	for _, r := range rounds {
+		out[r.Number] = encounter.Range{Start: r.StartTick, End: r.RoundEndTick}
 	}
 	return out
 }

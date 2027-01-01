@@ -127,8 +127,10 @@ var columnNotes = map[string]map[string]string{
 		"detail_json":    "per-kind payload JSON (kill events carry the killer, victim and assister names)",
 	},
 	"rounds": {
-		"winner": "ct|t|'' (empty = unresolved)",
-		"mvp":    "SteamID64 of the round MVP",
+		"winner":         "ct|t|'' (empty = unresolved)",
+		"mvp":            "SteamID64 of the round MVP",
+		"win_tick":       "the tick the point was scored (the win event) — NOT the round's end",
+		"round_end_tick": "the round's last tick: the next round's start_tick - 1, or the match's final tick for the last round (stamped at import)",
 	},
 	"round_player_sides": {
 		"side": "player's side in that round (ct|t) — freeze-end sample; sides switch at halftime, so this is the exact per-round truth",

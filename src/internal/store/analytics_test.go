@@ -143,10 +143,10 @@ func TestGetEconomyLossBonusFollowsTeams(t *testing.T) {
 	// 200's team (B) answers round 2; the sides swap before round 3 where A
 	// now plays T and wins again, B (now CT) takes round 4.
 	em.Rounds = []models.Round{
-		{Number: 1, Winner: "ct", EquipCT: 20000, EquipT: 20000, StartTick: 100, EndTick: 2000},
-		{Number: 2, Winner: "t", EquipCT: 15000, EquipT: 25000, StartTick: 2001, EndTick: 4000},
-		{Number: 3, Winner: "t", EquipCT: 25000, EquipT: 15000, StartTick: 4001, EndTick: 6000},
-		{Number: 4, Winner: "ct", EquipCT: 25000, EquipT: 15000, StartTick: 6001, EndTick: 8000},
+		{Number: 1, Winner: "ct", EquipCT: 20000, EquipT: 20000, StartTick: 100, WinTick: 2000},
+		{Number: 2, Winner: "t", EquipCT: 15000, EquipT: 25000, StartTick: 2001, WinTick: 4000},
+		{Number: 3, Winner: "t", EquipCT: 25000, EquipT: 15000, StartTick: 4001, WinTick: 6000},
+		{Number: 4, Winner: "ct", EquipCT: 25000, EquipT: 15000, StartTick: 6001, WinTick: 8000},
 	}
 	// One economy row per side per round, as extraction writes them; the
 	// loss bonus is the analysis row written below.
@@ -196,9 +196,9 @@ func TestGetEconomyLossBonus(t *testing.T) {
 	em := testExtracted("sha-econ", time.Now())
 	em.Match.RealRounds = 3
 	em.Rounds = []models.Round{
-		{Number: 1, Winner: "ct", EquipCT: 4500, EquipT: 4200, StartTick: 100, EndTick: 2000},
-		{Number: 2, Winner: "ct", EquipCT: 5000, EquipT: 1500, StartTick: 2001, EndTick: 4000},
-		{Number: 3, Winner: "ct", EquipCT: 5000, EquipT: 1500, StartTick: 4001, EndTick: 6000},
+		{Number: 1, Winner: "ct", EquipCT: 4500, EquipT: 4200, StartTick: 100, WinTick: 2000},
+		{Number: 2, Winner: "ct", EquipCT: 5000, EquipT: 1500, StartTick: 2001, WinTick: 4000},
+		{Number: 3, Winner: "ct", EquipCT: 5000, EquipT: 1500, StartTick: 4001, WinTick: 6000},
 	}
 	em.RoundEconomy = []models.RoundEconomy{
 		{Round: 1, Side: "ct", EquipValue: 4500, MoneySampledSum: 20000, MoneySamples: 4},
@@ -274,7 +274,7 @@ func TestGetEconomyUnanalyzedClassesAreHonestUnknown(t *testing.T) {
 	em := testExtracted("sha-noside", time.Now())
 	em.Match.RealRounds = 1
 	em.Rounds = []models.Round{
-		{Number: 1, Winner: "ct", EquipCT: 4000, EquipT: 3600, StartTick: 100, EndTick: 2000},
+		{Number: 1, Winner: "ct", EquipCT: 4000, EquipT: 3600, StartTick: 100, WinTick: 2000},
 	}
 	em.RoundEconomy = []models.RoundEconomy{
 		{Round: 1, Side: "ct", EquipValue: 4000, MoneySamples: 5},
@@ -337,7 +337,7 @@ func TestRoundSideClassesReachExistingDB(t *testing.T) {
 	em := testExtracted("sha-prechange", time.Now())
 	em.Match.RealRounds = 1
 	em.Rounds = []models.Round{
-		{Number: 1, Winner: "ct", EquipCT: 4000, EquipT: 3600, StartTick: 100, EndTick: 2000},
+		{Number: 1, Winner: "ct", EquipCT: 4000, EquipT: 3600, StartTick: 100, WinTick: 2000},
 	}
 	em.RoundEconomy = []models.RoundEconomy{
 		{Round: 1, Side: "ct", EquipValue: 4000, MoneySamples: 5},
@@ -462,8 +462,8 @@ func TestGetEconomySpent(t *testing.T) {
 	em := testExtracted("sha-spent", time.Now())
 	em.Match.RealRounds = 2
 	em.Rounds = []models.Round{
-		{Number: 1, Winner: "ct", EquipCT: 4500, EquipT: 4200, StartTick: 100, EndTick: 2000},
-		{Number: 2, Winner: "t", EquipCT: 5000, EquipT: 1500, StartTick: 2001, EndTick: 4000},
+		{Number: 1, Winner: "ct", EquipCT: 4500, EquipT: 4200, StartTick: 100, WinTick: 2000},
+		{Number: 2, Winner: "t", EquipCT: 5000, EquipT: 1500, StartTick: 2001, WinTick: 4000},
 	}
 	// Round 2 has no round_economy rows on purpose (COALESCE path).
 	em.RoundEconomy = []models.RoundEconomy{
@@ -509,8 +509,8 @@ func TestGetEconomyFreePistol(t *testing.T) {
 	em := testExtracted("sha-freep", time.Now())
 	em.Match.RealRounds = 2
 	em.Rounds = []models.Round{
-		{Number: 1, Winner: "ct", EquipCT: 4000, EquipT: 3600, StartTick: 100, EndTick: 2000},
-		{Number: 2, Winner: "t", EquipCT: 5000, EquipT: 1500, StartTick: 2001, EndTick: 4000},
+		{Number: 1, Winner: "ct", EquipCT: 4000, EquipT: 3600, StartTick: 100, WinTick: 2000},
+		{Number: 2, Winner: "t", EquipCT: 5000, EquipT: 1500, StartTick: 2001, WinTick: 4000},
 	}
 	// Round 2 has no round_economy rows on purpose (COALESCE path).
 	em.RoundEconomy = []models.RoundEconomy{
@@ -570,8 +570,8 @@ func TestGetEconomyNetWorthInvariant(t *testing.T) {
 	em := testExtracted("sha-netinv", time.Now())
 	em.Match.RealRounds = 2
 	em.Rounds = []models.Round{
-		{Number: 1, Winner: "ct", EquipCT: 4400, EquipT: 20300, StartTick: 100, EndTick: 2000},
-		{Number: 2, Winner: "t", EquipCT: 12000, EquipT: 1500, StartTick: 2001, EndTick: 4000},
+		{Number: 1, Winner: "ct", EquipCT: 4400, EquipT: 20300, StartTick: 100, WinTick: 2000},
+		{Number: 2, Winner: "t", EquipCT: 12000, EquipT: 1500, StartTick: 2001, WinTick: 4000},
 	}
 	// Round 2 has no round_economy rows on purpose (COALESCE path).
 	em.RoundEconomy = []models.RoundEconomy{
@@ -883,7 +883,7 @@ func TestGetEconomyLossBonusNilWhenNotStored(t *testing.T) {
 	id := saveTestMatch(t, s, "/d/nostore.dem", "sha-nostore", time.Now())
 	em := testExtracted("sha-nostore", time.Now())
 	em.Match.RealRounds = 1
-	em.Rounds = []models.Round{{Number: 1, Winner: "ct", EquipCT: 20000, EquipT: 20000, StartTick: 100, EndTick: 2000}}
+	em.Rounds = []models.Round{{Number: 1, Winner: "ct", EquipCT: 20000, EquipT: 20000, StartTick: 100, WinTick: 2000}}
 	em.RoundEconomy = nil
 	em.RoundSides = nil
 	if err := s.SaveExtracted(id, em); err != nil {

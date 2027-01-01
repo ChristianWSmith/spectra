@@ -267,20 +267,21 @@ export function entryLoopRange(query, rounds) {
 }
 
 // roundSpan is the loaded rounds' tick span [first start, last] — the stretch
-// of the demo the round rows cover. The last round runs to the match end, which
-// the round rows do not carry, so the span is open above the last round's start
-// (its endTick is the point, and the round goes on past it). Rows without a
-// usable start tick contribute nothing; when NO row has one there is no span to
-// check against and null disables the gate above.
+// of the demo the round rows cover: from the first round's start to the stored
+// roundEndTick of the round that ends last (the last round's is the match's
+// final tick). Rows without a usable start tick contribute nothing; when NO row
+// has one there is no span to check against and null disables the gate above.
+// A row without a stored end leaves the span open above (Infinity).
 function roundSpan(rounds) {
   let first = null;
-  let lastStart = null;
+  let last = null;
   for (const r of rounds || []) {
     if (!r || !Number.isFinite(r.startTick)) continue;
     if (first == null || r.startTick < first) first = r.startTick;
-    if (lastStart == null || r.startTick > lastStart) lastStart = r.startTick;
+    if (!Number.isFinite(r.roundEndTick)) last = Infinity;
+    else if (last !== Infinity && (last == null || r.roundEndTick > last)) last = r.roundEndTick;
   }
-  return first == null ? null : { first, last: Infinity };
+  return first == null ? null : { first, last: last ?? Infinity };
 }
 
 // entrySeed — THE resolved entry seed of a Replay URL: the two

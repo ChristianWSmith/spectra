@@ -55,11 +55,10 @@ const pathGet = (obj, path) => path.split('.').reduce((o, k) => (o == null ? und
 // A three-round match. Round 1 plays to the tick before round 2 starts, and
 // so on; round 3 is the last round.
 const ROUNDS = [
-  { number: 1, startTick: 0, freezeEndTick: 100, endTick: 900 },
-  { number: 2, startTick: 1000, freezeEndTick: 1100, endTick: 1900 },
-  { number: 3, startTick: 2000, freezeEndTick: 2100, endTick: 2900 },
+  { number: 1, startTick: 0, freezeEndTick: 100, winTick: 900, roundEndTick: 999 },
+  { number: 2, startTick: 1000, freezeEndTick: 1100, winTick: 1900, roundEndTick: 1999 },
+  { number: 3, startTick: 2000, freezeEndTick: 2100, winTick: 2900, roundEndTick: 2999 },
 ];
-const LAST_DEMO_TICK = 2999;
 
 test('defaults: FHD (fhd) at 60 fps, skip freeze off, cards on, speed 1x', () => {
   const s = defaultExportSettings();
@@ -112,13 +111,12 @@ test('exportRoundNumbers lists the round numbers ascending, never round 0 or no 
 });
 
 test('roundIntervalTicks maps a round range to ticks through the play-this-round bounds', () => {
-  // Round 1 ends where round 2 starts (exclusive end); the last round runs to the demo's last tick.
-  assert.deepEqual(roundIntervalTicks(ROUNDS, { startRound: 1, endRound: 1 }, LAST_DEMO_TICK), { startTick: 0, endTick: 1000 });
-  assert.deepEqual(roundIntervalTicks(ROUNDS, { startRound: 2, endRound: 3 }, LAST_DEMO_TICK), { startTick: 1000, endTick: 3000 });
-  assert.deepEqual(roundIntervalTicks(ROUNDS, { startRound: 3, endRound: 3 }, LAST_DEMO_TICK), { startTick: 2000, endTick: 3000 });
-  assert.equal(roundIntervalTicks(ROUNDS, { startRound: 2, endRound: 1 }, LAST_DEMO_TICK), null, 'backwards');
-  assert.equal(roundIntervalTicks(ROUNDS, { startRound: 1, endRound: 9 }, LAST_DEMO_TICK), null, 'unknown round');
-  assert.equal(roundIntervalTicks(ROUNDS, { startRound: 3, endRound: 3 }, NaN), null, 'no demo tick for the last round');
+  // Round 1 ends where round 2 starts (exclusive end); the last round runs to its stored round end.
+  assert.deepEqual(roundIntervalTicks(ROUNDS, { startRound: 1, endRound: 1 }), { startTick: 0, endTick: 1000 });
+  assert.deepEqual(roundIntervalTicks(ROUNDS, { startRound: 2, endRound: 3 }), { startTick: 1000, endTick: 3000 });
+  assert.deepEqual(roundIntervalTicks(ROUNDS, { startRound: 3, endRound: 3 }), { startTick: 2000, endTick: 3000 });
+  assert.equal(roundIntervalTicks(ROUNDS, { startRound: 2, endRound: 1 }), null, 'backwards');
+  assert.equal(roundIntervalTicks(ROUNDS, { startRound: 1, endRound: 9 }), null, 'unknown round');
 });
 
 test('defaults: each call returns a fresh object (no shared state with the caller)', () => {

@@ -1120,7 +1120,7 @@ func (s *Store) GetRoundEconomyViews(matchID int64) ([]models.RoundEconomyView, 
 // number order.
 func (s *Store) GetRoundInfos(matchID int64) ([]models.RoundInfo, error) {
 	rows, err := s.query(
-		`SELECT number, winner, start_tick, end_tick, freeze_end_tick, equip_ct, equip_t
+		`SELECT number, winner, start_tick, win_tick, round_end_tick, freeze_end_tick, equip_ct, equip_t
 		 FROM rounds WHERE match_id = ? ORDER BY number ASC`, matchID,
 	)
 	if err != nil {
@@ -1130,7 +1130,7 @@ func (s *Store) GetRoundInfos(matchID int64) ([]models.RoundInfo, error) {
 	var out []models.RoundInfo
 	for rows.Next() {
 		var r models.RoundInfo
-		if err := rows.Scan(&r.Number, &r.Winner, &r.StartTick, &r.EndTick, &r.FreezeEndTick, &r.EquipCT, &r.EquipT); err != nil {
+		if err := rows.Scan(&r.Number, &r.Winner, &r.StartTick, &r.WinTick, &r.RoundEndTick, &r.FreezeEndTick, &r.EquipCT, &r.EquipT); err != nil {
 			return nil, fmt.Errorf("couldn't load the rounds: %w", err)
 		}
 		out = append(out, r)

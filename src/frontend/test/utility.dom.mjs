@@ -258,8 +258,9 @@ function buildDb() {
   evSeq = 0;
   db.prepare("INSERT INTO matches (id, sha256, tick_rate, side_switches) VALUES (?, 'fixture', ?, ?)").run(match.id, match.tickRate, match.sideSwitches);
   for (const r of rounds) {
-    db.prepare('INSERT INTO rounds (match_id, number, winner, winner_team, start_tick, end_tick) VALUES (?, ?, ?, ?, ?, ?)').run(match.id, r.number, r.winner, winnerTeamOf(r), r.startTick, r.endTick);
+    db.prepare('INSERT INTO rounds (match_id, number, winner, winner_team, start_tick, win_tick) VALUES (?, ?, ?, ?, ?, ?)').run(match.id, r.number, r.winner, winnerTeamOf(r), r.startTick, r.winTick);
   }
+  db.exec("UPDATE rounds SET round_end_tick = COALESCE((SELECT MIN(n.start_tick) FROM rounds n WHERE n.match_id = rounds.match_id AND n.start_tick > rounds.start_tick) - 1, (SELECT m.duration_ticks FROM matches m WHERE m.id = rounds.match_id), 0)");
   for (const p of scoreboard) {
     db.prepare('INSERT INTO players (match_id, steam_id, name, side, is_bot) VALUES (?, ?, ?, ?, 0)').run(match.id, p.steamId, p.name, p.side);
     db.prepare('INSERT INTO player_stats (match_id, steam_id, name, side, score) VALUES (?, ?, ?, ?, 0)').run(match.id, p.steamId, p.name, p.side);
@@ -310,7 +311,8 @@ const rounds = Array.from({ length: 13 }, (_, i) => ({
   winner: 'ct',
   reason: 'CTWin',
   startTick: i * 2000,
-  endTick: (i + 1) * 2000 - 500,
+  winTick: (i + 1) * 2000 - 500,
+  roundEndTick: (i + 1) * 2000 - 1,
   freezeEndTick: i * 2000 + 160,
 }));
 // The winning team (rounds.winner_team, written by the TeamSides derivation in analysis): the team on the winning side that round. Through

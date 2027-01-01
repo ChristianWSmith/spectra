@@ -110,7 +110,7 @@ type roundInfo struct {
 	winner        string
 	reason        string
 	startTick     int
-	endTick       int
+	winTick       int
 	mvp           string
 	mvpReason     string
 	equipCT       int
@@ -578,7 +578,7 @@ func (a *agg) roundEnd(tick int, winner, reason, message string, tickRate float6
 		r := &a.rounds[n-1]
 		r.winner = winner
 		r.reason = reason
-		r.endTick = tick
+		r.winTick = tick
 	}
 	a.addEvent(models.Event{
 		Tick:       tick,

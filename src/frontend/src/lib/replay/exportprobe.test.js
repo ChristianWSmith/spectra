@@ -133,8 +133,8 @@ test('probe settings: unset fields take the dialog defaults; the probe overrides
 
 test('span: the start tick and secs give a span of that length; no probe span falls back to the round interval', () => {
   const rounds = [
-    { number: 1, startTick: 0, endTick: 1000 },
-    { number: 2, startTick: 1000, endTick: 2000 },
+    { number: 1, startTick: 0, roundEndTick: 999 },
+    { number: 2, startTick: 1000, roundEndTick: 1999 },
   ];
   const settings = defaultExportSettings({ rounds, players: [] });
   const lastTick = 1999;

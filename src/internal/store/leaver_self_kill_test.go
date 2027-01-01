@@ -36,7 +36,7 @@ func TestLeaverSelfKillIsDeathNotSuicide(t *testing.T) {
 			t.Fatalf("seed %q: %v", q, err)
 		}
 	}
-	exec(`INSERT INTO rounds (match_id, number, winner, start_tick, end_tick, equip_ct, equip_t)
+	exec(`INSERT INTO rounds (match_id, number, winner, start_tick, win_tick, equip_ct, equip_t)
 		  VALUES (?, 1, 'ct', 0, 1000, 4000, 3000)`, id)
 	exec(`INSERT INTO players (match_id, steam_id, name, side) VALUES
 		  (?, 'K', 'Kim', 'ct'), (?, 'L', 'Lee', 't'), (?, 'M', 'Max', 'ct')`, id, id, id)
@@ -115,7 +115,7 @@ func TestLeaverSelfKillGivesNoAssist(t *testing.T) {
 			t.Fatalf("seed %q: %v", q, err)
 		}
 	}
-	exec(`INSERT INTO rounds (match_id, number, winner, start_tick, end_tick, equip_ct, equip_t)
+	exec(`INSERT INTO rounds (match_id, number, winner, start_tick, win_tick, equip_ct, equip_t)
 		  VALUES (?, 1, 'ct', 0, 1000, 4000, 3000)`, id)
 	exec(`INSERT INTO players (match_id, steam_id, name, side) VALUES
 		  (?, 'A', 'Ava', 'ct'), (?, 'L', 'Lee', 't')`, id, id)

@@ -250,7 +250,7 @@ type RoundFact struct {
 	Reason        string `json:"reason"`
 	BombSite      string `json:"bombSite"`
 	StartTick     int    `json:"startTick"`
-	EndTick       int    `json:"endTick"`
+	WinTick       int    `json:"winTick"`
 	FreezeEndTick int    `json:"freezeEndTick"`
 }
 

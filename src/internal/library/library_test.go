@@ -128,7 +128,7 @@ func fakeParse(ctx context.Context, r io.Reader, opts extract.ParseOptions) (*mo
 		Match:   models.Match{Map: testMap, TickRate: 64},
 		Voice:   models.VoiceProvenance{Status: models.VoiceAbsent},
 		Players: []models.Player{{SteamID: "100", Name: "tester", Side: "ct"}},
-		Rounds:  []models.Round{{Number: 1, StartTick: 1, EndTick: 64}},
+		Rounds:  []models.Round{{Number: 1, StartTick: 1, WinTick: 64}},
 	}, nil
 }
 
@@ -460,7 +460,7 @@ func TestImportRunsAnalyzeStage(t *testing.T) {
 				{SteamID: "2", Name: "two", Side: "t"},
 			},
 			Rounds: []models.Round{
-				{Number: 1, Winner: "ct", EquipCT: 5000, EquipT: 4200, StartTick: 100, EndTick: 7600},
+				{Number: 1, Winner: "ct", EquipCT: 5000, EquipT: 4200, StartTick: 100, WinTick: 7600},
 			},
 			RoundEconomy: []models.RoundEconomy{
 				{Round: 1, Side: "ct", EquipValue: 5000},

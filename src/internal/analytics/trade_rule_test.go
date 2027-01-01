@@ -227,7 +227,7 @@ func tradeFixture() *models.ExtractedMatch {
 			{SteamID: "X", Side: "t", Name: "Xim"},
 		},
 		Rounds: []models.Round{
-			{Number: 1, Winner: "ct", StartTick: 0, EndTick: 7200, FreezeEndTick: 64},
+			{Number: 1, Winner: "ct", StartTick: 0, WinTick: 7200, FreezeEndTick: 64},
 		},
 		RoundSides: []models.RoundPlayerSide{
 			{Round: 1, SteamID: "A", Side: "ct"},

@@ -25,7 +25,7 @@ registerHooks({
 });
 const copies = await import('./helperdefs.js');
 import { fmtMs, fmtClock, fmtMoney, fmtInt, roundClock, fmtZeroDash, chatClock, chatTag } from './fmt.js';
-import { roundIndexLabel, roundScoreAt, roundScoreLabel, separatorFlags, moneyResetIndexes, roundStartTick, roundEndTick } from './rounds.js';
+import { roundIndexLabel, roundScoreAt, roundScoreLabel, separatorFlags, moneyResetIndexes, roundStartTick, roundWinTick } from './rounds.js';
 import { teamNames, playerSideAt, playerTeamClass, teamClass } from './teams.js';
 import { econValue, lossPips } from './econ.js';
 import { entryLoopAround, entryLoopSpan } from './nav.js';
@@ -33,9 +33,9 @@ import { roundsByNumber } from './replay/landmarks.js';
 
 // A match of 30 counted rounds with a winner pattern and two side switches
 // (the 12 and 27 flips), plus a knife round at -2 that carries no count.
-const ROUNDS = [{ number: -2, winner: 'ct', startTick: 0, endTick: 100 }];
+const ROUNDS = [{ number: -2, winner: 'ct', startTick: 0, winTick: 100 }];
 for (let n = 1; n <= 30; n++) {
-  ROUNDS.push({ number: n, winner: n % 3 === 0 ? 't' : n % 5 === 0 ? '' : 'ct', startTick: 1000 * n, endTick: 1000 * n + 900 });
+  ROUNDS.push({ number: n, winner: n % 3 === 0 ? 't' : n % 5 === 0 ? '' : 'ct', startTick: 1000 * n, winTick: 1000 * n + 900 });
 }
 const TICK_RATES = [0, 64, 128];
 
@@ -86,7 +86,7 @@ test('the clock and round label helpers match rounds.js and fmt.js', () => {
     const rows = [{ subject: 'ct', dim: String(n), value: n }, { subject: 't', dim: String(n), value: 1 }];
     assert.deepEqual(copies.roundScoreAt(rows, n), roundScoreAt(rows, n), `roundScoreAt(${n})`);
     assert.equal(copies.roundStartTick(ROUNDS, n), roundStartTick(ROUNDS, n));
-    assert.equal(copies.roundEndTick(ROUNDS, n), roundEndTick(ROUNDS, n));
+    assert.equal(copies.roundWinTick(ROUNDS, n), roundWinTick(ROUNDS, n));
   }
   assert.deepEqual(copies.separatorFlags(ROUNDS, 24), separatorFlags(ROUNDS, 24), 'separatorFlags');
   assert.deepEqual(copies.separatorFlags(ROUNDS.slice(0, 13), 24), separatorFlags(ROUNDS.slice(0, 13), 24));
@@ -157,7 +157,7 @@ test('chatTag and chatClock match lib/fmt.js', () => {
   for (const [ch, side] of [['all', 'ct'], ['team', 'ct'], ['team', 'T'], ['team', ''], ['system', 'ct']]) {
     assert.equal(copies.chatTag(ch, side), chatTag(ch, side));
   }
-  const rounds = new Map([[3, { number: 3, startTick: 1000, endTick: 2000, winner: 'ct', reason: 'x' }], [-2, { number: -2, startTick: 0, endTick: 100 }]]);
+  const rounds = new Map([[3, { number: 3, startTick: 1000, winTick: 2000, winner: 'ct', reason: 'x' }], [-2, { number: -2, startTick: 0, winTick: 100 }]]);
   for (const c of [{ tick: 1500, round: 3 }, { tick: 50, round: -2 }, { tick: 99, round: 7 }]) {
     assert.equal(copies.chatClock(c, rounds, 64), chatClock(c, rounds, 64));
   }
