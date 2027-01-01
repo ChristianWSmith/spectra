@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
-	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 	"io"
 	"os"
 	"os/exec"
@@ -14,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 	"github.com/ChristianWSmith/spectra/internal/datalock"
 	"github.com/wailsapp/wails/v3/pkg/updater"
 )
