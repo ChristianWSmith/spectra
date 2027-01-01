@@ -102,9 +102,9 @@ func TestExtractionDeliversPricesWithoutImport(t *testing.T) {
 			{SteamID: "200", Side: "t", Name: "bob"},
 		},
 		Rounds: []models.Round{
-			{Number: 1, Winner: "ct", StartTick: 64, EndTick: 3600, FreezeEndTick: 96,
+			{Number: 1, Winner: "ct", StartTick: 64, WinTick: 3600, FreezeEndTick: 96,
 				EquipCT: 4000, EquipT: 3600},
-			{Number: 2, Winner: "ct", StartTick: 3600, EndTick: 7200, FreezeEndTick: 3632,
+			{Number: 2, Winner: "ct", StartTick: 3600, WinTick: 7200, FreezeEndTick: 3632,
 				EquipCT: 12000, EquipT: 8000},
 		},
 		RoundEconomy: []models.RoundEconomy{

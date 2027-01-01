@@ -57,7 +57,7 @@ func seedTeamKillMatch(t *testing.T, st *store.Store) int64 {
 			{SteamID: "200", Side: "t", Name: "b"},
 			{SteamID: "300", Side: "ct", Name: "c"},
 		},
-		Rounds: []models.Round{{Number: 1, Winner: "t", StartTick: 0, EndTick: 2000}},
+		Rounds: []models.Round{{Number: 1, Winner: "t", StartTick: 0, WinTick: 2000}},
 		RoundSides: []models.RoundPlayerSide{
 			{Round: 1, SteamID: "100", Side: "ct"},
 			{Round: 1, SteamID: "200", Side: "t"},

@@ -510,7 +510,7 @@ func seedReadyHumanMatch(t *testing.T, st *store.Store) {
 		PlayerStats: []models.PlayerStats{
 			{SteamID: "76561198000000099", Side: "ct", Name: "alice"},
 		},
-		Rounds: []models.Round{{Number: 1, Winner: "ct", StartTick: 0, EndTick: 1000}},
+		Rounds: []models.Round{{Number: 1, Winner: "ct", StartTick: 0, WinTick: 1000}},
 		RoundSides: []models.RoundPlayerSide{
 			{Round: 1, SteamID: "76561198000000099", Side: "ct"},
 		},

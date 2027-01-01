@@ -78,7 +78,7 @@ func seedPlatformMatchAs(t *testing.T, st *store.Store, path, sha, mapName strin
 			SteamID: string(rune('1' + i)), Side: side, Name: "p" + string(rune('0'+i)),
 		})
 	}
-	em.Rounds = []models.Round{{Number: 1, Winner: "ct", Reason: "CTWin", StartTick: 0, EndTick: 1279}}
+	em.Rounds = []models.Round{{Number: 1, Winner: "ct", Reason: "CTWin", StartTick: 0, WinTick: 1279}}
 	if err := st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}

@@ -43,8 +43,8 @@ const TICK_RATE = 64;
 // Two rounds: round 1 is ticks 0..127 (round 2 starts at 128), so the default
 // interval of round 1 alone is 2 s of game time at 1x: 128 ticks, 30 fps, 60 frames.
 const FIXTURE_ROUNDS = [
-  { number: 1, startTick: 0, freezeEndTick: 0, endTick: 100 },
-  { number: 2, startTick: 128, freezeEndTick: 0, endTick: 200 },
+  { number: 1, startTick: 0, freezeEndTick: 0, winTick: 100, roundEndTick: 127 },
+  { number: 2, startTick: 128, freezeEndTick: 0, winTick: 200, roundEndTick: 199 },
 ];
 const FIXTURE_TICKS = [0, 64, 128, 192, 256];
 

@@ -520,8 +520,11 @@ at the end of the section.
   round's end. A round ends at the beginning of the next round, or at the end
   of the match. Everything between the winning event and that boundary
   (kills, deaths, clutches, drops, detonations) belongs to the round.
-  `round_end` / `rounds.end_tick` is the tick the point was scored, not a
-  boundary to filter or attribute events by.
+  `round_end` / `rounds.win_tick` is the tick the point was scored, not a
+  boundary to filter or attribute events by. The round's real last tick is
+  the stored `rounds.round_end_tick` (next round's `start_tick` - 1; the match's
+  final tick for the last round), stamped at import and read by every consumer
+  that needs where a round stops (durations, play range, clutch stop tick).
   **Source** — owner's ruling (2026-12-31); see also *Post-round event
   stamps*.
 
@@ -530,7 +533,7 @@ at the end of the section.
   (golden demo round 2: `bomb_explode` == `round_end` at 14930, the C4
   kill + deagle drop at 14963, next `round_start` 15378; dev pool of 7
   demos: 28 kills, 29 match_weapon_drops, 19 grenade dets, 2 match_bomb_plants, 2
-  bomb_explodes post-`end_tick`), so round-scoped consumers MUST fall
+  bomb_explodes post-`win_tick`), so round-scoped consumers MUST fall
   back to the next `round_start` or the row outlives the round forever
   (the render-side rule: `frontend/src/lib/replay/roundcut.js`
   `roundCutTick`).
@@ -604,7 +607,7 @@ at the end of the section.
   FIRST, then `ctwin`** (owner-observed ordering — spectra makes it
   deterministic with an explicit 0.5 s delay when both land in one
   playback window); counted round end that is a DRAW (winner `''`, reason
-  `Draw`, `endTick > 0`) → `rounddraw`; bomb planted → `bombpl`, the
+  `Draw`, `winTick > 0`) → `rounddraw`; bomb planted → `bombpl`, the
   ANNOUNCER line distinct from the C4 device cues and the boom
   (`c4_explode1`). Knife/warmup stay silent. **Source** — owner-provided
   spec 2026-11-09 (unverified); asset-path existence check against the
@@ -957,8 +960,9 @@ at the end of the section.
   default **1.92 min = 1:55 = 115 s**; when it expires with no plant CTs
   win). A planted C4 counts **40 s** (`mp_c4timer`, already recorded
   under the bomb entry). spectra stores each round's ACTUAL
-  `startTick`/`freezeEndTick` and `endTick` (the tick the round was WON, not
-  its end: the round runs to the next round's start), so a clock reads the freeze
+  `startTick`/`freezeEndTick` and `winTick` (the tick the round was WON, not
+  its end: the round runs to `roundEndTick`, the tick before the next round's
+  start), so a clock reads the freeze
   countdown from `freezeEndTick` (never an assumed duration), then 115 s
   minus the time since freeze end, and a planted C4 as the time to
   `bombEndTick` (`lib/replay/bomb.js` — canonical terminator rule, 40 s

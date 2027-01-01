@@ -6,7 +6,10 @@
 // only shapes that flow.
 package models
 
-import "time"
+import (
+	"sort"
+	"time"
+)
 
 // Match lifecycle statuses (matches.status).
 const (
@@ -435,10 +438,12 @@ type Round struct {
 	WinnerTeam string `json:"winnerTeam"`
 	Reason     string `json:"reason"` // CTWin | TerroristsWin | BombDefused | TargetBombed | …
 	StartTick  int    `json:"startTick"`
-	// EndTick is the tick the round was WON, not the round's end: the round
-	// owns every tick up to the next round's StartTick (the last round up to
-	// the demo's last tick). Scoring reads it; spans and durations do not.
-	EndTick       int    `json:"endTick"`
+	// WinTick is the tick the round was WON (the point scored), not the round's
+	// end. Scoring reads it; spans and durations read RoundEndTick.
+	WinTick int `json:"winTick"`
+	// RoundEndTick is the round's last tick: the next round's StartTick - 1,
+	// or the match's final tick for the last round (rounds.round_end_tick).
+	RoundEndTick  int    `json:"roundEndTick"`
 	MVP           string `json:"mvp"` // SteamID64, may be empty
 	MVPReason     string `json:"mvpReason"`
 	EquipCT       int    `json:"equipCT"`
@@ -828,4 +833,22 @@ type RoundFreePistols struct {
 	Round int    `json:"round"`
 	Side  string `json:"side"`
 	Value int    `json:"value"`
+}
+
+// StampRoundEnds sets every round's RoundEndTick: the next round's StartTick
+// - 1, or durationTicks for the last round (the match's final tick). Rounds
+// may arrive in any order; the slice is stamped in place.
+func StampRoundEnds(rounds []Round, durationTicks int) {
+	order := make([]int, len(rounds))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool { return rounds[order[a]].StartTick < rounds[order[b]].StartTick })
+	for k, i := range order {
+		if k+1 < len(order) {
+			rounds[i].RoundEndTick = rounds[order[k+1]].StartTick - 1
+		} else {
+			rounds[i].RoundEndTick = durationTicks
+		}
+	}
 }

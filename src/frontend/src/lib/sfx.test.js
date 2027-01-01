@@ -852,13 +852,13 @@ test('bombActionCues: freeze time gates the cue, (tick|name) dedupes', () => {
 
 // The rounds the round-end cue tests join against: round 1 CT win,
 // round 2 T win, round 3 a DRAW (empty winner, Draw reason, ended),
-// round 4 a draw that never ended (endTick 0 — no evidence the round resolved).
+// round 4 a draw that never ended (winTick 0 — no evidence the round resolved).
 const ANN_ROUNDS = [
-  { number: 1, winner: 'ct', reason: 'Elimination', startTick: 0, freezeEndTick: 0, endTick: 1000 },
-  { number: 2, winner: 't', reason: 'Bomb exploded', startTick: 1100, freezeEndTick: 1110, endTick: 2000 },
-  { number: 3, winner: '', reason: 'Draw', startTick: 2100, freezeEndTick: 2110, endTick: 3000 },
-  { number: 4, winner: '', reason: 'Draw', startTick: 3500, freezeEndTick: 3510, endTick: 0 },
-  { number: 5, winner: 'ct', reason: 'Hostages rescued', startTick: 4100, freezeEndTick: 4110, endTick: 5000 },
+  { number: 1, winner: 'ct', reason: 'Elimination', startTick: 0, freezeEndTick: 0, winTick: 1000 },
+  { number: 2, winner: 't', reason: 'Bomb exploded', startTick: 1100, freezeEndTick: 1110, winTick: 2000 },
+  { number: 3, winner: '', reason: 'Draw', startTick: 2100, freezeEndTick: 2110, winTick: 3000 },
+  { number: 4, winner: '', reason: 'Draw', startTick: 3500, freezeEndTick: 3510, winTick: 0 },
+  { number: 5, winner: 'ct', reason: 'Hostages rescued', startTick: 4100, freezeEndTick: 4110, winTick: 5000 },
 ];
 
 const annRoundEnd = (over) => ({
@@ -892,20 +892,20 @@ test('roundEndCues: winner decides the line — ct → ctwin, t → terwin (reas
   assert.ok(cues.every((c, i) => i === 0 || cues[i - 1].tick <= c.tick));
 });
 
-test('roundEndCues: a DRAW (winner "", reason "Draw", endTick > 0) cues rounddraw', () => {
+test('roundEndCues: a DRAW (winner "", reason "Draw", winTick > 0) cues rounddraw', () => {
   const cues = roundEndCues([annRoundEnd({ tick: 3000, round: 3 })], ANN_ROUNDS);
   assert.deepEqual(
     cues.map((c) => `${c.tick}:${c.name}`),
     ['3000:rounddraw'],
   );
   // The gates that make it silence instead: a draw that never ENDED
-  // (endTick 0) and an empty winner that is not a Draw.
+  // (winTick 0) and an empty winner that is not a Draw.
   assert.deepEqual(
     roundEndCues([annRoundEnd({ tick: 3600, round: 4 })], ANN_ROUNDS).map((c) => c.name),
     [],
   );
   const noEnd = ANN_ROUNDS.map((r) =>
-    r.number === 3 ? { ...r, endTick: 0, reason: 'Draw' } : r,
+    r.number === 3 ? { ...r, winTick: 0, reason: 'Draw' } : r,
   );
   assert.deepEqual(
     roundEndCues([annRoundEnd({ tick: 3000, round: 3 })], noEnd).map((c) => c.name),
@@ -1044,7 +1044,7 @@ const MP_ROUNDS = MP_WINNERS.map((winner, i) => ({
   reason: 'Elimination',
   startTick: 1000 + i * 100,
   freezeEndTick: 1010 + i * 100,
-  endTick: 1090 + i * 100,
+  winTick: 1090 + i * 100,
 }));
 const mpStart = (n) => MP_ROUNDS[n - 1].startTick;
 const mpRow = (n) => ({ kind: 'round_start', bucket: 'start', tick: mpStart(n), round: n });
@@ -1981,8 +1981,8 @@ test('engine: bombdef starts before the round-win line in a shared window, on th
     const DEF = 1200; // the defuse AND its round_end share this tick
     const WIN = 2600; // a later round ends normally — no defuse in view
     sfx.setRounds([
-      { number: 5, winner: 'ct', reason: 'Bomb defused', startTick: 1000, freezeEndTick: 1010, endTick: DEF },
-      { number: 6, winner: 't', reason: 'Elimination', startTick: 1300, freezeEndTick: 1310, endTick: WIN },
+      { number: 5, winner: 'ct', reason: 'Bomb defused', startTick: 1000, freezeEndTick: 1010, winTick: DEF },
+      { number: 6, winner: 't', reason: 'Elimination', startTick: 1300, freezeEndTick: 1310, winTick: WIN },
     ]);
     sfx.setLandmarks([
       { kind: 'bomb_defuse', bucket: 'defuse', tick: DEF, round: 5 },
@@ -2049,7 +2049,7 @@ test('engine: a defuse window with no decoded duration falls back to the fixed d
     const { sfx, engine, ctx } = await makeSfx();
     const DEF = 1200;
     sfx.setRounds([
-      { number: 5, winner: 'ct', reason: 'Bomb defused', startTick: 1000, freezeEndTick: 1010, endTick: DEF },
+      { number: 5, winner: 'ct', reason: 'Bomb defused', startTick: 1000, freezeEndTick: 1010, winTick: DEF },
     ]);
     sfx.setLandmarks([
       { kind: 'bomb_defuse', bucket: 'defuse', tick: DEF, round: 5 },
@@ -2083,7 +2083,7 @@ test('engine: a defuse line that never plays delays the win line not at all', as
     const { sfx, engine, ctx } = await makeSfx();
     const DEF = 1200;
     sfx.setRounds([
-      { number: 5, winner: 'ct', reason: 'Bomb defused', startTick: 1000, freezeEndTick: 1010, endTick: DEF },
+      { number: 5, winner: 'ct', reason: 'Bomb defused', startTick: 1000, freezeEndTick: 1010, winTick: DEF },
     ]);
     sfx.setLandmarks([
       { kind: 'bomb_defuse', bucket: 'defuse', tick: DEF, round: 5 },
@@ -2161,7 +2161,7 @@ test('engine: the match-point stinger fires across a skip_freeze jump over the f
         reason: 'Elimination',
         startTick: 1000 + n * 100,
         freezeEndTick: 1010 + n * 100,
-        endTick: 1090 + n * 100,
+        winTick: 1090 + n * 100,
       });
     }
     rounds.push({
@@ -2170,7 +2170,7 @@ test('engine: the match-point stinger fires across a skip_freeze jump over the f
       reason: 'Bomb defused',
       startTick: 173342, // the cue tick — the round's FREEZE START
       freezeEndTick: 177634,
-      endTick: 178000,
+      winTick: 178000,
     });
     sfx.setRounds(rounds);
     // The analysis stream's teams row for round 24: 12-11 is a clinch point for the CT team.

@@ -48,7 +48,7 @@ func sideClassTeamFixture() *models.ExtractedMatch {
 	}
 	for n := 1; n <= 24; n++ {
 		em.Rounds = append(em.Rounds, models.Round{
-			Number: n, Winner: "ct", StartTick: n * 1000, EndTick: n*1000 + 999,
+			Number: n, Winner: "ct", StartTick: n * 1000, WinTick: n*1000 + 999,
 			FreezeEndTick: n*1000 + 32, EquipCT: 25000, EquipT: 20000,
 		})
 		em.RoundEconomy = append(em.RoundEconomy,

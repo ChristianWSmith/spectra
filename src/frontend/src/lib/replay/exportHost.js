@@ -332,7 +332,7 @@ export async function runVideoExport({
   if (errors.length) throw new RangeError(`export settings are invalid: ${errors.map((e) => e.field).join(', ')}`);
   const dataTicks = replay.data && replay.data.ticks;
   const lastTick = dataTicks && dataTicks.length ? dataTicks[dataTicks.length - 1] : NaN;
-  const span = tickSpan || roundIntervalTicks(replay.rounds, settings.interval, lastTick);
+  const span = tickSpan || roundIntervalTicks(replay.rounds, settings.interval);
   if (!span) throw new RangeError('export interval does not map to a span of this match');
 
   const dest = await chooseDest(exportDefaultName(settings, replay.matchId));

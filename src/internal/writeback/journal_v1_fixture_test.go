@@ -304,7 +304,7 @@ func fixtureRound(i int) models.Round {
 		Winner:        fixtureRoundWinners[i%2],
 		Reason:        fixtureRoundReasons[i%2],
 		StartTick:     i * 1000,
-		EndTick:       i*1000 + 900,
+		WinTick:       i*1000 + 900,
 		MVP:           fixtureSteamIDs[0],
 		MVPReason:     "killed 2 enemies",
 		EquipCT:       20000 + i*50,
@@ -826,14 +826,14 @@ func assertFixtureRound(t *testing.T, db *sql.DB, number int, want models.Round)
 		startTick, endTick        int
 		equipCT, equipT           int
 	)
-	err := db.QueryRow(`SELECT winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, bomb_site
+	err := db.QueryRow(`SELECT winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, bomb_site
 			FROM rounds WHERE match_id = ? AND number = ?`, fixtureMatchID, number).
 		Scan(&winner, &reason, &startTick, &endTick, &mvp, &equipCT, &equipT, &site)
 	if err != nil {
 		t.Fatalf("read round %d: %v", number, err)
 	}
 	if winner != want.Winner || reason != want.Reason || startTick != want.StartTick ||
-		endTick != want.EndTick || mvp != want.MVP || equipCT != want.EquipCT ||
+		endTick != want.WinTick || mvp != want.MVP || equipCT != want.EquipCT ||
 		equipT != want.EquipT || site != want.BombSite {
 		t.Errorf("round %d = (%q, %q, %d, %d, %q, %d, %d, %q), payload contents did not survive the spill",
 			number, winner, reason, startTick, endTick, mvp, equipCT, equipT, site)

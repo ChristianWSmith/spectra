@@ -126,7 +126,7 @@ func TestHeatmapPresenceProgressDenominators(t *testing.T) {
 	}
 	roundSpans := make([]models.Round, len(roundInfos))
 	for i, r := range roundInfos {
-		roundSpans[i] = models.Round{Number: r.Number, StartTick: r.StartTick, EndTick: r.EndTick}
+		roundSpans[i] = models.Round{Number: r.Number, StartTick: r.StartTick, WinTick: r.WinTick}
 	}
 	sideAt := func(string, int) string { return "" }
 
@@ -664,7 +664,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 			{SteamID: "400", Side: "ct", Name: "dave"},
 		},
 		Rounds: []models.Round{
-			{Number: 1, Winner: "ct", StartTick: 64, EndTick: 7200, FreezeEndTick: 64},
+			{Number: 1, Winner: "ct", StartTick: 64, WinTick: 7200, FreezeEndTick: 64},
 		},
 		RoundSides: []models.RoundPlayerSide{
 			{Round: 1, SteamID: "100", Side: "ct"},
@@ -866,13 +866,13 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 		},
 		Rounds: []models.Round{
 			// Round 1: the index-0 pistol round (equip irrelevant).
-			{Number: 1, Winner: "ct", StartTick: 64, EndTick: 3600, FreezeEndTick: 96,
+			{Number: 1, Winner: "ct", StartTick: 64, WinTick: 3600, FreezeEndTick: 96,
 				EquipCT: 4000, EquipT: 3600},
 			// Round 2: CT 12000 → FORCE under the default loadouts (CT
 			// force 10500, CT full 18750), FULL once the CT full loadout
 			// narrows to 10500; T 8000 stays eco (below T force 11250 in
 			// both configs).
-			{Number: 2, Winner: "ct", StartTick: 3600, EndTick: 7200, FreezeEndTick: 3632,
+			{Number: 2, Winner: "ct", StartTick: 3600, WinTick: 7200, FreezeEndTick: 3632,
 				EquipCT: 12000, EquipT: 8000},
 		},
 		RoundEconomy: []models.RoundEconomy{
@@ -1045,7 +1045,7 @@ func seedReadyMatchOnMap(t *testing.T, st *store.Store, n int, mapName string) i
 			{SteamID: "100", Name: "a", Side: "ct", FinalStatePresent: true},
 			{SteamID: "200", Name: "b", Side: "t", FinalStatePresent: true},
 		},
-		Rounds: []models.Round{{Number: 1, Winner: "ct", StartTick: 0, EndTick: 1000}},
+		Rounds: []models.Round{{Number: 1, Winner: "ct", StartTick: 0, WinTick: 1000}},
 		RoundSides: []models.RoundPlayerSide{
 			{Round: 1, SteamID: "100", Side: "ct"},
 			{Round: 1, SteamID: "200", Side: "t"},

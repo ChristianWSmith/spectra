@@ -113,8 +113,8 @@ func seedZoneValueMatch(t *testing.T, st *store.Store) int64 {
 			{SteamID: "200", Side: "t", Name: "b"},
 		},
 		Rounds: []models.Round{
-			{Number: 1, Winner: "ct", StartTick: 0, EndTick: 1000},
-			{Number: 2, Winner: "t", StartTick: 1000, EndTick: 2000},
+			{Number: 1, Winner: "ct", StartTick: 0, WinTick: 1000},
+			{Number: 2, Winner: "t", StartTick: 1000, WinTick: 2000},
 		},
 		RoundSides: []models.RoundPlayerSide{
 			{Round: 1, SteamID: "100", Side: "ct"},
@@ -530,7 +530,7 @@ func seedZonePoolMatch(t *testing.T, st *store.Store, sha, mapName string, ready
 			{SteamID: attacker, Side: "ct", Name: "a"},
 			{SteamID: victim, Side: "t", Name: "b"},
 		},
-		Rounds:     []models.Round{{Number: 1, Winner: "ct", StartTick: 0, EndTick: 1000}},
+		Rounds:     []models.Round{{Number: 1, Winner: "ct", StartTick: 0, WinTick: 1000}},
 		RoundSides: sides,
 		Events: []models.Event{{
 			Tick: 10, Round: 1, Kind: models.EventKill, Attacker: attacker, Victim: victim, Weapon: "ak47",

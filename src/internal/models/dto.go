@@ -103,7 +103,8 @@ type RoundRow struct {
 	FirstDeathSteam string   `json:"firstDeathSteam"`
 	FirstDeathName  string   `json:"firstDeathName"`
 	StartTick       int      `json:"startTick"`
-	EndTick         int      `json:"endTick"` // the tick the round was won, not its end (see models.Round)
+	WinTick         int      `json:"winTick"`      // the tick the round was won (see models.Round)
+	RoundEndTick    int      `json:"roundEndTick"` // the round's last tick (see models.Round)
 	FreezeEndTick   int      `json:"freezeEndTick"`
 }
 

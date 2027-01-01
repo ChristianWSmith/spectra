@@ -34,7 +34,7 @@ func seedClutchFixture(t *testing.T, s *Store, id int64) {
 			t.Fatalf("seed %q: %v", q, err)
 		}
 	}
-	exec(`INSERT INTO rounds (match_id, number, winner, start_tick, end_tick, equip_ct, equip_t)
+	exec(`INSERT INTO rounds (match_id, number, winner, start_tick, win_tick, equip_ct, equip_t)
 		  VALUES (?, 1, 'ct', 0, 1000, 4000, 3000)`, id)
 	exec(`INSERT INTO players (match_id, steam_id, name, side) VALUES
 		  (?, 'A', 'Alice', 'ct'), (?, 'D', 'Dan', 'ct'), (?, 'B', 'Bob', 't'), (?, 'C', 'Cy', 't')`, id, id, id, id)
@@ -156,7 +156,7 @@ func seedAliveRosterFixture(t *testing.T, s *Store, id int64) {
 			t.Fatalf("seed %q: %v", q, err)
 		}
 	}
-	exec(`INSERT INTO rounds (match_id, number, winner, start_tick, end_tick, equip_ct, equip_t) VALUES
+	exec(`INSERT INTO rounds (match_id, number, winner, start_tick, win_tick, equip_ct, equip_t) VALUES
 		  (?, 1, 'ct', 100, 2000, 4000, 3000), (?, 2, 't', 2100, 3000, 4000, 3000)`, id, id)
 	exec(`INSERT INTO round_player_sides (match_id, round, steam_id, side) VALUES
 		  (?, 1, 'A', 'ct'), (?, 1, 'D', 'ct'), (?, 1, 'E', 'ct'), (?, 1, 'B', 't'), (?, 1, 'C', 't'),

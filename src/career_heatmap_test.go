@@ -22,7 +22,7 @@ import (
 func seedCareerMatch(t testing.TB, st *store.Store, sha string, events []models.Event) int64 {
 	t.Helper()
 	return seedCareerMatchWith(t, st, sha, events,
-		[]models.Round{{Number: 1, Winner: "ct", StartTick: 0, EndTick: 1000}}, models.VoiceAbsent)
+		[]models.Round{{Number: 1, Winner: "ct", StartTick: 0, WinTick: 1000}}, models.VoiceAbsent)
 }
 
 // seedCareerMatchWith is seedCareerMatch with the match's rounds and voice

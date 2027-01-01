@@ -70,7 +70,7 @@ func saveAggregateMatch(t *testing.T, st *store.Store, path, sha string, seed in
 			{SteamID: aggHumanB, Name: "bob", Side: "t"},
 			{SteamID: aggBot, Name: "BOT Carol", Side: "t"},
 		},
-		Rounds: []models.Round{{Number: 1, Winner: "ct", Reason: "CTWin", StartTick: 100, EndTick: 7620}},
+		Rounds: []models.Round{{Number: 1, Winner: "ct", Reason: "CTWin", StartTick: 100, WinTick: 7620}},
 		Events: events,
 	}
 	id, err := st.CreateMatchRow(path, sha, seed)

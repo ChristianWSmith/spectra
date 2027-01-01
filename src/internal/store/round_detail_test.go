@@ -31,7 +31,7 @@ func TestRoundDetailExactRound(t *testing.T) {
 	id := saveTestMatch(t, s, "/d/neg.dem", "sha-neg", time.Now())
 	em := testExtracted("sha-neg", time.Now())
 	em.Rounds = []models.Round{
-		{Number: 1, Winner: "ct", StartTick: 50, EndTick: 100}, // the only stored round
+		{Number: 1, Winner: "ct", StartTick: 50, WinTick: 100}, // the only stored round
 	}
 	em.Events = []models.Event{
 		{Seq: 0, Tick: 15, Round: 0, Kind: models.EventKill, Attacker: "100", Victim: "200"},

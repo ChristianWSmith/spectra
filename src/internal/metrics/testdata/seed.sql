@@ -51,7 +51,7 @@ INSERT INTO player_streaks (match_id, steam_id, entry_kills, entry_deaths, best_
 INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES (1, '76561198000000008', 'Heidi', 0, 't');
 INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score) VALUES (1, '76561198000000008', 't', 'Heidi', 1, 40);
 INSERT INTO player_streaks (match_id, steam_id, entry_kills, entry_deaths, best_streak) VALUES (1, '76561198000000008', 8, 0, 0);
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 1, 'ct', 'elimination', 0, 120, '76561198000000001', 2500, 2000, 5);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 1, 'ct', 'elimination', 0, 120, '76561198000000001', 2500, 2000, 5);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 1, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 1, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 1, 't', 2000, 8000, 4);
@@ -88,7 +88,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 0, 3300, 1, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 1, 3350, 1, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 2, 3400, 1, '76561198000000004', 'Dave', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 2, 't', 'elimination', 128, 248, '76561198000000002', 2500, 2000, 133);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 2, 't', 'elimination', 128, 248, '76561198000000002', 2500, 2000, 133);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 2, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 2, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 2, 't', 2000, 8000, 4);
@@ -125,7 +125,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 3, 6300, 2, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 4, 6350, 2, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 5, 6400, 2, '76561198000000005', 'Eve', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 3, 'ct', 'elimination', 256, 376, '76561198000000003', 2500, 2000, 261);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 3, 'ct', 'elimination', 256, 376, '76561198000000003', 2500, 2000, 261);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 3, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 3, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 3, 't', 2000, 8000, 4);
@@ -162,7 +162,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 6, 9300, 3, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 7, 9350, 3, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 8, 9400, 3, '76561198000000006', 'Frank', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 4, 't', 'elimination', 384, 504, '76561198000000004', 2500, 2000, 389);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 4, 't', 'elimination', 384, 504, '76561198000000004', 2500, 2000, 389);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 4, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 4, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 4, 't', 2000, 8000, 4);
@@ -199,7 +199,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 9, 12300, 4, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 10, 12350, 4, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 11, 12400, 4, '76561198000000007', 'Grace', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 5, 'ct', 'elimination', 512, 632, '76561198000000005', 2500, 2000, 517);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 5, 'ct', 'elimination', 512, 632, '76561198000000005', 2500, 2000, 517);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 5, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 5, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 5, 't', 2000, 8000, 4);
@@ -236,7 +236,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 12, 15300, 5, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 13, 15350, 5, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 14, 15400, 5, '76561198000000008', 'Heidi', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 6, 't', 'elimination', 640, 760, '76561198000000006', 2500, 2000, 645);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 6, 't', 'elimination', 640, 760, '76561198000000006', 2500, 2000, 645);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 6, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 6, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 6, 't', 2000, 8000, 4);
@@ -273,7 +273,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 15, 18300, 6, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 16, 18350, 6, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 17, 18400, 6, '76561198000000001', 'Alice', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 7, 'ct', 'elimination', 768, 888, '76561198000000007', 2500, 2000, 773);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 7, 'ct', 'elimination', 768, 888, '76561198000000007', 2500, 2000, 773);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 7, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 7, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 7, 't', 2000, 8000, 4);
@@ -310,7 +310,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 18, 21300, 7, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 19, 21350, 7, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 20, 21400, 7, '76561198000000002', 'Bob', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 8, 't', 'elimination', 896, 1016, '76561198000000008', 2500, 2000, 901);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 8, 't', 'elimination', 896, 1016, '76561198000000008', 2500, 2000, 901);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 8, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 8, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 8, 't', 2000, 8000, 4);
@@ -347,7 +347,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 21, 24300, 8, '76561198000000001', 'Alice', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 22, 24350, 8, '76561198000000002', 'Bob', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 23, 24400, 8, '76561198000000003', 'Carol', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 9, 'ct', 'elimination', 1024, 1144, '76561198000000001', 2500, 2000, 1029);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 9, 'ct', 'elimination', 1024, 1144, '76561198000000001', 2500, 2000, 1029);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 9, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 9, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 9, 't', 2000, 8000, 4);
@@ -384,7 +384,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 24, 27300, 9, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 25, 27350, 9, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 26, 27400, 9, '76561198000000004', 'Dave', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 10, 't', 'elimination', 1152, 1272, '76561198000000002', 2500, 2000, 1157);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 10, 't', 'elimination', 1152, 1272, '76561198000000002', 2500, 2000, 1157);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 10, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 10, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 10, 't', 2000, 8000, 4);
@@ -421,7 +421,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 27, 30300, 10, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 28, 30350, 10, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 29, 30400, 10, '76561198000000005', 'Eve', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 11, 'ct', 'elimination', 1280, 1400, '76561198000000003', 2500, 2000, 1285);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 11, 'ct', 'elimination', 1280, 1400, '76561198000000003', 2500, 2000, 1285);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 11, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 11, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 11, 't', 2000, 8000, 4);
@@ -458,7 +458,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 30, 33300, 11, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 31, 33350, 11, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 32, 33400, 11, '76561198000000006', 'Frank', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 12, 't', 'elimination', 1408, 1528, '76561198000000004', 2500, 2000, 1413);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 12, 't', 'elimination', 1408, 1528, '76561198000000004', 2500, 2000, 1413);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 12, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 12, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 12, 't', 2000, 8000, 4);
@@ -495,7 +495,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 33, 36300, 12, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 34, 36350, 12, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 35, 36400, 12, '76561198000000007', 'Grace', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 13, 'ct', 'elimination', 1536, 1656, '76561198000000005', 2500, 2000, 1541);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 13, 'ct', 'elimination', 1536, 1656, '76561198000000005', 2500, 2000, 1541);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 13, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 13, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 13, 't', 2000, 8000, 4);
@@ -532,7 +532,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 36, 39300, 13, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 37, 39350, 13, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 38, 39400, 13, '76561198000000008', 'Heidi', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 14, 't', 'elimination', 1664, 1784, '76561198000000006', 2500, 2000, 1669);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 14, 't', 'elimination', 1664, 1784, '76561198000000006', 2500, 2000, 1669);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 14, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 14, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 14, 't', 2000, 8000, 4);
@@ -569,7 +569,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 39, 42300, 14, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 40, 42350, 14, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 41, 42400, 14, '76561198000000001', 'Alice', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 15, 'ct', 'elimination', 1792, 1912, '76561198000000007', 2500, 2000, 1797);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 15, 'ct', 'elimination', 1792, 1912, '76561198000000007', 2500, 2000, 1797);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 15, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 15, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 15, 't', 2000, 8000, 4);
@@ -606,7 +606,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 42, 45300, 15, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 43, 45350, 15, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 44, 45400, 15, '76561198000000002', 'Bob', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 16, 't', 'elimination', 1920, 2040, '76561198000000008', 2500, 2000, 1925);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 16, 't', 'elimination', 1920, 2040, '76561198000000008', 2500, 2000, 1925);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 16, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 16, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 16, 't', 2000, 8000, 4);
@@ -643,7 +643,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 45, 48300, 16, '76561198000000001', 'Alice', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 46, 48350, 16, '76561198000000002', 'Bob', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 47, 48400, 16, '76561198000000003', 'Carol', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 17, 'ct', 'elimination', 2048, 2168, '76561198000000001', 2500, 2000, 2053);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 17, 'ct', 'elimination', 2048, 2168, '76561198000000001', 2500, 2000, 2053);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 17, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 17, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 17, 't', 2000, 8000, 4);
@@ -680,7 +680,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 48, 51300, 17, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 49, 51350, 17, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 50, 51400, 17, '76561198000000004', 'Dave', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 18, 't', 'elimination', 2176, 2296, '76561198000000002', 2500, 2000, 2181);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 18, 't', 'elimination', 2176, 2296, '76561198000000002', 2500, 2000, 2181);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 18, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 18, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 18, 't', 2000, 8000, 4);
@@ -717,7 +717,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 51, 54300, 18, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 52, 54350, 18, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 53, 54400, 18, '76561198000000005', 'Eve', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 19, 'ct', 'elimination', 2304, 2424, '76561198000000003', 2500, 2000, 2309);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 19, 'ct', 'elimination', 2304, 2424, '76561198000000003', 2500, 2000, 2309);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 19, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 19, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 19, 't', 2000, 8000, 4);
@@ -754,7 +754,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 54, 57300, 19, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 55, 57350, 19, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 56, 57400, 19, '76561198000000006', 'Frank', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 20, 't', 'elimination', 2432, 2552, '76561198000000004', 2500, 2000, 2437);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 20, 't', 'elimination', 2432, 2552, '76561198000000004', 2500, 2000, 2437);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 20, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 20, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 20, 't', 2000, 8000, 4);
@@ -791,7 +791,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 57, 60300, 20, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 58, 60350, 20, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 59, 60400, 20, '76561198000000007', 'Grace', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 21, 'ct', 'elimination', 2560, 2680, '76561198000000005', 2500, 2000, 2565);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 21, 'ct', 'elimination', 2560, 2680, '76561198000000005', 2500, 2000, 2565);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 21, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 21, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 21, 't', 2000, 8000, 4);
@@ -828,7 +828,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 60, 63300, 21, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 61, 63350, 21, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 62, 63400, 21, '76561198000000008', 'Heidi', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 22, 't', 'elimination', 2688, 2808, '76561198000000006', 2500, 2000, 2693);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 22, 't', 'elimination', 2688, 2808, '76561198000000006', 2500, 2000, 2693);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 22, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 22, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 22, 't', 2000, 8000, 4);
@@ -865,7 +865,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 63, 66300, 22, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 64, 66350, 22, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 65, 66400, 22, '76561198000000001', 'Alice', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 23, 'ct', 'elimination', 2816, 2936, '76561198000000007', 2500, 2000, 2821);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 23, 'ct', 'elimination', 2816, 2936, '76561198000000007', 2500, 2000, 2821);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 23, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 23, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 23, 't', 2000, 8000, 4);
@@ -902,7 +902,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 66, 69300, 23, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 67, 69350, 23, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (1, 68, 69400, 23, '76561198000000002', 'Bob', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 24, 't', 'elimination', 2944, 3064, '76561198000000008', 2500, 2000, 2949);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (1, 24, 't', 'elimination', 2944, 3064, '76561198000000008', 2500, 2000, 2949);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (1, 24, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 24, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, 24, 't', 2000, 8000, 4);
@@ -1162,7 +1162,7 @@ INSERT INTO player_streaks (match_id, steam_id, entry_kills, entry_deaths, best_
 INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES (2, '76561198000000008', 'Heidi', 0, 't');
 INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score) VALUES (2, '76561198000000008', 't', 'Heidi', 1, 40);
 INSERT INTO player_streaks (match_id, steam_id, entry_kills, entry_deaths, best_streak) VALUES (2, '76561198000000008', 8, 0, 0);
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 1, 'ct', 'elimination', 0, 120, '76561198000000001', 2500, 2000, 5);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 1, 'ct', 'elimination', 0, 120, '76561198000000001', 2500, 2000, 5);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 1, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 1, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 1, 't', 2000, 8000, 4);
@@ -1199,7 +1199,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 0, 3300, 1, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 1, 3350, 1, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 2, 3400, 1, '76561198000000004', 'Dave', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 2, 't', 'elimination', 128, 248, '76561198000000002', 2500, 2000, 133);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 2, 't', 'elimination', 128, 248, '76561198000000002', 2500, 2000, 133);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 2, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 2, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 2, 't', 2000, 8000, 4);
@@ -1236,7 +1236,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 3, 6300, 2, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 4, 6350, 2, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 5, 6400, 2, '76561198000000005', 'Eve', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 3, 'ct', 'elimination', 256, 376, '76561198000000003', 2500, 2000, 261);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 3, 'ct', 'elimination', 256, 376, '76561198000000003', 2500, 2000, 261);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 3, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 3, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 3, 't', 2000, 8000, 4);
@@ -1273,7 +1273,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 6, 9300, 3, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 7, 9350, 3, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 8, 9400, 3, '76561198000000006', 'Frank', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 4, 't', 'elimination', 384, 504, '76561198000000004', 2500, 2000, 389);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 4, 't', 'elimination', 384, 504, '76561198000000004', 2500, 2000, 389);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 4, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 4, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 4, 't', 2000, 8000, 4);
@@ -1310,7 +1310,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 9, 12300, 4, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 10, 12350, 4, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 11, 12400, 4, '76561198000000007', 'Grace', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 5, 'ct', 'elimination', 512, 632, '76561198000000005', 2500, 2000, 517);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 5, 'ct', 'elimination', 512, 632, '76561198000000005', 2500, 2000, 517);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 5, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 5, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 5, 't', 2000, 8000, 4);
@@ -1347,7 +1347,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 12, 15300, 5, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 13, 15350, 5, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 14, 15400, 5, '76561198000000008', 'Heidi', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 6, 't', 'elimination', 640, 760, '76561198000000006', 2500, 2000, 645);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 6, 't', 'elimination', 640, 760, '76561198000000006', 2500, 2000, 645);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 6, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 6, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 6, 't', 2000, 8000, 4);
@@ -1384,7 +1384,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 15, 18300, 6, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 16, 18350, 6, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 17, 18400, 6, '76561198000000001', 'Alice', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 7, 'ct', 'elimination', 768, 888, '76561198000000007', 2500, 2000, 773);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 7, 'ct', 'elimination', 768, 888, '76561198000000007', 2500, 2000, 773);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 7, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 7, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 7, 't', 2000, 8000, 4);
@@ -1421,7 +1421,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 18, 21300, 7, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 19, 21350, 7, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 20, 21400, 7, '76561198000000002', 'Bob', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 8, 't', 'elimination', 896, 1016, '76561198000000008', 2500, 2000, 901);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 8, 't', 'elimination', 896, 1016, '76561198000000008', 2500, 2000, 901);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 8, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 8, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 8, 't', 2000, 8000, 4);
@@ -1458,7 +1458,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 21, 24300, 8, '76561198000000001', 'Alice', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 22, 24350, 8, '76561198000000002', 'Bob', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 23, 24400, 8, '76561198000000003', 'Carol', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 9, 'ct', 'elimination', 1024, 1144, '76561198000000001', 2500, 2000, 1029);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 9, 'ct', 'elimination', 1024, 1144, '76561198000000001', 2500, 2000, 1029);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 9, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 9, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 9, 't', 2000, 8000, 4);
@@ -1495,7 +1495,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 24, 27300, 9, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 25, 27350, 9, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 26, 27400, 9, '76561198000000004', 'Dave', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 10, 't', 'elimination', 1152, 1272, '76561198000000002', 2500, 2000, 1157);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 10, 't', 'elimination', 1152, 1272, '76561198000000002', 2500, 2000, 1157);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 10, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 10, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 10, 't', 2000, 8000, 4);
@@ -1532,7 +1532,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 27, 30300, 10, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 28, 30350, 10, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 29, 30400, 10, '76561198000000005', 'Eve', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 11, 'ct', 'elimination', 1280, 1400, '76561198000000003', 2500, 2000, 1285);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 11, 'ct', 'elimination', 1280, 1400, '76561198000000003', 2500, 2000, 1285);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 11, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 11, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 11, 't', 2000, 8000, 4);
@@ -1569,7 +1569,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 30, 33300, 11, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 31, 33350, 11, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 32, 33400, 11, '76561198000000006', 'Frank', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 12, 't', 'elimination', 1408, 1528, '76561198000000004', 2500, 2000, 1413);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 12, 't', 'elimination', 1408, 1528, '76561198000000004', 2500, 2000, 1413);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 12, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 12, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 12, 't', 2000, 8000, 4);
@@ -1606,7 +1606,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 33, 36300, 12, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 34, 36350, 12, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 35, 36400, 12, '76561198000000007', 'Grace', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 13, 'ct', 'elimination', 1536, 1656, '76561198000000005', 2500, 2000, 1541);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 13, 'ct', 'elimination', 1536, 1656, '76561198000000005', 2500, 2000, 1541);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 13, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 13, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 13, 't', 2000, 8000, 4);
@@ -1643,7 +1643,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 36, 39300, 13, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 37, 39350, 13, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 38, 39400, 13, '76561198000000008', 'Heidi', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 14, 't', 'elimination', 1664, 1784, '76561198000000006', 2500, 2000, 1669);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 14, 't', 'elimination', 1664, 1784, '76561198000000006', 2500, 2000, 1669);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 14, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 14, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 14, 't', 2000, 8000, 4);
@@ -1680,7 +1680,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 39, 42300, 14, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 40, 42350, 14, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 41, 42400, 14, '76561198000000001', 'Alice', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 15, 'ct', 'elimination', 1792, 1912, '76561198000000007', 2500, 2000, 1797);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 15, 'ct', 'elimination', 1792, 1912, '76561198000000007', 2500, 2000, 1797);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 15, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 15, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 15, 't', 2000, 8000, 4);
@@ -1717,7 +1717,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 42, 45300, 15, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 43, 45350, 15, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 44, 45400, 15, '76561198000000002', 'Bob', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 16, 't', 'elimination', 1920, 2040, '76561198000000008', 2500, 2000, 1925);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 16, 't', 'elimination', 1920, 2040, '76561198000000008', 2500, 2000, 1925);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 16, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 16, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 16, 't', 2000, 8000, 4);
@@ -1754,7 +1754,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 45, 48300, 16, '76561198000000001', 'Alice', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 46, 48350, 16, '76561198000000002', 'Bob', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 47, 48400, 16, '76561198000000003', 'Carol', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 17, 'ct', 'elimination', 2048, 2168, '76561198000000001', 2500, 2000, 2053);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 17, 'ct', 'elimination', 2048, 2168, '76561198000000001', 2500, 2000, 2053);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 17, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 17, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 17, 't', 2000, 8000, 4);
@@ -1791,7 +1791,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 48, 51300, 17, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 49, 51350, 17, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 50, 51400, 17, '76561198000000004', 'Dave', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 18, 't', 'elimination', 2176, 2296, '76561198000000002', 2500, 2000, 2181);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 18, 't', 'elimination', 2176, 2296, '76561198000000002', 2500, 2000, 2181);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 18, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 18, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 18, 't', 2000, 8000, 4);
@@ -1828,7 +1828,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 51, 54300, 18, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 52, 54350, 18, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 53, 54400, 18, '76561198000000005', 'Eve', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 19, 'ct', 'elimination', 2304, 2424, '76561198000000003', 2500, 2000, 2309);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 19, 'ct', 'elimination', 2304, 2424, '76561198000000003', 2500, 2000, 2309);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 19, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 19, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 19, 't', 2000, 8000, 4);
@@ -1865,7 +1865,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 54, 57300, 19, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 55, 57350, 19, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 56, 57400, 19, '76561198000000006', 'Frank', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 20, 't', 'elimination', 2432, 2552, '76561198000000004', 2500, 2000, 2437);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 20, 't', 'elimination', 2432, 2552, '76561198000000004', 2500, 2000, 2437);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 20, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 20, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 20, 't', 2000, 8000, 4);
@@ -1902,7 +1902,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 57, 60300, 20, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 58, 60350, 20, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 59, 60400, 20, '76561198000000007', 'Grace', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 21, 'ct', 'elimination', 2560, 2680, '76561198000000005', 2500, 2000, 2565);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 21, 'ct', 'elimination', 2560, 2680, '76561198000000005', 2500, 2000, 2565);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 21, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 21, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 21, 't', 2000, 8000, 4);
@@ -1939,7 +1939,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 60, 63300, 21, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 61, 63350, 21, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 62, 63400, 21, '76561198000000008', 'Heidi', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 22, 't', 'elimination', 2688, 2808, '76561198000000006', 2500, 2000, 2693);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 22, 't', 'elimination', 2688, 2808, '76561198000000006', 2500, 2000, 2693);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 22, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 22, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 22, 't', 2000, 8000, 4);
@@ -1976,7 +1976,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 63, 66300, 22, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 64, 66350, 22, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 65, 66400, 22, '76561198000000001', 'Alice', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 23, 'ct', 'elimination', 2816, 2936, '76561198000000007', 2500, 2000, 2821);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 23, 'ct', 'elimination', 2816, 2936, '76561198000000007', 2500, 2000, 2821);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 23, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 23, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 23, 't', 2000, 8000, 4);
@@ -2013,7 +2013,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 66, 69300, 23, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 67, 69350, 23, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (2, 68, 69400, 23, '76561198000000002', 'Bob', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 24, 't', 'elimination', 2944, 3064, '76561198000000008', 2500, 2000, 2949);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (2, 24, 't', 'elimination', 2944, 3064, '76561198000000008', 2500, 2000, 2949);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (2, 24, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 24, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (2, 24, 't', 2000, 8000, 4);
@@ -2273,7 +2273,7 @@ INSERT INTO player_streaks (match_id, steam_id, entry_kills, entry_deaths, best_
 INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES (3, '76561198000000008', 'Heidi', 0, 't');
 INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score) VALUES (3, '76561198000000008', 't', 'Heidi', 1, 40);
 INSERT INTO player_streaks (match_id, steam_id, entry_kills, entry_deaths, best_streak) VALUES (3, '76561198000000008', 8, 0, 0);
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 1, 'ct', 'elimination', 0, 120, '76561198000000001', 2500, 2000, 5);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 1, 'ct', 'elimination', 0, 120, '76561198000000001', 2500, 2000, 5);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 1, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 1, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 1, 't', 2000, 8000, 4);
@@ -2310,7 +2310,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 0, 3300, 1, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 1, 3350, 1, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 2, 3400, 1, '76561198000000004', 'Dave', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 2, 't', 'elimination', 128, 248, '76561198000000002', 2500, 2000, 133);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 2, 't', 'elimination', 128, 248, '76561198000000002', 2500, 2000, 133);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 2, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 2, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 2, 't', 2000, 8000, 4);
@@ -2347,7 +2347,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 3, 6300, 2, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 4, 6350, 2, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 5, 6400, 2, '76561198000000005', 'Eve', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 3, 'ct', 'elimination', 256, 376, '76561198000000003', 2500, 2000, 261);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 3, 'ct', 'elimination', 256, 376, '76561198000000003', 2500, 2000, 261);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 3, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 3, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 3, 't', 2000, 8000, 4);
@@ -2384,7 +2384,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 6, 9300, 3, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 7, 9350, 3, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 8, 9400, 3, '76561198000000006', 'Frank', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 4, 't', 'elimination', 384, 504, '76561198000000004', 2500, 2000, 389);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 4, 't', 'elimination', 384, 504, '76561198000000004', 2500, 2000, 389);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 4, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 4, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 4, 't', 2000, 8000, 4);
@@ -2421,7 +2421,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 9, 12300, 4, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 10, 12350, 4, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 11, 12400, 4, '76561198000000007', 'Grace', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 5, 'ct', 'elimination', 512, 632, '76561198000000005', 2500, 2000, 517);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 5, 'ct', 'elimination', 512, 632, '76561198000000005', 2500, 2000, 517);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 5, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 5, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 5, 't', 2000, 8000, 4);
@@ -2458,7 +2458,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 12, 15300, 5, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 13, 15350, 5, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 14, 15400, 5, '76561198000000008', 'Heidi', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 6, 't', 'elimination', 640, 760, '76561198000000006', 2500, 2000, 645);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 6, 't', 'elimination', 640, 760, '76561198000000006', 2500, 2000, 645);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 6, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 6, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 6, 't', 2000, 8000, 4);
@@ -2495,7 +2495,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 15, 18300, 6, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 16, 18350, 6, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 17, 18400, 6, '76561198000000001', 'Alice', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 7, 'ct', 'elimination', 768, 888, '76561198000000007', 2500, 2000, 773);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 7, 'ct', 'elimination', 768, 888, '76561198000000007', 2500, 2000, 773);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 7, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 7, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 7, 't', 2000, 8000, 4);
@@ -2532,7 +2532,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 18, 21300, 7, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 19, 21350, 7, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 20, 21400, 7, '76561198000000002', 'Bob', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 8, 't', 'elimination', 896, 1016, '76561198000000008', 2500, 2000, 901);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 8, 't', 'elimination', 896, 1016, '76561198000000008', 2500, 2000, 901);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 8, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 8, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 8, 't', 2000, 8000, 4);
@@ -2569,7 +2569,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 21, 24300, 8, '76561198000000001', 'Alice', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 22, 24350, 8, '76561198000000002', 'Bob', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 23, 24400, 8, '76561198000000003', 'Carol', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 9, 'ct', 'elimination', 1024, 1144, '76561198000000001', 2500, 2000, 1029);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 9, 'ct', 'elimination', 1024, 1144, '76561198000000001', 2500, 2000, 1029);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 9, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 9, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 9, 't', 2000, 8000, 4);
@@ -2606,7 +2606,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 24, 27300, 9, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 25, 27350, 9, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 26, 27400, 9, '76561198000000004', 'Dave', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 10, 't', 'elimination', 1152, 1272, '76561198000000002', 2500, 2000, 1157);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 10, 't', 'elimination', 1152, 1272, '76561198000000002', 2500, 2000, 1157);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 10, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 10, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 10, 't', 2000, 8000, 4);
@@ -2643,7 +2643,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 27, 30300, 10, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 28, 30350, 10, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 29, 30400, 10, '76561198000000005', 'Eve', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 11, 'ct', 'elimination', 1280, 1400, '76561198000000003', 2500, 2000, 1285);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 11, 'ct', 'elimination', 1280, 1400, '76561198000000003', 2500, 2000, 1285);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 11, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 11, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 11, 't', 2000, 8000, 4);
@@ -2680,7 +2680,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 30, 33300, 11, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 31, 33350, 11, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 32, 33400, 11, '76561198000000006', 'Frank', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 12, 't', 'elimination', 1408, 1528, '76561198000000004', 2500, 2000, 1413);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 12, 't', 'elimination', 1408, 1528, '76561198000000004', 2500, 2000, 1413);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 12, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 12, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 12, 't', 2000, 8000, 4);
@@ -2717,7 +2717,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 33, 36300, 12, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 34, 36350, 12, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 35, 36400, 12, '76561198000000007', 'Grace', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 13, 'ct', 'elimination', 1536, 1656, '76561198000000005', 2500, 2000, 1541);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 13, 'ct', 'elimination', 1536, 1656, '76561198000000005', 2500, 2000, 1541);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 13, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 13, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 13, 't', 2000, 8000, 4);
@@ -2754,7 +2754,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 36, 39300, 13, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 37, 39350, 13, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 38, 39400, 13, '76561198000000008', 'Heidi', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 14, 't', 'elimination', 1664, 1784, '76561198000000006', 2500, 2000, 1669);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 14, 't', 'elimination', 1664, 1784, '76561198000000006', 2500, 2000, 1669);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 14, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 14, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 14, 't', 2000, 8000, 4);
@@ -2791,7 +2791,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 39, 42300, 14, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 40, 42350, 14, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 41, 42400, 14, '76561198000000001', 'Alice', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 15, 'ct', 'elimination', 1792, 1912, '76561198000000007', 2500, 2000, 1797);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 15, 'ct', 'elimination', 1792, 1912, '76561198000000007', 2500, 2000, 1797);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 15, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 15, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 15, 't', 2000, 8000, 4);
@@ -2828,7 +2828,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 42, 45300, 15, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 43, 45350, 15, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 44, 45400, 15, '76561198000000002', 'Bob', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 16, 't', 'elimination', 1920, 2040, '76561198000000008', 2500, 2000, 1925);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 16, 't', 'elimination', 1920, 2040, '76561198000000008', 2500, 2000, 1925);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 16, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 16, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 16, 't', 2000, 8000, 4);
@@ -2865,7 +2865,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 45, 48300, 16, '76561198000000001', 'Alice', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 46, 48350, 16, '76561198000000002', 'Bob', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 47, 48400, 16, '76561198000000003', 'Carol', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 17, 'ct', 'elimination', 2048, 2168, '76561198000000001', 2500, 2000, 2053);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 17, 'ct', 'elimination', 2048, 2168, '76561198000000001', 2500, 2000, 2053);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 17, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 17, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 17, 't', 2000, 8000, 4);
@@ -2902,7 +2902,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 48, 51300, 17, '76561198000000002', 'Bob', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 49, 51350, 17, '76561198000000003', 'Carol', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 50, 51400, 17, '76561198000000004', 'Dave', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 18, 't', 'elimination', 2176, 2296, '76561198000000002', 2500, 2000, 2181);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 18, 't', 'elimination', 2176, 2296, '76561198000000002', 2500, 2000, 2181);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 18, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 18, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 18, 't', 2000, 8000, 4);
@@ -2939,7 +2939,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 51, 54300, 18, '76561198000000003', 'Carol', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 52, 54350, 18, '76561198000000004', 'Dave', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 53, 54400, 18, '76561198000000005', 'Eve', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 19, 'ct', 'elimination', 2304, 2424, '76561198000000003', 2500, 2000, 2309);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 19, 'ct', 'elimination', 2304, 2424, '76561198000000003', 2500, 2000, 2309);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 19, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 19, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 19, 't', 2000, 8000, 4);
@@ -2976,7 +2976,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 54, 57300, 19, '76561198000000004', 'Dave', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 55, 57350, 19, '76561198000000005', 'Eve', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 56, 57400, 19, '76561198000000006', 'Frank', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 20, 't', 'elimination', 2432, 2552, '76561198000000004', 2500, 2000, 2437);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 20, 't', 'elimination', 2432, 2552, '76561198000000004', 2500, 2000, 2437);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 20, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 20, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 20, 't', 2000, 8000, 4);
@@ -3013,7 +3013,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 57, 60300, 20, '76561198000000005', 'Eve', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 58, 60350, 20, '76561198000000006', 'Frank', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 59, 60400, 20, '76561198000000007', 'Grace', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 21, 'ct', 'elimination', 2560, 2680, '76561198000000005', 2500, 2000, 2565);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 21, 'ct', 'elimination', 2560, 2680, '76561198000000005', 2500, 2000, 2565);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 21, '76561198000000001', '76561198000000005');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 21, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 21, 't', 2000, 8000, 4);
@@ -3050,7 +3050,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 60, 63300, 21, '76561198000000006', 'Frank', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 61, 63350, 21, '76561198000000007', 'Grace', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 62, 63400, 21, '76561198000000008', 'Heidi', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 22, 't', 'elimination', 2688, 2808, '76561198000000006', 2500, 2000, 2693);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 22, 't', 'elimination', 2688, 2808, '76561198000000006', 2500, 2000, 2693);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 22, '76561198000000002', '76561198000000006');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 22, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 22, 't', 2000, 8000, 4);
@@ -3087,7 +3087,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 63, 66300, 22, '76561198000000007', 'Grace', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 64, 66350, 22, '76561198000000008', 'Heidi', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 65, 66400, 22, '76561198000000001', 'Alice', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 23, 'ct', 'elimination', 2816, 2936, '76561198000000007', 2500, 2000, 2821);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 23, 'ct', 'elimination', 2816, 2936, '76561198000000007', 2500, 2000, 2821);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 23, '76561198000000003', '76561198000000007');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 23, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 23, 't', 2000, 8000, 4);
@@ -3124,7 +3124,7 @@ INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam, dista
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 66, 69300, 23, '76561198000000008', 'Heidi', 'he', 20, 0, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 67, 69350, 23, '76561198000000001', 'Alice', 'flash', 0, 600, 'a');
 INSERT INTO utility_events (match_id, seq, tick, round, thrower, thrower_name, kind, damage, flash_ms, site) VALUES (3, 68, 69400, 23, '76561198000000002', 'Bob', 'smoke', 0, 0, 'a');
-INSERT INTO rounds (match_id, number, winner, reason, start_tick, end_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 24, 't', 'elimination', 2944, 3064, '76561198000000008', 2500, 2000, 2949);
+INSERT INTO rounds (match_id, number, winner, reason, start_tick, win_tick, mvp, equip_ct, equip_t, freeze_end_tick) VALUES (3, 24, 't', 'elimination', 2944, 3064, '76561198000000008', 2500, 2000, 2949);
 INSERT INTO round_entries (match_id, round, first_kill_steam, first_death_steam) VALUES (3, 24, '76561198000000004', '76561198000000008');
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 24, 'ct', 2500, 10000, 5);
 INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (3, 24, 't', 2000, 8000, 4);
@@ -3456,3 +3456,6 @@ UPDATE player_round_stats SET side = COALESCE((
 -- event and the answering traded row of the same kill).
 UPDATE kill_tags SET traded = 1 WHERE kind = 'opening' AND EXISTS (SELECT 1 FROM kill_tags t WHERE t.match_id = kill_tags.match_id AND t.round = kill_tags.round AND t.tick = kill_tags.tick AND t.a_steam = kill_tags.a_steam AND t.b_steam = kill_tags.b_steam AND t.kind = 'traded');
 UPDATE kill_tags SET weapon = COALESCE((SELECT e.weapon FROM events e WHERE e.match_id = kill_tags.match_id AND e.tick = kill_tags.tick AND e.attacker = kill_tags.a_steam AND e.victim = kill_tags.b_steam AND e.kind = 'kill' ORDER BY e.seq LIMIT 1), '') WHERE kind = 'opening';
+
+-- round_end_tick: the next round start - 1, or the match final tick for the last round (the import stamps it the same way).
+UPDATE rounds SET round_end_tick = COALESCE((SELECT MIN(n.start_tick) FROM rounds n WHERE n.match_id = rounds.match_id AND n.start_tick > rounds.start_tick) - 1, (SELECT m.duration_ticks FROM matches m WHERE m.id = rounds.match_id), 0);

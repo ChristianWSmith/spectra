@@ -70,10 +70,6 @@ func Clutches(events []models.Event, credits []models.KillCredit, sides map[int]
 		round, tick, size int
 		solo, side        string
 	}
-	matchEnd := 0
-	for _, e := range events {
-		matchEnd = max(matchEnd, e.Tick)
-	}
 	var out []models.ClutchRecord
 	for _, r := range sortedRounds(deathsBy) {
 		ri, hasRound := roundInfo[r]
@@ -136,7 +132,7 @@ func Clutches(events []models.Event, credits []models.KillCredit, sides map[int]
 			case hasWin:
 				rec.How, rec.EndTick = "won", winTick
 			default:
-				rec.How, rec.EndTick = "round", ri.EndTick
+				rec.How, rec.EndTick = "round", ri.RoundEndTick
 			}
 			switch rec.How {
 			case "won":
@@ -147,11 +143,7 @@ func Clutches(events []models.Event, credits []models.KillCredit, sides map[int]
 				rec.Won = ri.Winner == s.side
 			}
 			rec.BombState = bombStateAt(bombs[r], s.tick)
-			killEnd := rec.EndTick
-			if rec.How == "round" {
-				killEnd = roundStopTick(rounds, ri, matchEnd)
-			}
-			rec.KillTicks = killTicksText(killsBy[r], s.solo, s.tick, killEnd, rec.How)
+			rec.KillTicks = killTicksText(killsBy[r], s.solo, s.tick, rec.EndTick, rec.How)
 			out = append(out, rec)
 		}
 	}
@@ -162,22 +154,6 @@ func Clutches(events []models.Event, credits []models.KillCredit, sides map[int]
 		return out[i].StartTick < out[j].StartTick
 	})
 	return out
-}
-
-// roundStopTick is the last tick a round owns: the tick before the next
-// round's start, or the match's last tick (or the round's end tick, when that
-// is later) for the last round.
-func roundStopTick(rounds []models.RoundInfo, ri models.RoundInfo, matchEnd int) int {
-	next := 0
-	for _, r := range rounds {
-		if r.StartTick > ri.StartTick && (next == 0 || r.StartTick < next) {
-			next = r.StartTick
-		}
-	}
-	if next > 0 {
-		return next - 1
-	}
-	return max(ri.EndTick, matchEnd)
 }
 
 // isBombClutchKind is the bomb event kinds the bomb state reads.

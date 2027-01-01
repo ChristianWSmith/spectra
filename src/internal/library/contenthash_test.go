@@ -28,7 +28,7 @@ func prefixParse(ctx context.Context, r io.Reader, opts extract.ParseOptions) (*
 	return &models.ExtractedMatch{
 		Match:   models.Match{Map: testMap, TickRate: 64},
 		Players: []models.Player{{SteamID: "100", Name: "tester", Side: "ct"}},
-		Rounds:  []models.Round{{Number: 1, StartTick: 1, EndTick: 64}},
+		Rounds:  []models.Round{{Number: 1, StartTick: 1, WinTick: 64}},
 		Voice:   models.VoiceProvenance{Status: models.VoiceAbsent},
 	}, nil
 }

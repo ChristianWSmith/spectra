@@ -376,7 +376,8 @@ const counted = (n) =>
       firstDeathName: '',
       kills: 10,
       startTick: 1000 + i * 2000,
-      endTick: 2900 + i * 2000,
+      winTick: 2900 + i * 2000,
+      roundEndTick: 1000 + (i + 1) * 2000 - 1,
       freezeEndTick: 1160 + i * 2000,
     };
   });
@@ -771,7 +772,7 @@ function econDb(countedN, switches) {
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   // The stored winner keys (ingest stamps them): the match's team that scored more, and each round's winning team
   // through the one switch after counted round 12 (rules.TeamKeyAt): before the switch side ct is team t.
-  run("INSERT INTO matches (id, sha256, tick_rate, score_ct, score_t, side_switches, winner_team, mp_maxrounds) VALUES (3, 'fixture', 64, 13, 11, ?, 'ct', 24)", switches);
+  run("INSERT INTO matches (id, sha256, tick_rate, score_ct, score_t, side_switches, winner_team, mp_maxrounds, duration_ticks) VALUES (3, 'fixture', 64, 13, 11, ?, 'ct', 24, 26000)", switches);
   const eco = economyRows(countedN);
   const cnt = counted(countedN);
   // The stored loss bonus per side (round_loss_bonus.loss_count / loss_bonus, the LossBonus analysis
@@ -792,7 +793,7 @@ function econDb(countedN, switches) {
     const winnerTeam = r.winner !== 'ct' && r.winner !== 't' ? '' : firstEra ? (r.winner === 'ct' ? 't' : 'ct') : r.winner;
     // The stored money-era start (rounds.money_reset, the TeamSides stamp): the money-reset cadence
     // (rules.MoneyResetIndexes): counted index 12, then 24 and every 3 OT rounds.
-    run('INSERT INTO rounds (match_id, number, winner, winner_team, money_reset, start_tick, end_tick, equip_ct, equip_t) VALUES (3, ?, ?, ?, ?, ?, ?, ?, ?)', r.number, r.winner, winnerTeam, moneyResetAt(r.number) ? 1 : 0, r.startTick, r.endTick, r.equipCT, r.equipT);
+    run('INSERT INTO rounds (match_id, number, winner, winner_team, money_reset, start_tick, win_tick, equip_ct, equip_t) VALUES (3, ?, ?, ?, ?, ?, ?, ?, ?)', r.number, r.winner, winnerTeam, moneyResetAt(r.number) ? 1 : 0, r.startTick, r.winTick, r.equipCT, r.equipT);
     const e = eco[i];
     // The stored team behind each side (round_economy.team, the TeamSides stamp): the team that played the side.
     const teamCT = teamKeyAt('ct', i, cnt.length, switches);
@@ -845,6 +846,7 @@ function econDb(countedN, switches) {
       r.number, 'BOT', 'AWP', 1,
     );
   });
+  run("UPDATE rounds SET round_end_tick = COALESCE((SELECT MIN(n.start_tick) FROM rounds n WHERE n.match_id = rounds.match_id AND n.start_tick > rounds.start_tick) - 1, (SELECT m.duration_ticks FROM matches m WHERE m.id = rounds.match_id), 0) WHERE match_id = 3");
   let seq = 0;
   for (const p of scoreboard) {
     run('INSERT INTO players (match_id, steam_id, name, side, is_bot) VALUES (3, ?, ?, ?, 0)', p.steamId, p.name, p.side);
@@ -1104,7 +1106,7 @@ check(
   );
 }
 {
-  // The last round's ▶ loops to the demo's last tick: the end is -1, never a tick.
+  // The last round's ▶ loops to its stored round end: the match's final tick.
   globalThis.__nav = [];
   rowsOf(table).at(-1)
     ?.querySelector('td:first-child button')
@@ -1112,8 +1114,8 @@ check(
   await sleep();
   const lastNav = (globalThis.__nav || []).slice();
   check(
-    'the last round’s ▶ loops from its start to -1 (the demo’s last tick)',
-    lastNav.length === 1 && /[?&]loop=\d+,-1(&|$)/.test(lastNav[0]),
+    'the last round’s ▶ loops from its start to the stored round end (the demo’s final tick)',
+    lastNav.length === 1 && /[?&]loop=\d+,26000(&|$)/.test(lastNav[0]),
     JSON.stringify(lastNav),
   );
 }

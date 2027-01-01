@@ -34,7 +34,7 @@ func emptyExtraction(players, rounds int) func(context.Context, io.Reader, extra
 			})
 		}
 		for i := 0; i < rounds; i++ {
-			em.Rounds = append(em.Rounds, models.Round{Number: i + 1, StartTick: 1, EndTick: 64})
+			em.Rounds = append(em.Rounds, models.Round{Number: i + 1, StartTick: 1, WinTick: 64})
 		}
 		return em, nil
 	}

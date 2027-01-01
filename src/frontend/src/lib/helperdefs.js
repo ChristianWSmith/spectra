@@ -31,10 +31,10 @@ import * as S from './strings/index.js';
 import { progressive } from './progressive.js';
 import { barRow, bySide, econColumns, econValue, gearLoadout, gearLoadoutLines, isKnife, lossPips, BUY_CLASSES } from './econ.js';
 import { asTick, entryLoopAround, entryLoopSpan, isSteam, openProfile } from './nav.js';
-import { moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, separatorAfter, separatorFlags } from './rounds.js';
+import { moneyResetIndexes, roundWinTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, separatorAfter, separatorFlags } from './rounds.js';
 import { synthTeamName, teamNames, teamClass, roundCutClasses, scoreline } from './teams.js';
 import { roundPlayRange } from './rounds.js';
-export { econColumns, econValue, gearLoadout, gearLoadoutLines, entryLoopAround, entryLoopSpan, isKnife, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, separatorAfter, separatorFlags, synthTeamName, teamNames, teamClass, roundCutClasses, scoreline };
+export { econColumns, econValue, gearLoadout, gearLoadoutLines, entryLoopAround, entryLoopSpan, isKnife, isSteam, lossPips, moneyResetIndexes, roundWinTick, roundIndexLabel, roundScoreAt, roundScoreLabel, roundStartTick, separatorAfter, separatorFlags, synthTeamName, teamNames, teamClass, roundCutClasses, scoreline };
 // mapPath is the route of one map's page (#/map/:name), null for a name with
 // no valid map id — the map cell of a match row links through it.
 export { mapPath } from './maps.js';
@@ -208,7 +208,7 @@ export function followPlayer(spectra, matchId, back, steam) {
 // the side switches and the winner. The Economy composer loads it for its panels; a panel mounted alone (a
 // component preview) loads it itself. Null when there is no match to read.
 const SQL_MATCH = 'SELECT side_switches, winner_team, mp_maxrounds FROM matches WHERE id = :match_id';
-export const SQL_ROUND_SPANS = 'SELECT number, winner, start_tick, end_tick, winner_team FROM rounds WHERE match_id = :match_id ORDER BY number';
+export const SQL_ROUND_SPANS = 'SELECT number, winner, start_tick, win_tick, round_end_tick, winner_team FROM rounds WHERE match_id = :match_id ORDER BY number';
 const SQL_ECON =
   'SELECT r.number, r.winner, r.equip_ct, r.equip_t, ' +
   'ct.money_sampled_sum AS money_ct, t.money_sampled_sum AS money_t, ' +
@@ -252,7 +252,7 @@ export const SQL_ROSTER =
 // the roster of a roster read, the team names of a teams read over that roster,
 // and one integer of a match read (side switches, by column).
 export function roundsOf(rows) {
-  return rows.map((r) => ({ number: Number(r[0]), winner: r[1] || '', startTick: Number(r[2]), endTick: Number(r[3]), winnerTeam: r[4] || '' }));
+  return rows.map((r) => ({ number: Number(r[0]), winner: r[1] || '', startTick: Number(r[2]), winTick: Number(r[3]), roundEndTick: Number(r[4]), winnerTeam: r[5] || '' }));
 }
 export function rosterOf(rows) {
   return rows.map((r) => ({ steamId: r[0], name: r[1], side: r[2] }));

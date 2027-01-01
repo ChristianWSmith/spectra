@@ -112,7 +112,7 @@ func (a *agg) build() *models.ExtractedMatch {
 			Winner:        r.winner,
 			Reason:        r.reason,
 			StartTick:     r.startTick,
-			EndTick:       r.endTick,
+			WinTick:       r.winTick,
 			MVP:           r.mvp,
 			MVPReason:     r.mvpReason,
 			EquipCT:       r.equipCT,
@@ -121,6 +121,7 @@ func (a *agg) build() *models.ExtractedMatch {
 			FreezeEndTick: r.freezeEndTick,
 		})
 	}
+	models.StampRoundEnds(out.Rounds, out.Match.DurationTicks)
 
 	out.RoundEconomy = a.economy
 	out.RoundSides = a.roundSides

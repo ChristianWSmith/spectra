@@ -389,7 +389,7 @@ func buildTeamBlock(st *store.Store, matchID int64, mpMaxRounds *int) ([]sidecar
 			wins[0]++
 		case r.WinnerTeam == "t":
 			wins[1]++
-		case r.Winner == "" && r.Reason == "Draw" && r.EndTick > 0:
+		case r.Winner == "" && r.Reason == "Draw" && r.WinTick > 0:
 			// A settled draw awards neither team a round.
 		default:
 			settled = false // an unknown winner: every later scoreline is unknown

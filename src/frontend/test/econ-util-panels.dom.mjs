@@ -166,10 +166,10 @@ const TEAMS = [['ct', 'Alpha Squad'], ['t', '']];
 // Rounds: number, winner, start tick, end tick, winner_team (64 ticks a second). No side switch, so
 // the team that won a round finished on the side that won it: winner_team equals winner.
 const ROUNDS = [
-  [1, 'ct', 1000, 1900, 'ct'],
-  [2, 't', 2000, 2900, 't'],
-  [3, 'ct', 3000, 3900, 'ct'],
-  [4, 't', 4000, 4900, 't'],
+  [1, 'ct', 1000, 1900, 1999, 'ct'],
+  [2, 't', 2000, 2900, 2999, 't'],
+  [3, 'ct', 3000, 3900, 3999, 'ct'],
+  [4, 't', 4000, 4900, 4999, 't'],
 ];
 
 // The economy rows the economy query returns (28 columns, see helperdefs.js SQL_ECON): number, winner, equip ct/t,
@@ -275,7 +275,7 @@ function answer(sql) {
   // The economy's match read (SQL_MATCH): the side switches and the stored match winner (ct won 2-1).
   if (/side_switches, winner_team FROM matches/.test(sql)) return { columns: ['a', 'b'], rows: [[0, 'ct']] };
   if (/tick_rate, side_switches FROM matches/.test(sql)) return { columns: ['a', 'b'], rows: [[64, 0]] };
-  if (/number, winner, start_tick, end_tick, winner_team FROM rounds/.test(sql)) return { columns: ['a'], rows: ROUNDS.map((r) => [...r]) };
+  if (/number, winner, start_tick, win_tick, round_end_tick, winner_team FROM rounds/.test(sql)) return { columns: ['a'], rows: ROUNDS.map((r) => [...r]) };
   if (/^SELECT round, steam_id, side FROM round_player_sides/.test(sql)) return { columns: ['a'], rows: [] };
   if (/FROM utility_events/.test(sql)) return { columns: ['a'], rows: UTIL.map((r) => [...r]) };
   // The throw contract (grenade_throw rows merged with throw_facts): this fixture records none,
@@ -489,10 +489,10 @@ check('the round number opens the Rounds tab with that round expanded',
 click(trs[0].querySelector('button[aria-label="Watch round 1"]'));
 check('a round’s watch button opens the replay at its start with the round span',
   navCalls.at(-1) === '/replay/9?tick=1000&loop=1000,1999&back=match/9/economy', navCalls.at(-1));
-// The last round's watch loops to the demo's last tick (-1), not to its end tick.
+// The last round's watch loops to its stored round end (the match's final tick), not to its win tick.
 click(trs[3].querySelector('button[aria-label="Watch round 4"]'));
-check('the last round’s watch button loops from its start to -1 (the demo’s last tick)',
-  navCalls.at(-1) === '/replay/9?tick=4000&loop=4000,-1&back=match/9/economy', navCalls.at(-1));
+check('the last round’s watch button loops from its start to its stored round end',
+  navCalls.at(-1) === '/replay/9?tick=4000&loop=4000,4999&back=match/9/economy', navCalls.at(-1));
 
 // The why chip expands the explanation row.
 click(trs[0].querySelector('button.econ-cls'));

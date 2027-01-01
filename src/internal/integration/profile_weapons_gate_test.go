@@ -361,7 +361,7 @@ func runWeaponCensus(t *testing.T, st *store.Store, matchID int64) weaponCensus 
 	res, err = st.RunReadOnly(`
 		SELECT
 			COALESCE(SUM(CASE WHEN ka.side = kv.side THEN e.dmg ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN e.tick > r.end_tick THEN e.dmg ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN e.tick > r.win_tick THEN e.dmg ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN r.match_id IS NULL THEN e.dmg ELSE 0 END), 0),
 			COALESCE(SUM(e.dmg), 0)
 		FROM events e
@@ -379,11 +379,11 @@ func runWeaponCensus(t *testing.T, st *store.Store, matchID int64) weaponCensus 
 	c.enemyRawDamage = int(drow[3].(int64))
 
 	// Post-match rows: inside a counted round's number but after the
-	// round's recorded end tick (the demo tail's shooting).
+	// round's win tick (the demo tail's shooting).
 	res, err = st.RunReadOnly(`
 		SELECT COUNT(*) FROM events e
 		JOIN rounds r ON r.match_id = e.match_id AND r.number = e.round
-		WHERE e.kind = 'kill' AND r.end_tick > 0 AND e.tick > r.end_tick`, nil, 10, 5000)
+		WHERE e.kind = 'kill' AND r.win_tick > 0 AND e.tick > r.win_tick`, nil, 10, 5000)
 	if err != nil {
 		t.Fatalf("census post-match: %v", err)
 	}
@@ -412,11 +412,11 @@ func runWeaponCensus(t *testing.T, st *store.Store, matchID int64) weaponCensus 
 	ex, err := st.RunReadOnly(`
 		SELECT e.round, e.tick, e.weapon, e.attacker, e.victim,
 			CASE WHEN r.match_id IS NULL THEN 'uncounted-round'
-			     WHEN e.tick > r.end_tick THEN 'post-match'
+			     WHEN e.tick > r.win_tick THEN 'post-match'
 			     ELSE 'in-counted-round' END
 		FROM events e
 		LEFT JOIN rounds r ON r.match_id = e.match_id AND r.number = e.round
-		WHERE e.kind = 'kill' AND (r.match_id IS NULL OR e.tick > r.end_tick)
+		WHERE e.kind = 'kill' AND (r.match_id IS NULL OR e.tick > r.win_tick)
 		ORDER BY e.seq LIMIT 5`, nil, 5, 5000)
 	if err != nil {
 		t.Fatalf("census examples: %v", err)

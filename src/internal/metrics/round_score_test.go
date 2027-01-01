@@ -243,7 +243,7 @@ func TestRoundCountedKillsMatchesOracle(t *testing.T) {
 	em := &models.ExtractedMatch{
 		Match:   models.Match{Map: "de_dust2", TickRate: 64},
 		Players: []models.Player{{SteamID: "100", Name: "alice", Side: "ct"}, {SteamID: "200", Name: "bob", Side: "t"}, {SteamID: "300", Name: "carl", Side: "ct"}},
-		Rounds:  []models.Round{{Number: 1, Winner: "ct", StartTick: 50, EndTick: 100}, {Number: 2, Winner: "t", StartTick: 150, EndTick: 200}},
+		Rounds:  []models.Round{{Number: 1, Winner: "ct", StartTick: 50, WinTick: 100}, {Number: 2, Winner: "t", StartTick: 150, WinTick: 200}},
 		RoundSides: []models.RoundPlayerSide{
 			{Round: 1, SteamID: "100", Side: "ct"}, {Round: 1, SteamID: "200", Side: "t"}, {Round: 1, SteamID: "300", Side: "ct"},
 			{Round: 2, SteamID: "100", Side: "ct"}, {Round: 2, SteamID: "200", Side: "t"}, {Round: 2, SteamID: "300", Side: "ct"},

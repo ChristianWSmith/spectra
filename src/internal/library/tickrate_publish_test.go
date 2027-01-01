@@ -32,7 +32,7 @@ func TestImportPublishesNewTickRate(t *testing.T) {
 			PlayerStats: []models.PlayerStats{
 				{SteamID: "1", Name: "one", Side: "ct"},
 			},
-			Rounds: []models.Round{{Number: 1, Winner: "ct", StartTick: 100, EndTick: 7600}},
+			Rounds: []models.Round{{Number: 1, Winner: "ct", StartTick: 100, WinTick: 7600}},
 		}, nil
 	}
 	im, st := newTestImporterWith(t, Options{Parse: parse})

@@ -113,7 +113,7 @@ export function probeExportSettings(probe, { rounds = null, players = [] } = {})
 // The export's tick span: the probe's startTick/endTick, or startTick + secs,
 // else the round interval (roundIntervalTicks). endTick is clamped to the demo's end.
 export function probeExportSpan(probe, settings, { rounds, tickRate, lastTick }) {
-  const base = roundIntervalTicks(rounds, settings.interval, lastTick);
+  const base = roundIntervalTicks(rounds, settings.interval);
   let startTick = probe.startTick ?? (base ? base.startTick : null);
   if (startTick == null) return null;
   let endTick = probe.endTick;

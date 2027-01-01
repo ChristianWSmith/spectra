@@ -230,23 +230,21 @@ var dropRowFrom = ` FROM (` + dropsBranch + `) e
 // warmup/pregame columns exist to select.
 //
 // The duration is the round's GAMEPLAY span, freeze excluded: from its freeze
-// end (freeze_end_tick) to the tick before the next round's start. The last
-// round runs to the demo's last tick (matches.duration_ticks). A round with no
+// end (freeze_end_tick) to its stored round_end_tick (the tick before the next
+// round's start; the last round's is the demo's final tick). A round with no
 // usable freeze end (absent, or not past its start), or whose span does not
 // run past it, has NULL duration: the unknown reads as a dash, never a guess.
-// Never from end_tick: that is the tick the round was won. A timeout taken in
-// freeze time lies before the freeze end and is not counted; a pause taken
+// Never from win_tick: that is the tick the point was scored. A timeout taken
+// in freeze time lies before the freeze end and is not counted; a pause taken
 // during live play is inside the span (no stored fact marks it).
 var roundRowSelect = `SELECT r.number, r.winner, r.winner_team, r.reason,
 	(SELECT CASE WHEN r.freeze_end_tick > r.start_tick AND m2.tick_rate > 0
-		AND COALESCE((SELECT MIN(n.start_tick) FROM rounds n WHERE n.match_id = r.match_id AND n.start_tick > r.start_tick) - 1,
-			m2.duration_ticks) > r.freeze_end_tick
-		THEN CAST(COALESCE((SELECT MIN(n.start_tick) FROM rounds n WHERE n.match_id = r.match_id AND n.start_tick > r.start_tick) - 1,
-			m2.duration_ticks) - r.freeze_end_tick AS REAL) / m2.tick_rate END
+		AND r.round_end_tick > r.freeze_end_tick
+		THEN CAST(r.round_end_tick - r.freeze_end_tick AS REAL) / m2.tick_rate END
 		FROM matches m2 WHERE m2.id = r.match_id) AS duration_s, r.bomb_site,
 	r.mvp, COALESCE(mp.name, ''), r.mvp_reason, r.equip_ct, r.equip_t,
 	COALESCE(re.first_kill_steam, ''), COALESCE(fp.name, ''), COALESCE(re.first_death_steam, ''), COALESCE(dp.name, ''),
-	r.start_tick, r.end_tick, r.freeze_end_tick
+	r.start_tick, r.win_tick, r.freeze_end_tick, r.round_end_tick
 	FROM rounds r
 	LEFT JOIN round_entries re ON re.match_id = r.match_id AND re.round = r.number
 	` + playersJoin(joinLeft, "mp", "r.match_id", "r.mvp", true) + `
@@ -953,7 +951,7 @@ func scanRoundRow(row interface{ Scan(...any) error }) (models.RoundRow, error) 
 		&rr.Number, &rr.Winner, &rr.WinnerTeam, &rr.Reason, &rr.DurationS, &rr.BombSite,
 		&rr.MVP, &rr.MVPName, &rr.MVPReason, &rr.EquipCT, &rr.EquipT,
 		&rr.FirstKillSteam, &rr.FirstKillName, &rr.FirstDeathSteam, &rr.FirstDeathName,
-		&rr.StartTick, &rr.EndTick, &rr.FreezeEndTick,
+		&rr.StartTick, &rr.WinTick, &rr.FreezeEndTick, &rr.RoundEndTick,
 	)
 	return rr, err
 }

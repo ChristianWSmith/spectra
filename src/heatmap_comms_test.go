@@ -20,8 +20,8 @@ import (
 // 90), round 2 starts at 300 with no freeze window. Tick 50 is before any round.
 func commsFixtureRounds() []models.Round {
 	return []models.Round{
-		{Number: 1, StartTick: 80, FreezeEndTick: 90, EndTick: 250},
-		{Number: 2, StartTick: 300, EndTick: 1000},
+		{Number: 1, StartTick: 80, FreezeEndTick: 90, WinTick: 250},
+		{Number: 2, StartTick: 300, WinTick: 1000},
 	}
 }
 

@@ -79,7 +79,7 @@ func testExtracted(sha string, extractedAt time.Time) *models.ExtractedMatch {
 		},
 		Rounds: []models.Round{
 			{Number: 1, Winner: "ct", Reason: "CTWin", StartTick: 100,
-				EndTick: 7620, MVP: "100", MVPReason: "kill", EquipCT: 25000, EquipT: 20000,
+				WinTick: 7620, MVP: "100", MVPReason: "kill", EquipCT: 25000, EquipT: 20000,
 				FreezeEndTick: 150},
 		},
 		RoundEconomy: []models.RoundEconomy{
@@ -194,6 +194,8 @@ func TestOpenBaselineSchemaIdempotent(t *testing.T) {
 		{"events", "apos_x", "REAL", 0, ""},
 		{"events", "apos_y", "REAL", 0, ""},
 		{"events", "apos_z", "REAL", 0, ""},
+		{"rounds", "win_tick", "INTEGER", 1, "0"},
+		{"rounds", "round_end_tick", "INTEGER", 1, "0"},
 		{"rounds", "freeze_end_tick", "INTEGER", 1, "0"},
 		{"chat", "decrypted", "INTEGER", 1, "0"},
 		{"chat", "key_source", "TEXT", 1, "''"},
@@ -1614,10 +1616,10 @@ func TestRoundDurationRunsFromFreezeEndToNextStart(t *testing.T) {
 	em := testExtracted("sha-round-dur", time.Now())
 	em.Match.DurationTicks = 1000
 	em.Rounds = []models.Round{
-		{Number: 1, Winner: "ct", StartTick: 100, FreezeEndTick: 200, EndTick: 150},
-		{Number: 2, Winner: "t", StartTick: 300, FreezeEndTick: 400, EndTick: 350},
-		{Number: 3, Winner: "ct", StartTick: 500, FreezeEndTick: 560, EndTick: 560},
-		{Number: 4, Winner: "t", StartTick: 1100, EndTick: 1150},
+		{Number: 1, Winner: "ct", StartTick: 100, FreezeEndTick: 200, WinTick: 150},
+		{Number: 2, Winner: "t", StartTick: 300, FreezeEndTick: 400, WinTick: 350},
+		{Number: 3, Winner: "ct", StartTick: 500, FreezeEndTick: 560, WinTick: 560},
+		{Number: 4, Winner: "t", StartTick: 1100, WinTick: 1150},
 	}
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)

@@ -116,14 +116,13 @@ func TestBuildWithoutFramesIsEmpty(t *testing.T) {
 	}
 }
 
-// TestRoundRangesOwnTheirTicks: a round runs from its start to the tick before
-// the next round's start, the last round to the demo's last tick, and a win
-// tick never bounds a round.
+// TestRoundRangesOwnTheirTicks: a round runs from its start to its stored
+// round_end_tick; the stored value is the only bound.
 func TestRoundRangesOwnTheirTicks(t *testing.T) {
 	got := RoundRangesOf([]RoundSpan{
-		{Number: 2, StartTick: 1000, EndTick: 1500},
-		{Number: 1, StartTick: 100, EndTick: 400},
-	}, 2000)
+		{Number: 2, StartTick: 1000, RoundEndTick: 1999},
+		{Number: 1, StartTick: 100, RoundEndTick: 999},
+	})
 	if r := got[1]; r.Start != 100 || r.End != 999 {
 		t.Errorf("round 1 = %+v, want 100..999", r)
 	}

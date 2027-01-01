@@ -1,4 +1,3 @@
-import { LAST_TICK } from './nav.js';
 // Round helpers — the ONE frontend home for round rules: the
 // round-number → start/end-tick
 // lookups behind every "jump to round N" link and every round-span loop
@@ -151,40 +150,30 @@ export function roundStartTick(rounds, number) {
   return r && Number.isFinite(r.startTick) ? r.startTick : null;
 }
 
-// roundEndTick resolves a round NUMBER to its WIN tick: the tick the round
-// was won (its round_end row, the GetRounds endTick). The win is an event
+// roundWinTick resolves a round NUMBER to its WIN tick: the tick the point was
+// scored (its round_end row, the GetRounds winTick). The win is an event
 // inside the round, not where the round stops — the C4, the kits, the death
-// markers and the rest of the round run on to the next round's start. A
+// markers and the rest of the round run on to the round's roundEndTick. A
 // play-the-round bound is roundPlayRange, never this. Same never-a-guess
 // contract as roundStartTick: null when the round or its win tick is unknown.
-export function roundEndTick(rounds, number) {
+export function roundWinTick(rounds, number) {
   const n = Number(number);
   const r = (rounds || []).find((x) => x && x.number === n);
-  return r && Number.isFinite(r.endTick) ? r.endTick : null;
+  return r && Number.isFinite(r.winTick) ? r.winTick : null;
 }
 
 // roundPlayRange — the replay range of a whole round, the bounds every
-// "play this round" button loops: from its start tick to the tick BEFORE
-// the next round's start, so the freeze, the round's end and the dead
-// time up to the next round are all inside the loop. The next round is
-// the one with the lowest start tick above this round's. Rounds are ordered by
-// their start ticks, not by number. The last round has no next start:
-// its `to` is LAST_TICK (-1), "to the demo's last tick", whatever its end
-// tick says — the replay resolves it, the views never see a tick there.
-// Returns { from, to }, or null when the round or its start is unknown —
-// callers then stamp no tick and no loop, never a guess.
+// "play this round" button loops: from its start tick to its stored
+// roundEndTick (the tick before the next round's start; the last round's is
+// the match's final tick), so the freeze, the round's end and the dead time up
+// to the next round are all inside the loop.
+// Returns { from, to }, or null when the round, its start or its stored
+// roundEndTick is unknown — callers then stamp no tick and no loop, never a guess.
 export function roundPlayRange(rounds, number) {
   const n = Number(number);
-  const list = rounds || [];
-  const r = list.find((x) => x && x.number === n);
-  if (!r || !Number.isFinite(r.startTick)) return null;
-  let next = null;
-  for (const x of list) {
-    if (!x || !Number.isFinite(x.startTick) || x.startTick <= r.startTick) continue;
-    if (next == null || x.startTick < next) next = x.startTick;
-  }
-  if (next != null) return { from: r.startTick, to: next - 1 };
-  return { from: r.startTick, to: LAST_TICK };
+  const r = (rounds || []).find((x) => x && x.number === n);
+  if (!r || !Number.isFinite(r.startTick) || !Number.isFinite(r.roundEndTick)) return null;
+  return { from: r.startTick, to: r.roundEndTick };
 }
 
 // usableWindow — the ONE usable-window predicate: the {start, end}

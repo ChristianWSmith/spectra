@@ -56,7 +56,8 @@ func ExtractedRounds(em *models.ExtractedMatch) []models.Round {
 			Winner:        scrub(r.Winner),
 			Reason:        scrub(r.Reason),
 			StartTick:     r.StartTick,
-			EndTick:       r.EndTick,
+			WinTick:       r.WinTick,
+			RoundEndTick:  r.RoundEndTick,
 			FreezeEndTick: r.FreezeEndTick,
 			BombSite:      scrub(r.BombSite),
 		})

@@ -258,7 +258,7 @@ func LoadInputs(st *store.Store, matchID int64, matchesDir string) (Inputs, stri
 	}
 	spans := make([]RoundSpan, len(rows))
 	for i, ri := range rows {
-		spans[i] = RoundSpan{Number: ri.Number, StartTick: ri.StartTick, EndTick: ri.EndTick}
+		spans[i] = RoundSpan{Number: ri.Number, StartTick: ri.StartTick, RoundEndTick: ri.RoundEndTick}
 	}
 	evRows, err := st.GetEvents(models.EventFilter{MatchID: matchID, Limit: store.MaxEventLimit})
 	if err != nil {
@@ -280,7 +280,7 @@ func LoadInputs(st *store.Store, matchID int64, matchesDir string) (Inputs, stri
 		HE:       smokerule.HEBlasts(events),
 		Shots:    ShotsOf(events),
 		Kills:    KillsOf(events),
-		Rounds:   RoundRangesOf(spans, m.DurationTicks),
+		Rounds:   RoundRangesOf(spans),
 		Smokes:   SmokeVolumesOf(events, generic),
 		TickRate: m.TickRate,
 	}
