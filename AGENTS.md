@@ -158,11 +158,14 @@ nothing (both graphs are rebuilt per run, ~0.4 s, so no metadata can go stale).
 - **Frontend build:** when the change set touches `src/frontend`, the auto targets also run
   `npm run build` (the warning-gated `vite build`, the same gate `make build` puts on the
   Svelte compile), after the frontend tests. It runs unlocked.
-- **Locking:** the selector takes the heavy lock (`scripts/heavy-test`) only around
-  the vet/lint gate and the Go test runs. The frontend node tests, the DOM harnesses and
-  the frontend build run unlocked, so a docs-or-frontend change does not queue behind a Go
-  run in another worktree. A caller that wraps the whole target in `scripts/heavy-test`
-  is safe (re-entry, see "Heavy work shares one machine" above).
+- **Locking:** the selector takes the heavy lock (`scripts/heavy-test`) only for the Go
+  runs that load the machine: the full suite (`./...`), three or more packages after the
+  dependency closure, or a package at or above the `HEAVY_DEPS` line (200 transitive
+  dependencies; `internal/store`, `internal/extract` and `internal/metrics` are above it,
+  `internal/annotation` and `internal/models` below). The vet/lint gate, the frontend node
+  tests, the DOM harnesses and the frontend build run unlocked. A caller that wraps the
+  whole target in `scripts/heavy-test` is safe (re-entry, see "Heavy work shares one
+  machine" above).
 - **`test-auto-fast` prunes on positive evidence only.** Go runs the reverse
   dependency closure of the changed packages as **whole packages** (dependents
   are never skipped, and there is no `-run` name filtering). A frontend test
@@ -177,10 +180,14 @@ nothing (both graphs are rebuilt per run, ~0.4 s, so no metadata can go stale).
   run, a selection reaching 80 % of the entries becomes the suite, and Go runs
   `./...` — the native test cache (content-keyed, and it records file reads)
   is the impact analysis there, and it is more accurate than any graph.
-- **Fallbacks only broaden.** An unclassifiable changed file (build/test
-  config, docs, manifests, fixtures), unreadable git state, a file outside
-  every package, or a source file no edge reaches → that language's full test
-  set. Every fallback taken is listed in the plan.
+- **Fallbacks only broaden.** A Go module manifest (`src/go.mod`, `go.sum`),
+  unreadable git state, a Go source outside every package, or a frontend source no edge
+  reaches → that language's full test set. Every fallback taken is listed in the plan.
+  **A non-Go file never runs the full Go suite.** A docs, Makefile, golden, frontend or
+  other file runs only the Go packages that embed it (`go list`'s `EmbedFiles`, then the
+  package's dependents, as for Go code) or whose source names it: the basename, a path
+  tail, or a directory glob (`dir/*`). Comments do not count as reads. No such package
+  means no Go test, and the plan says `no-go-reader`.
 - **`make test-select [PROFILE=fast|normal] [JSON=1] [VERBOSE=1]`** prints
   the plan and runs nothing (no gates, no tests) — the diagnostic surface.
   `VERBOSE=1` lists every selected and excluded test file; `JSON=1` is the
@@ -207,14 +214,19 @@ parallel on one 16-core, 15 GB box. `scripts/heavy-test <command>` takes ONE mac
 lock, so heavy runs queue behind each other across worktrees. Wrap a command in it only
 when it is heavy:
 
-- **Takes the lock:** a Go test of a heavy package (`internal/store`, `internal/metrics`,
-  the root package, `./...`, the full suite), any `-race` run, `golangci-lint` (`make lint`,
-  `make vet`), and memory-heavy renders or probes.
-- **Does not take the lock:** a single small Go package test, the frontend node tests
-  (`npm test`, `node --test`), the DOM harnesses (`test/*.dom.mjs`, `npm run test:dom`), a
-  frontend build, git, grep.
-- **Rule for a new case:** if it loads many Go packages, compiles with the race detector, or
-  holds gigabytes of memory, wrap it; otherwise do not.
+- **Takes the lock:** the full suite (`./...`, `make test-full`), any `-race` run, a Go
+  run of several packages, a Go test of a heavy package (200+ transitive dependencies, the
+  selector's `HEAVY_DEPS`: `internal/store`, `internal/extract`, `internal/metrics`, the
+  root package), and memory-heavy renders or probes.
+- **Does not take the lock:** `make vet lint` (measured with a warm cache: the full repo
+  lints in about 5 s at about 256 MiB peak, a store test build peaks at about 370 MiB), a
+  single light Go package test (`internal/annotation`: about 110 MiB test build), the
+  frontend node tests (`npm test`, `node --test`), the DOM harnesses (`test/*.dom.mjs`,
+  `npm run test:dom`), a frontend build, git, grep.
+- **Rule for a new case:** if it loads many Go packages, compiles with the race detector,
+  or holds gigabytes of memory, wrap it; otherwise do not. Measure a package before you
+  add it to the heavy set (`/usr/bin/time -v` or a `getrusage` wrapper; build peak with
+  `go test -short -run '^$' ./pkg/`).
 
 Wrapping is re-entrant: `scripts/heavy-test` exports `SPECTRA_HEAVY_HELD=1`, and a nested
 `heavy-test` inside it passes straight through, so a caller may wrap a whole make target
