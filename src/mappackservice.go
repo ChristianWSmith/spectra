@@ -168,6 +168,19 @@ type MapPackService struct {
 	// imports holds the import queue while a read runs (main.go wires
 	// Importer.SetHold, WaitIdle and Wake). nil = no import queue (tests).
 	imports importGate
+	// renderCancels is the map cancel registry of the render run in progress (guarded by runMu), nil when no
+	// render runs.
+	renderCancels *mappack.MapCancels
+}
+
+// CancelRenderMap takes a map of the render run in progress out of it, when the map is still waiting for its
+// turn to draw (the CS2 data dialog's cancel of a queued row). It reports whether the map was taken out: false
+// when no render runs, the map is not in it, or it has started drawing.
+func (s *MapPackService) CancelRenderMap(name string) bool {
+	s.runMu.Lock()
+	c := s.renderCancels
+	s.runMu.Unlock()
+	return c.Cancel(name)
 }
 
 // importGate is the part of the import queue a CS2 read needs: hold it while

@@ -131,15 +131,21 @@ func TestAllowanceIdentityAsJobGrows(t *testing.T) {
 // 8.5 GiB only the first does, because the second's 4 GiB is already counted.
 func TestTwoStartsInOnePass(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		avail   int64
-		started int
+		name     string
+		avail    int64
+		measured bool // a render peak is on record (4 GiB, the starting value's size)
+		started  int
 	}{
-		{"9.5 GiB allows both", 9*gib + gib/2, 2},
-		{"8.5 GiB allows only the first", 8*gib + gib/2, 1},
+		{"unmeasured, 9.5 GiB: the first runs alone to be measured", 9*gib + gib/2, false, 1},
+		{"unmeasured, 8.5 GiB: only the first", 8*gib + gib/2, false, 1},
+		{"measured 4 GiB, 9.5 GiB allows both", 9*gib + gib/2, true, 2},
+		{"measured 4 GiB, 8.5 GiB allows only the first", 8*gib + gib/2, true, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b, _, ram := setup(t, 4, gib/2, uint64(gib)) // low: the holder below is the only job
+			if tc.measured {
+				b.peaks[render] = 4 * gib
+			}
 			holder := mustAcquire(b, kindX, "")
 			c1 := startGoroutine(b, render, "a")
 			c2 := startGoroutine(b, render, "b")
@@ -174,10 +180,11 @@ func TestTwoStartsInOnePass(t *testing.T) {
 	}
 }
 
-// TestThreeRendersOnTwelveGiBFree: with 12.5 GB free and 4 GiB placeholders,
+// TestThreeRendersOnTwelveGiBFree: with a measured 4 GiB render peak and 12.5 GB free,
 // two renders start at once and the third waits; it starts when one releases.
 func TestThreeRendersOnTwelveGiBFree(t *testing.T) {
 	b, _, _ := setup(t, 4, 12*gib+gib/2, uint64(gib))
+	b.peaks[render] = 4 * gib // measured: renders start against their peak, not one at a time
 	r1 := mustAcquire(b, render, "a")
 	r2 := mustAcquire(b, render, "b")
 	c3 := startGoroutine(b, render, "c")

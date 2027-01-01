@@ -276,6 +276,20 @@ func (b *Budget) measureLocked(kind string, g int64, via string) {
 		kind, g, via, p, b.read(), b.idle)
 }
 
+// probingLocked reports whether a job of kind must wait for the one of its kind that runs (b.mu held). A kind
+// with a starting placeholder and no measured peak runs one job at a time: the first job runs alone, so its reading is clean
+// ("alone"); jobs that overlapped never record one, so without this a batch would stay on the starting
+// value forever. Once the kind is measured, the allowance admits the rest.
+func (b *Budget) probingLocked(kind string) bool {
+	if _, ok := b.peaks[kind]; ok {
+		return false
+	}
+	if b.reserveLocked(kind) == 0 {
+		return false // no starting placeholder: the memory gate does not count it, so there is nothing to measure
+	}
+	return b.perKind[kind] > 0
+}
+
 // reserveLocked is the placeholder a job of kind gets when granted (b.mu held):
 // its measured peak, or its starting value before any measurement.
 func (b *Budget) reserveLocked(kind string) int64 {

@@ -1,23 +1,29 @@
-// renderqueue.test.js — pins for the high-res render queue (renderqueue.js): one RenderMaps call per
-// map, one after the other, in order; a failed map does not stop the others; a waiting map can be
-// taken out; the queue reads busy between two maps; and it works when no run event ever arrives.
-// Run: node --test src/lib/renderqueue.test.js (from frontend/)
+// renderqueue.test.js — the high-res render queue (renderqueue.js). The maps waiting at once go to the backend in
+// ONE call (the budget decides how many draw at once); each map ends when its own row ends, and a failed map
+// does not stop or fail the others; maps requested during a batch form the next one; a map can be taken out
+// while it waits (also in the backend, when it has not started); and the queue works when no run event ever
+// arrives. Run: node --test src/lib/renderqueue.test.js (from frontend/)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRenderQueue } from './renderqueue.js';
 
-// A fake backend: each render call waits for the test to resolve it, so the test sees the
-// queue between two maps. events(snap) is the run-event stream; `silent` drops every event.
-function harness({ silent = false } = {}) {
+// A fake backend: each batch call waits for the test to resolve it, so the test sees the queue between two
+// batches. emitRun(snap) is the run-event stream; `silent` drops every event. cancelAnswer(name) is the
+// backend's answer to a cancel (true = it was still waiting).
+function harness({ silent = false, cancelAnswer = () => true } = {}) {
   const calls = [];
   const pending = [];
   const runSubs = new Set();
-  const events = [];
+  const cancels = [];
   const log = { holds: 0, releases: 0, settled: [], afterMap: [] };
   const deps = {
-    render(name, dir) {
-      calls.push({ name, dir });
-      return new Promise((resolve, reject) => pending.push({ name, resolve, reject }));
+    renderBatch(names, dir) {
+      calls.push({ names: [...names], dir });
+      return new Promise((resolve, reject) => pending.push({ names, resolve, reject }));
+    },
+    cancelMap(name) {
+      cancels.push(name);
+      return Promise.resolve(cancelAnswer(name));
     },
     holdRun() {
       log.holds += 1;
@@ -41,136 +47,182 @@ function harness({ silent = false } = {}) {
   const q = createRenderQueue(deps);
   const emitRun = (snap) => {
     if (silent) return;
-    events.push(snap);
     for (const cb of [...runSubs]) cb(snap);
   };
   const tick = () => new Promise((r) => setImmediate(r));
-  return { q, calls, pending, log, emitRun, tick, events, runSubs };
+  return { q, calls, pending, log, cancels, emitRun, tick };
 }
 
-test('one RenderMaps call per map, in the order they were queued, with the CS2 folder', async () => {
-  const h = harness();
-  const done = h.q.queue(['de_dust2', 'de_mirage'], '/cs2');
-  await h.tick();
-  assert.deepEqual(h.calls, [{ name: 'de_dust2', dir: '/cs2' }]);
-  assert.equal(h.q.busy, true);
-  await h.pending.shift().resolve({ error: '', run: null });
-  await h.tick();
-  assert.deepEqual(h.calls.map((c) => c.name), ['de_dust2', 'de_mirage']);
-  assert.equal(h.calls[1].dir, '/cs2');
-  h.pending.shift().resolve({ error: '', run: null });
-  await done;
-  assert.equal(h.q.busy, false);
-  assert.deepEqual(h.log.afterMap, ['de_dust2', 'de_mirage']);
-  assert.equal(h.log.holds, 2, 'the run poll is held once per map');
-  assert.equal(h.log.releases, 2);
+// rows(...) builds a run snapshot from [name, state, error?] triples.
+const rows = (...list) => ({
+  active: true,
+  items: list.map(([name, state, error = '']) => ({ kind: 'map', name, state, error })),
 });
 
-test('a map that fails does not stop the others; its reason stays on its row', async () => {
+test('all the maps waiting at once go to the backend in ONE call, in order, with the CS2 folder', async () => {
   const h = harness();
   const done = h.q.queue(['de_dust2', 'de_mirage', 'de_inferno'], '/cs2');
   await h.tick();
-  h.pending.shift().resolve({ error: 'The render could not be written.', run: null });
-  await h.tick();
-  h.pending.shift().resolve({ error: '', run: null });
-  await h.tick();
+  assert.equal(h.calls.length, 1, 'one RenderMaps call for the whole batch, not one per map');
+  assert.deepEqual(h.calls[0], { names: ['de_dust2', 'de_mirage', 'de_inferno'], dir: '/cs2' });
+  assert.equal(h.q.busy, true);
   h.pending.shift().resolve({ error: '', run: null });
   await done;
-  assert.deepEqual(h.calls.map((c) => c.name), ['de_dust2', 'de_mirage', 'de_inferno']);
-  assert.deepEqual(h.q.state().failed, { de_dust2: 'The render could not be written.' });
+  assert.equal(h.calls.length, 1);
   assert.equal(h.q.busy, false);
+  assert.deepEqual(h.log.afterMap, ['de_dust2', 'de_mirage', 'de_inferno'], 'each map ends once');
+  assert.equal(h.log.holds, 1, 'the run poll is held once per batch');
+  assert.equal(h.log.releases, 1);
 });
 
-test('a call that rejects is a failed map with its text, and the queue goes on', async () => {
+test('each map ends when its own row ends, while the batch still runs', async () => {
+  const h = harness();
+  const done = h.q.queue(['de_dust2', 'de_mirage'], '/cs2');
+  await h.tick();
+  h.emitRun(rows(['de_dust2', 'running'], ['de_mirage', 'running']));
+  assert.deepEqual(h.q.state().running, ['de_dust2', 'de_mirage']);
+  h.emitRun(rows(['de_dust2', 'done'], ['de_mirage', 'running']));
+  assert.deepEqual(h.log.afterMap, ['de_dust2'], 'the finished map ends before the batch does');
+  assert.equal(h.q.state().busy, true);
+  assert.deepEqual(h.q.state().running, ['de_mirage']);
+  h.pending.shift().resolve({ error: '', run: rows(['de_dust2', 'done'], ['de_mirage', 'done']) });
+  await done;
+  assert.deepEqual(h.log.afterMap, ['de_dust2', 'de_mirage'], 'no map ends twice');
+});
+
+test('a map that fails does not stop or fail the others; its reason stays on its row', async () => {
+  const h = harness();
+  const done = h.q.queue(['de_dust2', 'de_mirage', 'de_inferno'], '/cs2');
+  await h.tick();
+  h.emitRun(rows(['de_dust2', 'failed', 'The render could not be written.'], ['de_mirage', 'running']));
+  assert.deepEqual(h.q.state().failed, { de_dust2: 'The render could not be written.' });
+  assert.deepEqual(h.q.state().running, ['de_mirage']);
+  h.emitRun(rows(['de_dust2', 'failed', 'The render could not be written.'], ['de_mirage', 'done'], ['de_inferno', 'running']));
+  h.pending.shift().resolve({
+    error: 'The renders could not be made: de_dust2: The render could not be written.',
+    run: rows(['de_dust2', 'failed', 'The render could not be written.'], ['de_mirage', 'done'], ['de_inferno', 'done']),
+  });
+  await done;
+  assert.deepEqual(h.q.state().failed, { de_dust2: 'The render could not be written.' });
+  assert.deepEqual(h.log.afterMap, ['de_dust2', 'de_mirage', 'de_inferno']);
+});
+
+test('with no run rows at all, the call answer ends every map: its failed rows keep their reason', async () => {
+  const h = harness({ silent: true });
+  const done = h.q.queue(['de_dust2', 'de_mirage'], '/cs2');
+  await h.tick();
+  h.pending.shift().resolve({ error: 'x', run: rows(['de_dust2', 'failed', 'cannot write'], ['de_mirage', 'done']) });
+  await done;
+  assert.deepEqual(h.q.state().failed, { de_dust2: 'cannot write' });
+  assert.deepEqual(h.log.afterMap, ['de_dust2', 'de_mirage']);
+  assert.equal(h.log.settled[0].items.length, 2, 'the call answer is settled as the final run');
+});
+
+test('a call that rejects fails every map that did not end, with its text; the queue goes on', async () => {
   const h = harness();
   const done = h.q.queue(['de_dust2', 'de_mirage'], '/cs2');
   await h.tick();
   h.pending.shift().reject(new Error('refused'));
-  await h.tick();
-  h.pending.shift().resolve({ error: '', run: null });
   await done;
   assert.equal(h.q.state().failed.de_dust2, 'refused');
-  assert.equal(h.calls.length, 2);
+  assert.equal(h.q.state().failed.de_mirage, 'refused');
+  assert.equal(h.q.busy, false);
 });
 
-test('a waiting map can be taken out; the running one cannot', async () => {
+test('a refused call (for example a bad name) fails its maps with the refusal', async () => {
   const h = harness();
-  const done = h.q.queue(['de_dust2', 'de_mirage', 'de_inferno'], '/cs2');
+  const done = h.q.queue(['de_dust2'], '/cs2');
   await h.tick();
-  assert.equal(h.q.state().current, 'de_dust2');
-  assert.equal(h.q.remove('de_dust2'), false, 'the running map is not waiting');
+  h.pending.shift().resolve({ error: 'Nothing was rendered.', run: null });
+  await done;
+  assert.deepEqual(h.q.state().failed, { de_dust2: 'Nothing was rendered.' });
+});
+
+test('maps requested during a batch form the next batch, and say so in the waiting list', async () => {
+  const h = harness();
+  const first = h.q.queue(['de_dust2', 'de_mirage'], '/cs2');
+  await h.tick();
+  h.emitRun(rows(['de_dust2', 'running'], ['de_mirage', 'running']));
+  h.q.queue(['de_nuke'], '/cs2');
+  assert.deepEqual(h.q.state().waiting, ['de_nuke'], 'it waits for the batch under way');
+  assert.equal(h.calls.length, 1);
+  h.pending.shift().resolve({ error: '', run: null });
+  await h.tick();
+  assert.equal(h.calls.length, 2, 'the next batch is one more call');
+  assert.deepEqual(h.calls[1].names, ['de_nuke']);
+  h.pending.shift().resolve({ error: '', run: null });
+  await first;
+  assert.equal(h.q.busy, false);
+});
+
+test('a map waiting for the next batch can be taken out; the batch never renders it', async () => {
+  const h = harness();
+  const done = h.q.queue(['de_dust2'], '/cs2');
+  await h.tick();
+  h.emitRun(rows(['de_dust2', 'running']));
+  h.q.queue(['de_mirage', 'de_inferno'], '/cs2');
   assert.equal(h.q.remove('de_mirage'), true);
   assert.deepEqual(h.q.state().waiting, ['de_inferno']);
   h.pending.shift().resolve({ error: '', run: null });
   await h.tick();
+  assert.deepEqual(h.calls[1].names, ['de_inferno']);
   h.pending.shift().resolve({ error: '', run: null });
   await done;
-  assert.deepEqual(h.calls.map((c) => c.name), ['de_dust2', 'de_inferno'], 'the removed map is never rendered');
 });
 
-test('the queue stays busy between two maps and a map is not queued twice', async () => {
+test('a map of the running batch that has not started is cancelled in the backend and never shows as failed', async () => {
+  const h = harness({ cancelAnswer: () => true });
+  const done = h.q.queue(['de_dust2', 'de_mirage'], '/cs2');
+  await h.tick();
+  h.emitRun(rows(['de_dust2', 'running'], ['de_mirage', 'queued']));
+  assert.deepEqual(h.q.state().waiting, ['de_mirage']);
+  assert.equal(h.q.remove('de_mirage'), true);
+  assert.deepEqual(h.q.state().waiting, [], 'it leaves the waiting list at once');
+  await h.tick();
+  assert.deepEqual(h.cancels, ['de_mirage']);
+  // The backend cancels it: its row ends failed with the cancel text, which the queue does not show.
+  h.emitRun(rows(['de_dust2', 'running'], ['de_mirage', 'failed', 'The render was cancelled.']));
+  assert.equal(h.q.state().failed.de_mirage, undefined);
+  h.pending.shift().resolve({ error: '', run: rows(['de_dust2', 'done'], ['de_mirage', 'failed', 'The render was cancelled.']) });
+  await done;
+  assert.equal(h.q.state().failed.de_mirage, undefined);
+  assert.deepEqual(h.log.afterMap, ['de_mirage', 'de_dust2'], 'each map ends when its own row ends: the cancelled one first');
+});
+
+test('a map the backend had already started is not taken out: it shows as running again', async () => {
+  const h = harness({ cancelAnswer: () => false });
+  const done = h.q.queue(['de_dust2'], '/cs2');
+  await h.tick();
+  h.emitRun(rows(['de_dust2', 'queued']));
+  assert.equal(h.q.remove('de_dust2'), true, 'it was still queued in the backend: the cancel goes out');
+  await h.tick();
+  assert.equal(h.q.state().running.length, 0);
+  h.emitRun(rows(['de_dust2', 'running']));
+  assert.deepEqual(h.q.state().running, ['de_dust2'], 'the backend had started it, so it shows as running again');
+  assert.equal(h.q.remove('de_dust2'), false, 'a running map cannot be taken out');
+  h.pending.shift().resolve({ error: '', run: null });
+  await done;
+});
+
+test('a map already in the batch is not queued twice; a failed map queued again is rendered again', async () => {
   const h = harness();
   const done = h.q.queue(['de_dust2', 'de_mirage'], '/cs2');
   await h.tick();
+  h.emitRun(rows(['de_dust2', 'running'], ['de_mirage', 'running']));
   h.q.queue(['de_dust2', 'de_mirage', 'de_nuke'], '/cs2');
-  assert.deepEqual(h.q.state().waiting, ['de_mirage', 'de_nuke'], 'the running and waiting maps are not added again');
-  h.pending.shift().resolve({ error: '', run: null });
+  assert.equal(h.calls.length, 1, 'the batch maps are not sent again');
+  assert.deepEqual(h.q.state().waiting, ['de_nuke'], 'only the new map waits for the next batch');
+  h.pending.shift().resolve({ error: '', run: rows(['de_dust2', 'failed', 'no'], ['de_mirage', 'done']) });
   await h.tick();
-  assert.equal(h.q.busy, true, 'the lock holds between two maps');
-  assert.equal(h.q.state().current, 'de_mirage');
-  h.pending.shift().resolve({ error: '', run: null });
-  await h.tick();
-  h.pending.shift().resolve({ error: '', run: null });
+  assert.equal(h.q.state().failed.de_dust2, 'no');
+  h.pending.shift().resolve({ error: '', run: null }); // the next batch: de_nuke
   await done;
-  assert.equal(h.q.busy, false);
-  assert.equal(h.q.state().current, null);
-});
-
-test('a failed map queued again is rendered again', async () => {
-  const h = harness();
-  const done = h.q.queue(['de_dust2'], '/cs2');
-  await h.tick();
-  h.pending.shift().resolve({ error: 'no', run: null });
-  await done;
-  assert.ok(h.q.state().failed.de_dust2);
   const again = h.q.queue(['de_dust2'], '/cs2');
   assert.equal(h.q.state().failed.de_dust2, undefined, 'queued again, the old failure is cleared');
   await h.tick();
+  assert.deepEqual(h.calls.at(-1).names, ['de_dust2']);
   h.pending.shift().resolve({ error: '', run: null });
   await again;
-  assert.equal(h.calls.length, 2);
-});
-
-test('with no run event at all, the map ends when its call answers and the final run is settled', async () => {
-  const h = harness({ silent: true });
-  const finalRun = { active: false, items: [{ kind: 'map', name: 'de_dust2', state: 'done' }] };
-  const done = h.q.queue(['de_dust2', 'de_mirage'], '/cs2');
-  await h.tick();
-  assert.equal(h.q.state().run, null, 'no event: no run snapshot is shown');
-  assert.equal(h.q.state().current, 'de_dust2');
-  h.pending.shift().resolve({ error: '', run: finalRun });
-  await h.tick();
-  assert.deepEqual(h.log.settled[0], finalRun, 'the call answer is the final run');
-  assert.equal(h.q.state().current, 'de_mirage', 'the next map starts without any event');
-  h.pending.shift().resolve({ error: '', run: null });
-  await done;
-  assert.equal(h.q.busy, false);
-  assert.equal(h.log.releases, 2, 'every hold is released');
-});
-
-test('run snapshots are kept while a map renders and cleared when it ends', async () => {
-  const h = harness();
-  const done = h.q.queue(['de_dust2', 'de_mirage'], '/cs2');
-  await h.tick();
-  h.emitRun({ active: true, items: [{ kind: 'map', name: 'de_dust2', state: 'running', step: 'drawing', fraction: 0.4 }] });
-  assert.equal(h.q.state().run.items[0].name, 'de_dust2');
-  h.pending.shift().resolve({ error: '', run: null });
-  await h.tick();
-  assert.equal(h.q.state().run, null, 'a finished map\'s snapshot is not kept for the next one');
-  h.emitRun({ active: true, items: [{ kind: 'map', name: 'de_mirage', state: 'running', fraction: 0.1 }] });
-  assert.equal(h.q.state().run.items[0].name, 'de_mirage');
-  h.pending.shift().resolve({ error: '', run: null });
-  await done;
 });
 
 test('subscribers get the state at once and after each change; off stops them', async () => {
@@ -182,7 +234,6 @@ test('subscribers get the state at once and after each change; off stops them', 
   const done = h.q.queue(['de_dust2'], '/cs2');
   await h.tick();
   assert.equal(seen.at(-1).busy, true);
-  assert.equal(seen.at(-1).current, 'de_dust2');
   off();
   const n = seen.length;
   h.pending.shift().resolve({ error: '', run: null });

@@ -151,6 +151,8 @@ type extractConfig struct {
 	// (WithPartProgress): one weighted tick per finished part of a map job, so
 	// the step moves several times per map. Weights are the mapPart* consts.
 	partProgress func(done, total int)
+	// mapCancels lets the caller take a waiting map out of a RenderTiles run (WithMapCancels); nil = none.
+	mapCancels *MapCancels
 	// budget is the machine-wide work-token pool (internal/budget): each
 	// pool worker takes ONE token around its extractOne (a sustained
 	// heavy unit), so map decoding shares the machine with imports
@@ -263,6 +265,12 @@ const (
 // unbudgeted behavior).
 func WithBudget(b *budget.Budget) ExtractOption {
 	return func(c *extractConfig) { c.budget = b }
+}
+
+// WithMapCancels registers the run's maps with c, so a caller can take one that has not started out of the run
+// (MapCancels.Cancel). A map that has started is not affected.
+func WithMapCancels(c *MapCancels) ExtractOption {
+	return func(cfg *extractConfig) { cfg.mapCancels = c }
 }
 
 // WithContext sets the run's cancel signal (extractConfig.ctx). Cancelling it stops the extractor at its next

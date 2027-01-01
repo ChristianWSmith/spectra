@@ -434,6 +434,9 @@ func (b *Budget) grant() {
 	for len(b.waiters) > 0 && b.held < b.size {
 		w := b.waiters[0]
 		ph := b.reserveLocked(w.job.kind)
+		if b.probingLocked(w.job.kind) {
+			break
+		}
 		if !b.admitLocked(ph) {
 			if !b.blockedLog {
 				b.blockedLog = true

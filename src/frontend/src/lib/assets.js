@@ -11,7 +11,7 @@ import * as S from './strings/index.js';
 // The Go side serializes extraction (mappack's extractMu), so a run started
 // here simply queues behind Replay's background icon auto-extract or another
 // surface's run. Valve IP stays local — see internal/mappack.
-import { extractAll, renderMaps, onAssetProgress, onAssetRun, settleAssetRun, holdAssetRunPoll, errText } from './services.js';
+import { extractAll, renderMaps, cancelRenderMap, onAssetProgress, onAssetRun, settleAssetRun, holdAssetRunPoll, errText } from './services.js';
 import { createRenderQueue } from './renderqueue.js';
 import { invalidateTiles } from './components/radartiles.js';
 // The held failure line behind the floating indicator (Q2): extractAll is
@@ -114,13 +114,16 @@ export function runDetail(snap) {
 }
 
 // createMapRenderQueue is the one high-res render queue of the CS2 data dialog
-// (renderqueue.js), wired to the real calls: one RenderMaps call per map, the
-// run state of each call (the events and the poll, and the call's own final
-// answer), the poll held while a call runs, and the cached tiles dropped after
-// each map ends (a failed map keeps its old tiles: Go changes nothing on failure).
+// (renderqueue.js), wired to the real calls: one RenderMaps call for every map
+// waiting at once (the budget decides how many draw at a time), the run state of
+// the call (the events and the poll, and the call's own final answer), the poll
+// held while the call runs, a queued map's cancel (CancelRenderMap), and the cached
+// tiles dropped as each map ends (a failed map keeps its old tiles: Go changes
+// nothing on failure).
 export function createMapRenderQueue({ afterMap = () => {} } = {}) {
   return createRenderQueue({
-    render: (name, cs2Dir) => renderMaps(cs2Dir, [name]),
+    renderBatch: (names, cs2Dir) => renderMaps(cs2Dir, names),
+    cancelMap: (name) => cancelRenderMap(name),
     holdRun: holdAssetRunPoll,
     onRun: onAssetRun,
     settle: settleAssetRun,

@@ -33,6 +33,7 @@ func (n *notes) last() []string {
 
 func TestRunningSetFollowsNamedAcquireAndRelease(t *testing.T) {
 	b := New(4)
+	b.peaks[KindMapDrawing] = gib // measured, so two renders may run at once
 	var n notes
 	b.SetHeavyNotify(n.fn)
 	a := mustAcquire(b, KindMapDrawing, "de_dust2")
