@@ -31,7 +31,7 @@ func counterStrafeShot(t *testing.T, st *store.Store, speed float64) int64 {
 			{SteamID: "100", Name: "a", Side: "ct", FinalStatePresent: true},
 			{SteamID: "200", Name: "b", Side: "t", FinalStatePresent: true},
 		},
-		Rounds: []models.Round{{Number: 1, Winner: "ct", StartTick: 0, EndTick: 1000}},
+		Rounds: []models.Round{{Number: 1, Winner: "ct", StartTick: 0, WinTick: 1000}},
 		RoundSides: []models.RoundPlayerSide{
 			{Round: 1, SteamID: "100", Side: "ct"},
 			{Round: 1, SteamID: "200", Side: "t"},

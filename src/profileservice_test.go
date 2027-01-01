@@ -91,7 +91,7 @@ func newProfileFixture(t *testing.T) *ProfileService {
 				{SteamID: "100", Side: side, Name: "alice"},
 			},
 			Rounds: []models.Round{
-				{Number: 1, Winner: "ct", StartTick: 100, EndTick: 5000},
+				{Number: 1, Winner: "ct", StartTick: 100, WinTick: 5000},
 			},
 			RoundSides: []models.RoundPlayerSide{
 				{Round: 1, SteamID: "100", Side: side},

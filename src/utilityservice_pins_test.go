@@ -25,7 +25,7 @@ func seedUtilityMatch(t *testing.T, st *store.Store, sha string) int64 {
 			{SteamID: thrower, Name: "a", Side: "ct", FinalStatePresent: true},
 			{SteamID: "200", Name: "b", Side: "t", FinalStatePresent: true},
 		},
-		Rounds: []models.Round{{Number: 1, Winner: "ct", StartTick: 0, EndTick: 1000}},
+		Rounds: []models.Round{{Number: 1, Winner: "ct", StartTick: 0, WinTick: 1000}},
 		RoundSides: []models.RoundPlayerSide{
 			{Round: 1, SteamID: thrower, Side: "ct"},
 			{Round: 1, SteamID: "200", Side: "t"},

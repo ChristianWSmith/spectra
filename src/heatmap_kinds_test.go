@@ -28,7 +28,7 @@ func pf(v float64) *float64 { return &v }
 func seedHeatmapMatch(t *testing.T, events []models.Event) (*store.Store, int64) {
 	t.Helper()
 	return seedHeatmapMatchRounds(t, events, []models.Round{
-		{Number: 1, Winner: "ct", StartTick: 0, EndTick: 1000},
+		{Number: 1, Winner: "ct", StartTick: 0, WinTick: 1000},
 	})
 }
 
@@ -920,9 +920,9 @@ func TestHeatmapGridCarriesKernelPad(t *testing.T) {
 // claims, and row order.
 func TestInFreezeTimeWindowRule(t *testing.T) {
 	rounds := []models.Round{
-		{Number: 1, StartTick: 100, FreezeEndTick: 0, EndTick: 400},      // fe = 0: no usable window
-		{Number: 2, StartTick: 500, FreezeEndTick: 660, EndTick: 1400},   // a real freeze window
-		{Number: 3, StartTick: 1500, FreezeEndTick: 1500, EndTick: 2000}, // fe == start: no usable window
+		{Number: 1, StartTick: 100, FreezeEndTick: 0, WinTick: 400},      // fe = 0: no usable window
+		{Number: 2, StartTick: 500, FreezeEndTick: 660, WinTick: 1400},   // a real freeze window
+		{Number: 3, StartTick: 1500, FreezeEndTick: 1500, WinTick: 2000}, // fe == start: no usable window
 	}
 	cases := []struct {
 		tick int
@@ -994,7 +994,7 @@ func TestHeatmapPresenceSkipsFreezeTime(t *testing.T) {
 
 	// Mixed match: freeze [0,40), live [40,100).
 	st, id := seedHeatmapMatchRounds(t, nil, []models.Round{
-		{Number: 1, Winner: "ct", StartTick: 0, FreezeEndTick: 40, EndTick: 200},
+		{Number: 1, Winner: "ct", StartTick: 0, FreezeEndTick: 40, WinTick: 200},
 	})
 	writeFrames(t, id, 40)
 	as := newTestAnalytics(t, st)
@@ -1016,14 +1016,14 @@ func TestHeatmapPresenceSkipsFreezeTime(t *testing.T) {
 	// The freeze-end boundary is half-open: the frame AT freezeEnd is live
 	// play (tick 39 dropped, tick 40 counted) — which the 60-frame count
 	// above already fixes; make the boundary explicit per frame:
-	if inFreezeTime([]models.Round{{StartTick: 0, FreezeEndTick: 40, EndTick: 200}}, 39) != true ||
-		inFreezeTime([]models.Round{{StartTick: 0, FreezeEndTick: 40, EndTick: 200}}, 40) != false {
+	if inFreezeTime([]models.Round{{StartTick: 0, FreezeEndTick: 40, WinTick: 200}}, 39) != true ||
+		inFreezeTime([]models.Round{{StartTick: 0, FreezeEndTick: 40, WinTick: 200}}, 40) != false {
 		t.Error("freeze window must drop tick 39 and keep tick 40 (half-open)")
 	}
 
 	// All-freeze match: every frame inside freeze → the empty raster.
 	st2, id2 := seedHeatmapMatchRounds(t, nil, []models.Round{
-		{Number: 1, Winner: "ct", StartTick: 0, FreezeEndTick: 500, EndTick: 600},
+		{Number: 1, Winner: "ct", StartTick: 0, FreezeEndTick: 500, WinTick: 600},
 	})
 	writeFrames(t, id2, 500)
 	as2 := newTestAnalytics(t, st2)

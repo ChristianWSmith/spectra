@@ -73,8 +73,8 @@ func goldenEvents(shift float64) []models.Event {
 // goldenRounds are the two rounds every golden match plays, with freeze windows.
 func goldenRounds() []models.Round {
 	return []models.Round{
-		{Number: 1, Winner: "ct", StartTick: 0, FreezeEndTick: 50, EndTick: 1000},
-		{Number: 2, Winner: "t", StartTick: 1000, FreezeEndTick: 1050, EndTick: 2000},
+		{Number: 1, Winner: "ct", StartTick: 0, FreezeEndTick: 50, WinTick: 1000},
+		{Number: 2, Winner: "t", StartTick: 1000, FreezeEndTick: 1050, WinTick: 2000},
 	}
 }
 
