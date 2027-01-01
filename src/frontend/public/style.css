@@ -1379,6 +1379,25 @@ mark {
   text-align: center;
 }
 
+/* Stacked mode (StatusChip `stacked`, the Library status column): the chip
+   and its bar on the first line, the stage and the percent centred under
+   them. Its own class, never .chip-block: block mode is the ring and the
+   Library's cold-start pins read .chip-block as "the scan ring". The detail
+   is one line (nowrap) at the chip's own size, so a stage change moves
+   nothing but the words. */
+.chip-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.chip-stack .chip-detail {
+  font-size: 0.78em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 /* Sentence case: the first part may be a lower-case stage name. */
 .chip-detail::first-letter {
   text-transform: uppercase;
@@ -1743,6 +1762,25 @@ mark {
   min-width: 9em;
 }
 
+/* The Matchup cell and the short cells beside it (size, imported date)
+   never wrap at the default window: a cell that wraps adds a line to every
+   row it is on. Each team name in the matchup is capped and ellipsised (the
+   same truncation as the demo name, lib-demo-name), so a long name costs
+   its own cap, not the row. Short cells are nowrap outright. */
+.lib-table .lib-matchup-cell,
+.lib-table .lib-nowrap {
+  white-space: nowrap;
+}
+
+.lib-table .lib-team {
+  display: inline-block;
+  max-width: 8em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
 /* Library first paint: skeleton rows hold the match table's shape while the first page is in flight.
    The bar is the row's own text colour at low opacity, so it reads in both themes. */
 .lib-skel td {
@@ -1894,34 +1932,28 @@ mark {
 
 /* --- Library: reserved column widths (lib-) -------------------------------- */
 
-/* The status column of BOTH library tables (the match list's Status header
-   + every row's status cell, and the import-dir list's Library column)
-   reserves the width of its WIDEST possible chip. .data-table is
-   table-layout: auto: every content change re-solves every column, so this
-   column's changing content used to resize it — and squeeze its neighbours
-   — each time a parse tick moved the chip:
+/* The status column, STACKED (StatusChip `stacked`): the chip and its bar
+   on the first line, the stage and the percent centred under them. The
+   column is as wide as its widest LINE, not the whole composition on one
+   line. Measured in headless Chromium with this stylesheet, the widest
+   lines are:
 
-     StatusChip = label ("parsing"/"running"/"queued" ≤ 7 chars) + the 44px
-     progress bar appearing/disappearing + the stage tail, whose length
-     swings from "checking file"/"copying"/"unpacking"/"saving"/"analyzing"
-     to the widest case, "reading demo 90%" (internal/models' stage table
-     pins the parse stage at job progress 0.20 → 0.90, so two digits are
-     what that stage renders — .chip-pct already sets tabular-nums, the
-     digits were never the wobble, the stage WORD was).
+     - the chip + bar ("parsing" + the 44px bar, chip padding and border,
+       gap): 2.55rem of text + 68px of fixed chrome, and
+     - the detail line, the longest stage + percent ("finishing demo ·
+       99%"): 7.15rem of text. The rem terms scale with the font-size
+       setting; the px term is the chrome that does not.
 
-   Sized as that widest composition — 7-char label + gaps + 44px bar +
-   "reading demo 90%" + chip padding/border + cell padding — measured at
-   ~219/238/257px for the small/medium/large font sizes in DejaVu Sans (the
-   widest default sans the old system-ui stacks resolved to; the app now
-   renders Noto Sans, narrower at ~211/229/248, Segoe UI/Arial narrower
-   still) with ~4% headroom on top.
-   The rem term is the text (it scales with the font-size setting); the px
-   term is the fixed chrome (bar, gaps, chip padding+border, cell padding)
-   that does not. Reserving the parse-time width costs nothing new — it is
-   the width the column already jumped to during every parse; it simply
-   stops moving. */
+   At 13 / 15 / 17px the chip line is 101 / 106 / 111px and the detail line
+   107px at 15px (93 / 107 / 122px at 13 / 15 / 17) — the detail wins from
+   15px up, the chip from 13px down. The reservation is the larger of the
+   two, each with ~4-6% headroom, plus the cell's 12px inline padding:
+   max(7.45rem + 12px, 2.7rem + 84px). Every state the column shows (queued,
+   waiting for memory, each stage name, ready, failed, cancelled) is narrower
+   than that, so the column never changes width. The old reservation
+   (10rem + 96px) held the one-line composition and was ~120px wider. */
 .view .data-table .lib-status-col {
-  min-width: calc(10rem + 96px);
+  min-width: max(calc(7.45rem + 12px), calc(2.7rem + 84px));
 }
 
 /* --- Match view ------------------------------------------------------------ */
