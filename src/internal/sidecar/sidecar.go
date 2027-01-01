@@ -252,6 +252,9 @@ type RoundFact struct {
 	StartTick     int    `json:"startTick"`
 	WinTick       int    `json:"winTick"`
 	FreezeEndTick int    `json:"freezeEndTick"`
+	// RoundEndTick is the round's last tick (models.Round.RoundEndTick): the
+	// replay's play-the-round bound and the export interval read it.
+	RoundEndTick int `json:"roundEndTick"`
 }
 
 // NamesBySteamID maps each roster SteamID to its name. A SteamID with no

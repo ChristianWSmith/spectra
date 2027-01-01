@@ -375,8 +375,8 @@ writeFileSync(
     sideSwitches: 1,
     teamNames: { ct: 'Alpha', t: 'Bravo' },
     rounds: [
-      { number: 1, winner: 'ct', winnerTeam: 'a', reason: 'CTWin', bombSite: '', startTick: 0, endTick: 576, freezeEndTick: 64 },
-      { number: 2, winner: 't', winnerTeam: 'b', reason: 'BombDefused', bombSite: 'A', startTick: 640, endTick: 1216, freezeEndTick: 704 },
+      { number: 1, winner: 'ct', winnerTeam: 'a', reason: 'CTWin', bombSite: '', startTick: 0, roundEndTick: 576, freezeEndTick: 64 },
+      { number: 2, winner: 't', winnerTeam: 'b', reason: 'BombDefused', bombSite: 'A', startTick: 640, roundEndTick: 1216, freezeEndTick: 704 },
     ],
     // Roster for the card columns: 3 finished-ct, 2 finished-t, plus one
     // player with NO final side — grouping must place them left (last-
@@ -646,8 +646,8 @@ export const getMatch = () => Promise.resolve({ map: '', sideSwitches: 1 });
 // position" testable (only round 1's start can draw a scrubber tick).
 // Exported so section Q can derive its expected ticks from the SAME rows.
 export const ROUNDS_FIXTURE = [
-  { number: 1, winner: 'ct', reason: 'CTWin', startTick: 0, endTick: 576, freezeEndTick: 64, warmup: false, pregame: false, bombSite: '' },
-  { number: 2, winner: 't', reason: 'BombDefused', startTick: 640, endTick: 1216, freezeEndTick: 704, warmup: false, pregame: false, bombSite: 'A' },
+  { number: 1, winner: 'ct', reason: 'CTWin', startTick: 0, roundEndTick: 576, freezeEndTick: 64, warmup: false, pregame: false, bombSite: '' },
+  { number: 2, winner: 't', reason: 'BombDefused', startTick: 640, roundEndTick: 1216, freezeEndTick: 704, warmup: false, pregame: false, bombSite: 'A' },
 ];
 export const getRounds = () =>
   Promise.resolve(ROUNDS_FIXTURE.map((r) => ({ ...r })));

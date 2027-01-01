@@ -149,11 +149,11 @@ const panel = () => $('.dlg-panel')[0];
 const isOpen = () => $('.dlg-back').length > 0;
 // The four-round match the dialog defaults to (whole match: rounds 1..4).
 const ROUNDS = [
-  { number: -1, startTick: -300, freezeEndTick: -200, endTick: -250 },
-  { number: 1, startTick: 0, freezeEndTick: 100, endTick: 900 },
-  { number: 2, startTick: 1000, freezeEndTick: 1100, endTick: 1900 },
-  { number: 3, startTick: 2000, freezeEndTick: 2100, endTick: 2900 },
-  { number: 4, startTick: 3000, freezeEndTick: 3100, endTick: 3900 },
+  { number: -1, startTick: -300, freezeEndTick: -200, roundEndTick: -250 },
+  { number: 1, startTick: 0, freezeEndTick: 100, roundEndTick: 900 },
+  { number: 2, startTick: 1000, freezeEndTick: 1100, roundEndTick: 1900 },
+  { number: 3, startTick: 2000, freezeEndTick: 2100, roundEndTick: 2900 },
+  { number: 4, startTick: 3000, freezeEndTick: 3100, roundEndTick: 3900 },
 ];
 const dlgButton = (label) => $('.ev-body button').find((b) => b.textContent.trim() === label);
 // A sound row (the replay's SoundBucketControl) by bucket: its fader and its mute toggle.

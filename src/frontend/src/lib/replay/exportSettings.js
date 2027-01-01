@@ -233,6 +233,16 @@ export function roundIntervalTicks(rounds, { startRound, endRound }) {
   return { startTick: from.from, endTick };
 }
 
+// clampSpanToLastTick(span, lastTick) → the span with its exclusive end held to
+// the demo's last tick + 1 (the replay data's last tick, inclusive), or null when
+// the clamp leaves no tick. The last round's stored end can run past the last
+// tick the replay data holds; the export never asks for ticks beyond it.
+export function clampSpanToLastTick(span, lastTick) {
+  if (!span || !Number.isFinite(lastTick)) return span;
+  const endTick = Math.min(span.endTick, lastTick + 1);
+  return endTick > span.startTick ? { startTick: span.startTick, endTick } : null;
+}
+
 const voiceEntry = () => ({ level: EXPORT_VOLUME_DEFAULT, muted: false });
 
 // defaultExportSettings({ rounds, players }) — a fresh settings object. The
@@ -566,7 +576,7 @@ export function bitrateMbps(settings, key) {
 // notes (each note holds noteHoldFrames of the chosen duration). It is the export's own plan, so
 // the dialog's figure and the export agree. Null when the interval or the tick rate is unknown.
 export function exportLengthEstimate(settings, { rounds = null, notes = [], tickRate, lastTick }) {
-  const span = roundIntervalTicks(rounds, settings.interval);
+  const span = clampSpanToLastTick(roundIntervalTicks(rounds, settings.interval), lastTick);
   if (!span || !(tickRate > 0)) return null;
   const withNotes = settings.notes.include === true;
   const holdFrames = noteHoldFrames(settings.notes.seconds, settings.fps);
