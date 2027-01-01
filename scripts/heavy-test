@@ -5,12 +5,14 @@
 #   scripts/heavy-test go test ./internal/store/ -run '^TestName$' -count=1
 #   scripts/heavy-test make vet lint
 #
-# WHAT TAKES THE LOCK (wrap these): Go test runs of a heavy package (internal/store,
-# internal/metrics, the root package, ./... or the full suite), any -race run,
-# golangci-lint, and memory-heavy renders or probes. Everything else runs unwrapped:
-# a single small Go package test, frontend node tests, DOM harnesses, frontend
-# builds, git and grep. Rule for a new case: if it loads many Go packages, compiles
-# with the race detector, or holds gigabytes of memory, wrap it; otherwise do not.
+# WHAT TAKES THE LOCK (wrap these): the full Go suite (./... or make test-full), any
+# -race run, a Go run of several packages, a Go test of a heavy package (200+ transitive
+# dependencies: internal/store, internal/extract, internal/metrics, the root package),
+# and memory-heavy renders or probes. Everything else runs unwrapped: make vet lint
+# (measured: seconds, a few hundred MiB, warm cache), a single light Go package test,
+# frontend node tests, DOM harnesses, frontend builds, git and grep. Rule for a new case:
+# if it loads many Go packages, compiles with the race detector, or holds gigabytes of
+# memory, wrap it; otherwise do not. Measure before you add a package to the heavy set.
 #
 # The lock is one file shared by all worktrees (under XDG_RUNTIME_DIR, or /tmp).
 # Override the path with SPECTRA_TEST_LOCK if you need an isolated lock. A wait
