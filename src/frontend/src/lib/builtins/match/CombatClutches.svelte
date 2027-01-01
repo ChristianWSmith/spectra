@@ -3,7 +3,7 @@
   import { DataTable } from 'spectra/helpers';
   import { ClutchToggles, OutcomeChip } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
-  import { DASH, S, entryLoopSpanAround, matchRecord, cellText, fmtMetric, ringSlices, onceReporter, valueRead, NODATA_READ } from 'spectra/helpers';
+  import { DASH, S, clutchLoopSpan, matchRecord, cellText, fmtMetric, ringSlices, onceReporter, valueRead, NODATA_READ } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   // Combat · Clutches. The detected 1vN
   // situations of the match (size, player, outcome, bomb state).
@@ -12,7 +12,6 @@
   import { EventPlay } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { combatPanel } from 'spectra/helpers';
-  import { clutchKillTicks } from 'spectra/helpers';
   import { playerTeamClass, teamClass, cellValue, namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, SQL_ROSTER, SQL_TEAMS } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -74,19 +73,6 @@
           ? S.combat.clutchNoneLost
           : S.combat.clutchNoneAny,
   );
-
-  // The clutch row's ?loop=: the loop length before the FIRST kill of the
-  // clutch to the same length after the LAST kill. A won clutch with no kill in
-  // the span falls back to the raw clutch span, padded the same length.
-  function clutchLoop(c) {
-    const kills = clutchKillTicks(c.killTicks);
-    if (kills.length > 0) {
-      const first = Math.min(...kills);
-      const last = Math.max(...kills);
-      return entryLoopSpanAround(first, last, tickRate);
-    }
-    return entryLoopSpanAround(c.startTick, c.endTick, tickRate);
-  }
 
   // Deep link into the replay at a tick. `follow` is the clutch's solo: never a
   // filter.
@@ -277,7 +263,7 @@
           <tr>
             <td>
               {#if c.replayAnchorTick > 0}
-                <!-- Row ▶ follows the CLUTCH's solo; the loop is the kill span. -->
+                <!-- Row ▶ follows the CLUTCH's solo; the loop is the clutch span padded LOOP_SECS each side. -->
                 <EventPlay
                   tick={c.replayAnchorTick}
                   title={c.steamId
@@ -286,7 +272,7 @@
                   label={c.steamId
                     ? S.fill(S.combat.watchClutchRoundFollow, { round: c.round, name: c.name || c.steamId })
                     : S.fill(S.combat.watchClutchRoundReplay, { round: c.round })}
-                  onclick={() => replay(c.replayAnchorTick, clutchLoop(c), c.steamId)}
+                  onclick={() => replay(c.replayAnchorTick, clutchLoopSpan(c, tickRate), c.steamId)}
                 />
               {/if}
             </td>

@@ -653,11 +653,10 @@ click(clutchPlay);
 await sleep();
 const navClutch = (globalThis.__nav || [])[(globalThis.__nav || []).length - 1];
 check(
-  'clutch ▶ links tick + the KILL-span loop (not the raw span) + follow=the solo',
+  'clutch ▶ links tick + the clutch span with 5 s either side + follow=the solo',
   !!navClutch &&
     navClutch.includes('tick=10600') &&
-    navClutch.includes('loop=10380,11220') &&
-    !navClutch.includes('loop=10200,10960') &&
+    navClutch.includes('loop=9880,11280') &&
     navClutch.includes('follow=C') &&
     !navClutch.includes('cat='),
   navClutch || 'no navigation',

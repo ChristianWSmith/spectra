@@ -1256,11 +1256,11 @@
             <SortTh label={S.library.thDuration} cls="num" active={sortKey === 'duration'} {desc} onclick={() => toggleSort('duration')} />
             <SortTh label={S.library.thSize} cls="num" active={sortKey === 'size'} {desc} onclick={() => toggleSort('size')} />
             <SortTh label={S.library.thImported} active={sortKey === 'extracted_at'} {desc} onclick={() => toggleSort('extracted_at')} />
-            <!-- Status is a reserved-width column (lib-status-col): its chip
-                 carries a live progress bar + stage text whose length changes
-                 on every parse stage, and an auto table would resize the whole
-                 row each time — the column reserves its widest content instead
-                 (style.css, "Library: reserved column widths"). -->
+            <!-- Status is a reserved-width column (lib-status-col): its chip carries a live
+                 progress bar + stage text whose length changes on every parse stage. The
+                 chip is one fixed width and two fixed-height lines in every state
+                 (StatusChip stacked; style.css, "Library: reserved column widths"), so
+                 neither the column nor the row changes size as a stage runs. -->
             <SortTh label={S.library.thStatus} cls="lib-status-col" active={sortKey === 'status'} {desc} onclick={() => toggleSort('status')} />
             <th scope="col"><span class="sr-only">{S.library.thActions}</span></th>
           </tr>
@@ -1295,11 +1295,11 @@
               <!-- The file name stays in Matchup until the team names are known: a job-only row, a
                    never-extracted row and an in-flight row all show it; a finished row with names shows
                    them. The name rides the SAME truncation every demo name in this view uses (lib-demo-name). -->
-              <td>
+              <td class="lib-matchup-cell">
                 {#if rowPath && (!m || neverExt)}
                   <span class="mono lib-demo-name" title={rowPath}>{basename(rowPath)}</span>
                 {:else if matchNames}
-                  <span class={teamClass('ct')}>{matchNames.ct}</span> vs <span class={teamClass('t')}>{matchNames.t}</span>
+                  <span class="lib-team {teamClass('ct')}">{matchNames.ct}</span> vs <span class="lib-team {teamClass('t')}">{matchNames.t}</span>
                 {:else if rowPath && activeJob}
                   <span class="mono lib-demo-name" title={rowPath}>{basename(rowPath)}</span>
                 {:else}
@@ -1330,13 +1330,14 @@
               </td>
               <td class="num">{!m || neverExt ? '—' : m.realRounds}</td>
               <td class="num">{!m || neverExt ? '—' : fmtDuration(m.durationS)}</td>
-              <td class="num">{m ? fmtBytes(m.size) : '—'}</td>
+              <td class="num lib-nowrap">{m ? fmtBytes(m.size) : '—'}</td>
               <!-- fmtDate owns the placeholder: a row that has not been extracted yet (NULL extracted_at →
                    Go zero time) renders "—", never a year-0001 date. -->
-              <td>{m ? fmtDate(m.extractedAt) : '—'}</td>
+              <td class="lib-nowrap">{m ? fmtDate(m.extractedAt) : '—'}</td>
               <td class="lib-status-col">
                 {#if !m}
                   <StatusChip
+                    stacked
                     status={jobChipStatus(live)}
                     progress={activeJob ? rowBarPoint(live) : null}
                     stage={activeJob ? live.stage : ''}
@@ -1344,15 +1345,16 @@
                   />
                 {:else if m.status === 'parsing' || m.status === 'queued'}
                   <StatusChip
+                    stacked
                     status={m.status}
                     progress={live ? (rowBarPoint(live) ?? null) : null}
                     stage={live ? (live.stage ?? '') : ''}
                     title={m.error || ''}
                   />
                 {:else if m.status === 'failed'}
-                  <StatusChip status="failed" title={m.error || S.library.importFailed} />
+                  <StatusChip stacked status="failed" title={m.error || S.library.importFailed} />
                 {:else}
-                  <StatusChip status="ready" />
+                  <StatusChip stacked status="ready" />
                 {/if}
               </td>
               <td class="row-actions" onclick={(e) => e.stopPropagation()}>
