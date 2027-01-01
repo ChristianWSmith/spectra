@@ -53,6 +53,7 @@ var replayBoundary = map[string]string{
 	"sidecar_route_test.go":                              "serves the Replay sidecar routes with an empty store",
 	"internal/library/replayanalysis_test.go":            "checks the analysis stream the producer writes (analysis.json and its meta state)",
 	"internal/library/replayrounds_test.go":              "checks the post-analysis rewrite of rows.json and events.json",
+	"internal/library/sidecar_rounds_test.go":            "checks the round rows the import writes to meta.json against the pinned fixture",
 	"internal/integration/replayanalysis_golden_test.go": "checks the analysis stream the producer writes against the store reads",
 }
 

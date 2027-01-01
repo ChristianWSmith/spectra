@@ -2062,6 +2062,7 @@ func roundFacts(rows []models.Round) []sidecar.RoundFact {
 		out = append(out, sidecar.RoundFact{
 			Number: r.Number, Winner: r.Winner, Reason: r.Reason,
 			BombSite: r.BombSite, StartTick: r.StartTick, WinTick: r.WinTick, FreezeEndTick: r.FreezeEndTick,
+			RoundEndTick: r.RoundEndTick,
 		})
 	}
 	return out

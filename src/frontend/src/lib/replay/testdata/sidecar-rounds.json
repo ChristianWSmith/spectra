@@ -1,0 +1,5 @@
+[
+  {"number": 1, "winner": "ct", "reason": "CTWin", "bombSite": "A", "startTick": 100, "winTick": 900, "freezeEndTick": 200, "roundEndTick": 999},
+  {"number": 2, "winner": "t", "reason": "TerroristsWin", "bombSite": "", "startTick": 1000, "winTick": 2400, "freezeEndTick": 1100, "roundEndTick": 2599},
+  {"number": 3, "winner": "ct", "reason": "CTWin", "bombSite": "", "startTick": 2600, "winTick": 4000, "freezeEndTick": 2700, "roundEndTick": 5000}
+]
