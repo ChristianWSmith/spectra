@@ -38,7 +38,7 @@
   separatorFlags,
   roundWinnerName,
   roundWinnerTeam,
-  roundClock,
+  playClock,
 
   roundsByNumber,
 } from 'spectra/helpers';
@@ -164,12 +164,16 @@
           Promise.all([spectra.queryAsReady(SQL_ROUNDS), settledValue(spectra.stateful.getRounds(id))]).then(
             ([q, spanRows]) => ({
               rows: q.rows,
-              spans: new Map((spanRows || []).map((r) => [r.number, r.durationS])),
+              spans: new Map((spanRows || []).map((r) => [r.number, r])),
             }),
           ),
         {
           apply: ({ rows, spans }) => {
-            rounds = rows.map(roundOf).map((r) => ({ ...r, durationS: spans.has(r.number) ? spans.get(r.number) : null }));
+            // The span row carries the round's freeze end too: the gameplay clock (playClock) reads it.
+            rounds = rows.map(roundOf).map((r) => {
+              const span = spans.get(r.number);
+              return { ...r, durationS: span ? span.durationS : null, freezeEndTick: span ? span.freezeEndTick : null };
+            });
             loadKills(id, rounds, isCurrent);
             queueDetails({ id, rounds }, isCurrent);
           },
@@ -398,7 +402,7 @@
     <EmptyNote>{COPY.roundDetailFailed}</EmptyNote>
   {:else}
     {const rbn = $derived(roundsByNumber(data.rounds))}
-    {const clock = $derived((tick) => roundClock(tick, rbn.get(n), d.tickRate))}
+    {const clock = $derived((tick) => playClock(tick, rbn.get(n), d.tickRate))}
     <div class="round-detail">
       <div class="round-detail-grid">
         <div class="round-detail-col">
