@@ -157,7 +157,6 @@ export const annotationTemplates = {
   marksCount: '{n} marks',
   momentRound: 'Round {n} · {clock}',
   momentFreeze: 'Freeze time, round {n}',
-  momentAfter: 'After round {n}',
   editorNew: 'New note at {moment}',
   editorEdit: 'Editing the note at {moment}',
   signedAs: 'Signed as {name}',

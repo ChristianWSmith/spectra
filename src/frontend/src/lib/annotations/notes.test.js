@@ -93,7 +93,7 @@ const ROUNDS = [
   { number: 2, startTick: 3000, endTick: 3900, freezeEndTick: 3100 },
 ];
 
-test('momentOf names warmup, freeze, the round clock and after-round moments', () => {
+test('momentOf names warmup, freeze and the round clock; a tick after the point is still the round', () => {
   assert.equal(momentOf(ROUNDS, 1500, 64).kind, 'warmup');
   assert.equal(momentOf(ROUNDS, 2050, 64).kind, 'freeze');
   assert.equal(momentOf(ROUNDS, 2050, 64).round, 1);
@@ -102,7 +102,8 @@ test('momentOf names warmup, freeze, the round clock and after-round moments', (
   assert.equal(r.round, 1);
   assert.equal(r.clock, '01:15');
   assert.equal(momentOf(ROUNDS, 2000 + 10 * 75, 10).kind, 'round');
-  assert.equal(momentOf(ROUNDS, 2950, 64).kind, 'after');
+  // A tick after the round's point, before the next round, is still the round.
+  assert.equal(momentOf(ROUNDS, 2950, 64).kind, 'round');
   assert.equal(momentOf(ROUNDS, 2950, 64).round, 1);
   assert.equal(momentOf([], 10, 64).kind, 'warmup');
 });
@@ -110,7 +111,7 @@ test('momentOf names warmup, freeze, the round clock and after-round moments', (
 test('momentText is the copy for each moment', () => {
   assert.equal(momentText(ROUNDS, 1500, 64), 'Warmup');
   assert.equal(momentText(ROUNDS, 2050, 64), 'Freeze time, round 1');
-  assert.equal(momentText(ROUNDS, 2950, 64), 'After round 1');
+  assert.equal(momentText(ROUNDS, 2950, 64), 'Round 1 · 00:15');
   assert.equal(momentText(ROUNDS, 2000 + 10 * 75, 10), 'Round 1 · 01:15');
 });
 

@@ -241,7 +241,8 @@ export function entrySeekTick(query) {
 //     own tick span, a range lying ENTIRELY outside it names no known
 //     round and is not a promise (roundSpan returns null when there is
 //     no span to check against — then the explicit finite bounds stand
-//     on their own). An open end (LAST_TICK) checks only its start.
+//     on their own). The last round is open above. An open end
+//     (LAST_TICK) checks only its start.
 // Independent of entrySeekTick: ?tick= never reads ?loop= to decide
 // WHAT it loops over — the resolvers stay mutually independent; what they do
 // TOGETHER is the appliers' rule in Replay: with both promises present,
@@ -265,21 +266,21 @@ export function entryLoopRange(query, rounds) {
   return { from, to };
 }
 
-// roundSpan is the loaded rounds' tick span [first start, last end] —
-// the stretch of the demo the round rows actually cover. Rows without a
-// usable end tick contribute their start (an open row still begins
-// where it begins); when NO row has a usable start tick there is no
-// span to check against and null disables the gate above.
+// roundSpan is the loaded rounds' tick span [first start, last] — the stretch
+// of the demo the round rows cover. The last round runs to the match end, which
+// the round rows do not carry, so the span is open above the last round's start
+// (its endTick is the point, and the round goes on past it). Rows without a
+// usable start tick contribute nothing; when NO row has one there is no span to
+// check against and null disables the gate above.
 function roundSpan(rounds) {
   let first = null;
-  let last = null;
+  let lastStart = null;
   for (const r of rounds || []) {
     if (!r || !Number.isFinite(r.startTick)) continue;
     if (first == null || r.startTick < first) first = r.startTick;
-    const end = Number.isFinite(r.endTick) ? r.endTick : r.startTick;
-    if (last == null || end > last) last = end;
+    if (lastStart == null || r.startTick > lastStart) lastStart = r.startTick;
   }
-  return first == null ? null : { first, last };
+  return first == null ? null : { first, last: Infinity };
 }
 
 // entrySeed — THE resolved entry seed of a Replay URL: the two

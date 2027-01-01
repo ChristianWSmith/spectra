@@ -61,7 +61,7 @@
   // with its outcome chip rather than dropped.
   const shownClutches = $derived(clutches.filter((c) => (c.won ? clutchWon : clutchLost)));
   // The Bomb column shows only when a shown row carries a bomb state.
-  const showBomb = $derived(shownClutches.some((c) => c.bombState && c.bombState !== 'none'));
+  const showBomb = $derived(shownClutches.some((c) => c.bombState));
 
   // Filter-aware empty state: names what the toggles asked for.
   const clutchEmptyText = $derived(
@@ -293,7 +293,7 @@
             </td>
             {#if showBomb}
               <td>
-                {#if c.bombState && c.bombState !== 'none'}
+                {#if c.bombState}
                   <span class="chip">{S.combat.bombPrefix}{c.bombState}</span>
                 {:else}
                   <span class="muted">{DASH}</span>

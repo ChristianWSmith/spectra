@@ -368,9 +368,8 @@ test('entryLoopRange: a negative or inverted range → null (never a guessed ord
 test('entryLoopRange: FROM,-1 is the open end — the demo’s last tick, kept raw for the replay to resolve', () => {
   assert.deepEqual(entryLoopRange({ loop: '1200,-1' }, LOOP_ROUNDS), { from: 1200, to: LAST_TICK });
   assert.deepEqual(entryLoopRange({ loop: '1200,-1' }, []), { from: 1200, to: LAST_TICK });
-  // The span gate still rejects a start outside the match…
-  assert.equal(entryLoopRange({ loop: '40000,-1' }, LOOP_ROUNDS), null);
-  // …and an open end that reaches the span passes it.
+  // The last round is open above, so a start in it passes the gate.
+  assert.deepEqual(entryLoopRange({ loop: '40000,-1' }, LOOP_ROUNDS), { from: 40000, to: LAST_TICK });
   assert.deepEqual(entryLoopRange({ loop: '24500,-1' }, LOOP_ROUNDS), { from: 24500, to: LAST_TICK });
 });
 
@@ -382,12 +381,13 @@ test('entryLoopRange: a well-formed pair resolves to raw ticks', () => {
 });
 
 test('entryLoopRange: a range naming no known round → null (loaded rounds gate it)', () => {
-  // Loaded rounds know their own tick span [400, 30000]: a range lying
-  // ENTIRELY outside it names no known round and is not a promise.
+  // Loaded rounds know their own tick span: from the first start up, the last
+  // round running to the match end. A range lying ENTIRELY before the first
+  // round names no known round and is not a promise.
   assert.equal(entryLoopRange({ loop: '100,200' }, LOOP_ROUNDS), null); // before every round
-  assert.equal(entryLoopRange({ loop: '40000,50000' }, LOOP_ROUNDS), null); // past the last
-  // A range that merely REACHES the span (or overhangs one end) keeps —
-  // event anchors legitimately cross a round's edge.
+  // The last round runs past its point (endTick 30000) to the match end, so a
+  // range there is in a known round.
+  assert.deepEqual(entryLoopRange({ loop: '40000,50000' }, LOOP_ROUNDS), { from: 40000, to: 50000 });
   assert.deepEqual(entryLoopRange({ loop: '200,500' }, LOOP_ROUNDS), { from: 200, to: 500 });
   assert.deepEqual(entryLoopRange({ loop: '24500,40000' }, LOOP_ROUNDS), { from: 24500, to: 40000 });
   // Rows without a usable start tick contribute no span → no gate.
