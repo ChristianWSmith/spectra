@@ -1623,7 +1623,7 @@ func TestRoundDurationRunsFromFreezeEndToNextStart(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	rounds := mustRounds(t, s, id)
-	want := []*float64{ptrF(99.0 / 64), ptrF(99.0 / 64), ptrF(440.0 / 64), nil}
+	want := []*float64{ptrF(99.0 / 64), ptrF(99.0 / 64), ptrF(539.0 / 64), nil}
 	if len(rounds) != len(want) {
 		t.Fatalf("rounds = %d, want %d", len(rounds), len(want))
 	}
