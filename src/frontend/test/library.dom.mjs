@@ -2192,6 +2192,7 @@ await sleep(350); // past the 250 ms debounce
 
 const dlgBtn = (label) =>
   [...document.querySelectorAll('.cf-actions .btn')].find((b) => b.textContent.trim() === label);
+const dlgOpen = () => !!document.querySelector('.cf-prompt');
 const deleteBtn = (tr) =>
   [...tr.querySelectorAll('.row-actions button')].find(
     (b) => b.getAttribute('aria-label') === 'Delete',

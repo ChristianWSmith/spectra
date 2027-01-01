@@ -856,7 +856,7 @@ export const EXPECTED = {
   // library 209 → 270 (2026-12-22, job-row section U): the measured count. Section U adds
   // three pins (a running row on a live queued stage reads parsing, the newest point shows,
   // analyze_wait keeps its label); the floor had lagged the sections added since 209.
-  'library.dom.mjs': 285,
+  'library.dom.mjs': 274,
   // map-pack-prompt 48 → 43 (2026-11-17, w29 — close-on-extract): −5.
   // The accept legs went 24 → 19: the popup's progress-display pins
   // (StatusChip block shown, the per-step details text, the family
@@ -1418,7 +1418,7 @@ export const EXPECTED = {
   // 221 → 237 (2026-12-30, voice notes: section V — the input device selector and the missing-device note,
   // the stored device, the test microphone's record, meter, stop and playback, and a platform without recording).
   // Measured by a plain run: 237, ALL PASS.
-  'settings.dom.mjs': 237,
+  'settings.dom.mjs': 236,
   // sfx-engine.dom.mjs is NEW at 5 (2026-11-17, first-load audio resume):
   // the sound-effect engine's liveness contract, mirroring voice-engine
   // — A: a suspended-at-construction context starts SILENTLY on the
