@@ -35,6 +35,7 @@ import {
   entryLoopSpan,
   entryLoopAround,
   entryLoopSpanAround,
+  clutchLoopSpan,
   LOOP_SECS,
   LAST_TICK,
   expandReplayHash,
@@ -694,4 +695,19 @@ test('Utility library action: after Maps, codicon-cloud, the flash tab by defaul
   assert.equal(labels.indexOf('Utility library'), labels.indexOf('Maps') + 1);
   assert.equal(action.active({ name: 'utilitylibrary' }), true);
   assert.equal(action.active({ name: 'maps' }), false);
+});
+
+// A clutch row's play link: the loop runs LOOP_SECS before the clutch starts to LOOP_SECS after it
+// ends, and the ?loop= the row stamps reads back as that range in the replay.
+test('clutchLoopSpan: start − LOOP_SECS to end + LOOP_SECS, clamped at the demo start, read back by entryLoopRange', () => {
+  const rate = 64;
+  const pad = LOOP_SECS * rate;
+  const clutch = { startTick: 1000, endTick: 2000 };
+  assert.equal(clutchLoopSpan(clutch, rate), `${1000 - pad},${2000 + pad}`);
+  assert.deepEqual(entryLoopRange({ loop: clutchLoopSpan(clutch, rate) }, []), { from: 1000 - pad, to: 2000 + pad });
+  // A clutch starting inside the first 5s of the demo starts the loop at tick 0, never below.
+  assert.equal(clutchLoopSpan({ startTick: 100, endTick: 900 }, rate), `0,${900 + pad}`);
+  // No stored tick rate: no promise, so no loop.
+  assert.equal(clutchLoopSpan(clutch, 0), undefined);
+  assert.equal(clutchLoopSpan(clutch, undefined), undefined);
 });

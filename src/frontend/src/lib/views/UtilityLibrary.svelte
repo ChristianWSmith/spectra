@@ -23,7 +23,7 @@
   import { utilRowCells, utilKindGroup, utilSortValue } from '../utilcells.js';
   import { UTILITY_KINDS } from '../router.js';
   import { scoreline } from '../teams.js';
-  import { copyText } from '../clipboard.js';
+  import CopyButton from '../components/CopyButton.svelte';
   import { pinRowOf, setposCommand } from '../throwfacts.js';
   import { nextSort, sortRows } from '../sortstate.js';
   import { iconURL, mapIconURL } from '../replay/icons.js';
@@ -315,9 +315,6 @@
   const selCmd = $derived(selRow ? setposCommand(selRow.throw?.pos, selRow.throw?.ang) : null);
   // The popup header's values: the row's own cells (utilRowCells), so the header reads the row exactly.
   const selCells = $derived(selRow ? utilRowCells(selRow) : null);
-  function copySelected() {
-    if (selCmd) copyText(selCmd).catch((e) => (error = errText(e)));
-  }
 </script>
 
 <div class="view utility-library-view">
@@ -459,9 +456,7 @@
             <dd class="utility-pin-position">
               <span>{selCells.throwZone}</span>
               {#if selCmd}
-                <button class="btn small ghost" title={S.utility.copySetpos} aria-label={S.utility.copySetpos} onclick={copySelected}>
-                  <span class="codicon codicon-copy" aria-hidden="true"></span>
-                </button>
+                <CopyButton text={selCmd} label={S.utility.copySetpos} doneLabel={S.utility.copiedSetpos} onerror={(e) => (error = errText(e))} />
               {/if}
             </dd>
           </div>

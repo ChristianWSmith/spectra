@@ -856,7 +856,12 @@ export const EXPECTED = {
   // library 209 → 270 (2026-12-22, job-row section U): the measured count. Section U adds
   // three pins (a running row on a live queued stage reads parsing, the newest point shows,
   // analyze_wait keeps its label); the floor had lagged the sections added since 209.
-  'library.dom.mjs': 285,
+  // library 285 → 290 (status column stacked, the reserved width as the
+  // widest line): the Library's cells pin the stacked chip (.chip-stack on
+  // every status cell), the no-wrap detail line, the nowrap short cells
+  // (matchup, size, imported) and the ellipsised team names. Three row
+  // assertions re-pinned in place to the stacked shape, no count change.
+  'library.dom.mjs': 290,
   // map-pack-prompt 48 → 43 (2026-11-17, w29 — close-on-extract): −5.
   // The accept legs went 24 → 19: the popup's progress-display pins
   // (StatusChip block shown, the per-step details text, the family
@@ -1982,6 +1987,9 @@ export const EXPECTED = {
   // icon but still feeds its rest row and flight track, and a decoy with its explosion gets one icon at its rest
   // point with no shots). A plain run measures 44 ok lines, exit 0, no FAIL/UNCAUGHT.
   'utility-replay-audio.dom.mjs': 44,
+  // copy-button.dom.mjs (new, the shared CopyButton the utility row and popup use): the check on a successful copy,
+  // its timer, the refused write reporting the error, and an empty command writing nothing. A plain run measures 9.
+  'copy-button.dom.mjs': 9,
   'tab-resize.dom.mjs': 11, // new (2026-12-22, the top-level match switch: the resize count per switch and the hidden match's inert/aria-hidden)
   // export-video.dom.mjs (new, 2026-12-22, the Export video settings popup): 53 → 60 when the
   // interval became a round range (the whole-match default, the round lists, the round-order

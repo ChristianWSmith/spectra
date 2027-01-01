@@ -183,14 +183,17 @@ const MATCH_ID = 7;
 const WINDOW = utilityThrowWindow(THROW_TICK, DET_TICK, TICK_RATE);
 
 const utilRow = (over) => ({ steamId: THROWER, round: 3, entity: 11, ...over });
+// The rows the sidecar writes name no player for a bounce or a fire cue (attacker ''), so they are
+// built with steamId '' (a bounce ties to the throw by its projectile entity, 11 here).
+const unattributedRow = (over) => ({ steamId: '', round: 3, entity: 11, ...over });
 // The utility sound rows of the thrower's window (their kinds are UTILITY_SOUND_KINDS, any bucket).
 const SOUND_ROWS = [
   utilRow({ tick: 480, kind: 'grenade_throw', bucket: 'throw' }),
   utilRow({ tick: 600, kind: 'grenade', bucket: 'detonation' }),
-  utilRow({ tick: 550, kind: 'grenade_bounce', bucket: 'bounce' }),
-  utilRow({ tick: 620, kind: 'extinguish', bucket: 'fire' }),
-  utilRow({ tick: 630, kind: 'start_failed', bucket: 'throw' }),
-  utilRow({ tick: 640, kind: 'fade_out', bucket: 'fire' }),
+  unattributedRow({ tick: 550, kind: 'grenade_bounce', bucket: 'bounce' }),
+  unattributedRow({ tick: 620, kind: 'extinguish', bucket: '' }),
+  unattributedRow({ tick: 630, kind: 'start_failed', bucket: '' }),
+  unattributedRow({ tick: 640, kind: 'fade_out', bucket: '' }),
 ];
 const EXPECTED_KINDS = ['grenade_throw', 'grenade', 'grenade_bounce', 'extinguish', 'start_failed', 'fade_out'];
 // Rows the popup must NOT feed the sound engine: the thrower's non-utility sounds in the window, a
@@ -203,11 +206,13 @@ const NON_UTILITY_ROWS = [
   utilRow({ tick: 560, kind: 'kill', bucket: 'kill' }),
 ];
 const OTHER_PLAYER_ROW = { steamId: OTHER, round: 3, entity: 12, tick: 560, kind: 'grenade', bucket: 'detonation' };
+// Another projectile's bounce in the window (entity 12, not this throw's): never fed.
+const OTHER_BOUNCE_ROW = unattributedRow({ tick: 570, kind: 'grenade_bounce', bucket: 'bounce', entity: 12 });
 const OUTSIDE_ROWS = [
   utilRow({ tick: WINDOW.from - 1, kind: 'grenade', bucket: 'detonation' }),
-  utilRow({ tick: WINDOW.to + 1, kind: 'extinguish', bucket: 'fire' }),
+  unattributedRow({ tick: WINDOW.to + 1, kind: 'extinguish', bucket: '' }),
 ];
-const WORLD_ROWS = [...SOUND_ROWS, ...NON_UTILITY_ROWS, OTHER_PLAYER_ROW, ...OUTSIDE_ROWS];
+const WORLD_ROWS = [...SOUND_ROWS, ...NON_UTILITY_ROWS, OTHER_PLAYER_ROW, OTHER_BOUNCE_ROW, ...OUTSIDE_ROWS];
 
 const stagesFor = () => ({
   meta: { hasSidecar: true, tickRate: TICK_RATE, players: [{ steamId: OTHER }, { steamId: THROWER }] },
@@ -282,6 +287,7 @@ const NON_UTILITY_KINDS = ['gunshot', 'footstep', 'announcer', 'c4_beep', 'kill'
 check('no gun, footstep, announcer, C4 or kill row reaches the engine',
   !fedRows.some((r) => NON_UTILITY_KINDS.includes(r.kind)));
 check('no other player\'s row reaches the engine', !fedRows.some((r) => r.steamId === OTHER));
+check('no other projectile\'s bounce reaches the engine', !fedRows.some((r) => r.entity === 12));
 check('no row outside the loop window reaches the engine',
   !fedRows.some((r) => r.tick < WINDOW.from || r.tick > WINDOW.to));
 check('the fed rows are the window\'s sound rows from isolateWorld (the same filter)',
