@@ -11,8 +11,9 @@
 // nothing. --run executes the plan (vet + lint + the selected tests) — and
 // nothing at all when the change set is empty: "no changes" is information,
 // not missing information, so a clean tree runs no gate and no test. Only the vet/lint
-// gate and the Go tests take the heavy lock (scripts/heavy-test); the frontend tests
-// and DOM harnesses run unlocked.
+// gate stays unlocked (measured cheap); only the Go runs that load the machine take the
+// heavy lock (scripts/heavy-test, see goLockDecision). The frontend tests and DOM
+// harnesses run unlocked.
 //
 // The two profiles differ in one place only, how much evidence an exclusion
 // needs:
@@ -60,8 +61,8 @@ function sh(cmd, args, opts = {}) {
 
 const git = (repo, args) => sh('git', ['-C', repo, ...args])
 
-// The machine-wide heavy lock (scripts/heavy-test) guards only the phases that
-// load the machine: the vet/lint gate and the Go tests. Frontend node tests, DOM
+// The machine-wide heavy lock (scripts/heavy-test) guards only the Go runs that
+// load the machine (goLockDecision). The vet/lint gate, frontend node tests, DOM
 // harnesses and builds run unlocked. heavy-test passes straight through when the
 // caller already holds the lock (SPECTRA_HEAVY_HELD), so a wrapped `make test-auto-fast`
 // does not deadlock on its own inner steps. Windows has no flock: run unlocked there.
@@ -144,6 +145,8 @@ function isFeTest(rel) {
   return false
 }
 
+// A non-Go file is never a reason to run the Go suite. Its Go tests are the ones
+// that embed it (go list's EmbedFiles) or whose source names it (see readMarkers).
 function classify(rel) {
   if (rel.startsWith(FE_PREFIX)) {
     if (isFeTest(rel)) return { cls: 'fe-test', language: 'fe' }
@@ -154,14 +157,14 @@ function classify(rel) {
     if (rel.endsWith('_test.go')) return { cls: 'go-test', language: 'go' }
     if (rel.endsWith('.go')) return { cls: 'go-source', language: 'go' }
     if (rel === 'src/go.mod' || rel === 'src/go.sum') return { cls: 'go-manifest', language: 'go' }
-    return { cls: 'unmapped', language: null } // Makefile, Taskfile, build/, schema.sql
+    return { cls: 'go-data', language: null } // schema.sql, templates, testdata, build/ config
   }
-  return { cls: 'unmapped', language: null } // docs, scripts, golden, CI, roadmap
+  return { cls: 'other', language: null } // docs, Makefile, golden demos, CI, roadmap
 }
 
-// A changed file Go cannot be scoped from forces the whole Go suite: Go tests
-// read this repo (tree walks, //go:embed, literal paths).
-const forcesFullGo = (c) => c.cls === 'go-manifest' || c.cls === 'unmapped'
+// The changes that need the whole Go suite: a module manifest (dependency
+// versions move every package). Nothing else forces it.
+const forcesFullGo = (c) => c.cls === 'go-manifest'
 
 // ------------------------------------------------------------------- Go ----
 
@@ -191,11 +194,21 @@ function parseGoList(json) {
   const pkgByDir = new Map()
   const reverse = new Map() // dependency -> test packages that depend on it
   const testPkgs = new Set()
+  const depCount = new Map() // package -> transitive dependency count (weight proxy)
+  const embedOwner = new Map() // absolute //go:embed file -> package that embeds it
   for (const o of objs) {
+    // The generated test main (`<pkg>.test`) shares the package's directory; it is
+    // not a package of its own.
+    if (o.ImportPath.endsWith('.test')) continue
     const carries = Boolean(o.ForTest) || (o.TestGoFiles?.length ?? 0) + (o.XTestGoFiles?.length ?? 0) > 0
     if (!o.ForTest && o.Dir) pkgByDir.set(o.Dir, o.ImportPath)
+    const owner = o.ForTest || o.ImportPath
+    for (const f of [...(o.EmbedFiles || []), ...(o.TestEmbedFiles || []), ...(o.XTestEmbedFiles || [])]) {
+      if (o.Dir) embedOwner.set(path.join(o.Dir, f), owner)
+    }
+    depCount.set(owner, Math.max(depCount.get(owner) ?? 0, (o.Deps || []).length))
     if (!carries) continue
-    const target = o.ForTest || o.ImportPath
+    const target = owner
     if (o.TestGoFiles?.length || o.XTestGoFiles?.length) testPkgs.add(target)
     const deps = new Set(o.Deps || [])
     if (o.ForTest) deps.add(o.ForTest)
@@ -204,7 +217,26 @@ function parseGoList(json) {
       reverse.get(d).add(target)
     }
   }
-  return { pkgByDir, reverse, testPkgs }
+  return { pkgByDir, reverse, testPkgs, depCount, embedOwner }
+}
+
+// Weight, measured (warm build cache, `go test -short -run '^$'`, peak RSS of the
+// test build): annotation 154 deps -> 108 MiB, models 96 MiB, metrics 233 deps ->
+// 253 MiB, extract 353 deps -> 343 MiB, store 364 deps -> 373 MiB. The dependency
+// count is the structural proxy the graph has without building; the line sits between
+// the light and the heavy measurements. Demo-reading runs cost more than the build,
+// so a package at or above the line takes the lock even when it is the only one.
+const HEAVY_DEPS = 200
+// A Go run of this many packages is "several heavy packages" and takes the lock too.
+const LOCK_PACKAGES = 3
+
+// The lock guards what loads the machine: the full suite (./...), and a run of
+// several packages or of a heavy one. A small targeted run does not take it.
+function goLockDecision(packages, info) {
+  if (packages.length >= LOCK_PACKAGES) return { locked: true, lockReason: `${packages.length} packages` }
+  const heavy = packages.filter((p) => (info.depCount.get(p) ?? 0) >= HEAVY_DEPS)
+  if (heavy.length > 0) return { locked: true, lockReason: `heavy: ${heavy.join(' ')}` }
+  return { locked: false, lockReason: 'light' }
 }
 
 function goInfo(src) {
@@ -214,7 +246,63 @@ function goInfo(src) {
   if (!fs.existsSync(path.join(src, 'frontend/dist'))) sh('make', ['frontend/dist'], { cwd: src })
   const r = sh('go', ['list', '-json', '-test', './...'], { cwd: src })
   if (r.status !== 0) return null
-  return parseGoList(r.out)
+  const info = parseGoList(r.out)
+  if (info) info.readers = goReaders(src, info.pkgByDir)
+  return info
+}
+
+// A line comment reads nothing: a comment that names AGENTS.md is not a reader.
+// The `//` must start a line or follow whitespace, so `"http://x"` stays code.
+export function codeOnly(text) {
+  return text.replace(/(^|\s)\/\/.*$/gm, '$1')
+}
+
+// Every Go source file under src/ (tests included), with its package: the text a
+// non-Go change can be named in. A package that names a file reads it.
+function goReaders(src, pkgByDir) {
+  const out = []
+  const visit = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, e.name)
+      if (e.isDirectory()) {
+        if (abs !== path.join(src, 'frontend') && !e.name.startsWith('.')) visit(abs)
+      } else if (e.name.endsWith('.go')) {
+        const pkg = packageOf(abs, pkgByDir)
+        if (pkg) out.push({ pkg, text: codeOnly(fs.readFileSync(abs, 'utf8')) })
+      }
+    }
+  }
+  visit(src)
+  return out
+}
+
+// How a Go source names a file, as written in the source: its basename, any
+// path tail of two or more segments, and any directory tail as a glob (`golden/*`,
+// a test that reads every file of the directory). The same rule the
+// frontend edges use, without the bare stem (`AGENTS.` matches prose).
+function readMarkers(rel) {
+  const segs = rel.split('/')
+  const base = segs[segs.length - 1]
+  const out = new Set()
+  if (base.includes('.') && base.length >= MIN_BASENAME) out.add(base)
+  for (let i = 0; i < segs.length - 1; i++) {
+    const tail = segs.slice(i).join('/')
+    if (tail.length >= MIN_PATH_FRAGMENT) out.add(tail)
+    const dir = segs.slice(i, segs.length - 1).join('/')
+    if (dir.length >= MIN_BASENAME) out.add(`${dir}/*`) // a glob over the directory
+  }
+  return [...out]
+}
+
+// The Go packages whose source names this non-Go file. Tests and non-test
+// source both count: a source that opens the file reads it too.
+function readersOf(rel, info) {
+  const markers = readMarkers(rel)
+  const pkgs = new Set()
+  for (const r of info.readers) {
+    if (!pkgs.has(r.pkg) && markers.some((m) => r.text.includes(m))) pkgs.add(r.pkg)
+  }
+  return pkgs
 }
 
 // The package a changed file belongs to: the nearest ancestor directory that
@@ -239,27 +327,44 @@ function packageOf(absFile, pkgByDir) {
 // closure, and it also sees runtime file reads no graph here can.
 function goPlan({ profile, changed, repo, info }) {
   if (changed.length === 0) return { mode: 'none', packages: [], reason: 'no-changes' }
-  if (profile === 'normal') return { mode: 'all', packages: [], reason: 'native-test-cache' }
+  const goCode = changed.some((c) => c.cls === 'go-source' || c.cls === 'go-test')
+  if (profile === 'normal' && goCode) return { mode: 'all', packages: [], reason: 'native-test-cache' }
   if (!info) return { mode: 'all', packages: [], reason: 'go-list-unavailable' }
   if (changed.some(forcesFullGo)) return { mode: 'all', packages: [], reason: 'unscoped-change' }
 
-  const pkgs = new Set()
+  // Go code: its own package. A non-Go file: the package that embeds it, and the
+  // packages whose source names it (these run as themselves, no dependents: the
+  // file is read by those tests and nothing else).
+  const owners = new Set()
+  const readers = new Set()
   for (const c of changed) {
-    if (c.cls !== 'go-source' && c.cls !== 'go-test') continue
-    const pkg = packageOf(path.join(repo, c.path), info.pkgByDir)
-    if (!pkg) return { mode: 'all', packages: [], reason: 'file-outside-any-package' }
-    pkgs.add(pkg)
+    const abs = path.join(repo, c.path)
+    if (c.cls === 'go-source' || c.cls === 'go-test') {
+      const pkg = packageOf(abs, info.pkgByDir)
+      if (!pkg) return { mode: 'all', packages: [], reason: 'file-outside-any-package' }
+      owners.add(pkg)
+    } else if (c.cls === 'go-data' || c.cls === 'other' || c.cls.startsWith('fe-')) {
+      const embed = info.embedOwner.get(abs)
+      if (embed) owners.add(embed)
+      for (const p of readersOf(c.path, info)) readers.add(p)
+    }
   }
-  if (pkgs.size === 0) return { mode: 'all', packages: [], reason: 'no-go-package-affected' }
 
+  // Dependents of Go code (and of embedded data, whose behaviour they consume)
+  // are never skipped; whole packages, no -run filtering.
   const selected = new Set()
-  for (const p of pkgs) {
+  for (const p of owners) {
     selected.add(p)
     for (const dep of info.reverse.get(p) || []) selected.add(dep)
   }
+  for (const p of readers) selected.add(p)
   const packages = [...selected].filter((p) => info.testPkgs.has(p)).sort()
-  if (packages.length === 0) return { mode: 'all', packages: [], reason: 'no-dependent-test-package' }
-  return { mode: 'closure', packages, reason: 'changed-package-plus-dependents' }
+  if (packages.length === 0) {
+    if (goCode) return { mode: 'all', packages: [], reason: 'no-dependent-test-package' }
+    return { mode: 'none', packages: [], reason: 'no-go-reader' }
+  }
+  const reason = goCode || owners.size > 0 ? 'changed-package-plus-dependents' : 'non-go-readers'
+  return { mode: 'closure', packages, reason, ...goLockDecision(packages, info) }
 }
 
 // ------------------------------------------------------------ frontend -----
@@ -316,9 +421,8 @@ function feIndex(frontend) {
 function mentionPredicate(absFile, repo, idx) {
   const rel = posix(path.relative(repo, absFile))
   const base = path.basename(absFile)
-  const stem = base.replace(/\.[^.]+$/, '')
   const segments = rel.split('/')
-  const candidates = [base, `${stem}.`]
+  const candidates = [base] // the bare stem (`AGENTS.`) matches prose, so it is not an edge
   for (let i = 0; i < segments.length; i++) {
     const suffix = segments.slice(i).join('/')
     if (suffix.includes('/')) candidates.push(suffix) // path tail, file included
@@ -553,8 +657,8 @@ function renderPlan(plan, { verbose = false } = {}) {
 
   L.push('')
   if (plan.go.mode === 'none') L.push('go:       nothing')
-  else if (plan.go.mode === 'all') L.push(`go:       full suite (./...) — ${plan.go.reason}`)
-  else L.push(`go:       ${plan.go.packages.length} package(s) — ${plan.go.reason}`)
+  else if (plan.go.mode === 'all') L.push(`go:       full suite (./...) — ${plan.go.reason}; locked`)
+  else L.push(`go:       ${plan.go.packages.length} package(s) — ${plan.go.reason}; ${plan.go.locked ? `locked (${plan.go.lockReason})` : `unlocked (${plan.go.lockReason})`}`)
 
   const fe = plan.frontend
   if (!fe) L.push('frontend: (unavailable)')
@@ -605,8 +709,10 @@ function execute(plan, { repo }) {
   console.log('')
 
   // Gates first, fail-fast, through the Makefile's own recipes (MAKEFLAGS is
-  // cleared so the nested make does not inherit our jobserver).
-  const gate = heavy(repo, 'make', ['vet', 'lint', ...MAKE_ARGS], { cwd: src, env: { ...process.env, MAKEFLAGS: '' } })
+  // cleared so the nested make does not inherit our jobserver). Unlocked: with a
+  // warm cache `make lint` is seconds and a few hundred MiB (measured), so it does
+  // not queue the machine behind a Go run.
+  const gate = sh('make', ['vet', 'lint', ...MAKE_ARGS], { cwd: src, env: { ...process.env, MAKEFLAGS: '' } })
   process.stdout.write(gate.out)
   process.stderr.write(gate.err)
   if (gate.status !== 0) return gate.status
@@ -622,15 +728,16 @@ function execute(plan, { repo }) {
   }
 
   const go = plan.go
-  const goTest = (label, args) => {
+  const goTest = (label, args, locked) => {
     console.log(`\n== ${label}`)
-    const r = heavy(repo, 'go', ['test', '-short', '-timeout', '60m', ...GO_TEST_EXEC, ...args], { cwd: src })
+    const goArgs = ['test', '-short', '-timeout', '60m', ...GO_TEST_EXEC, ...args]
+    const r = locked ? heavy(repo, 'go', goArgs, { cwd: src }) : sh('go', goArgs, { cwd: src })
     process.stdout.write(r.out)
     process.stderr.write(r.err)
     if (r.status !== 0 && status === 0) status = r.status
   }
-  if (go.mode === 'closure') goTest('go tests (affected packages)', go.packages)
-  else if (go.mode === 'all') goTest('go tests (full suite, cache-scoped)', ['./...'])
+  if (go.mode === 'closure') goTest(`go tests (affected packages${go.locked ? ', locked' : ''})`, go.packages, go.locked)
+  else if (go.mode === 'all') goTest('go tests (full suite, cache-scoped, locked)', ['./...'], true)
 
   const fe = plan.frontend
   if (fe && (fe.mode === 'selected' || fe.mode === 'all')) {
