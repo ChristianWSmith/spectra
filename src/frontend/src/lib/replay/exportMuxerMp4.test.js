@@ -221,6 +221,19 @@ test('sequential writes: a write at the expected position is accepted, and one o
   assert.deepEqual(got, [8, 4], 'the refused write reaches no one');
 });
 
+// Positions are plain numbers, so the sequential check holds past 4 GiB: a
+// write that starts where the last ended is accepted at 2**32 and beyond.
+// Synthetic positions only; no gigabytes are written.
+test('sequential writes: positions past 4 GiB are tracked exactly', async () => {
+  const got = [];
+  const start = 2 ** 32 - 4;
+  const writer = createSequentialWritable((d) => got.push(d.length), start).getWriter();
+  await writer.write({ type: 'write', data: new Uint8Array(4), position: start });
+  await writer.write({ type: 'write', data: new Uint8Array(6), position: 2 ** 32 });
+  await assert.rejects(writer.write({ type: 'write', data: new Uint8Array(1), position: 2 ** 32 + 5 }), /not streamable/);
+  assert.deepEqual(got, [4, 6]);
+});
+
 test('MP4 muxer: video chunks and finalize are guarded', async () => {
   const muxer = createMp4Muxer({ video: { width: 640, height: 360 }, onData() {} });
   assert.throws(() => muxer.addAudioChunk(new Uint8Array(4), {}), /no audio track/);

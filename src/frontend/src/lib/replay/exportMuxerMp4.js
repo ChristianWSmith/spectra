@@ -32,11 +32,12 @@ import {
 export const MP4_VIDEO_CODEC = 'avc';
 export const MP4_AUDIO_CODECS = Object.freeze({ aac: 'aac', opus: 'opus' });
 
-// createSequentialWritable(onData) → a WritableStream for StreamTarget. Every
-// write must start where the previous one ended; anything else throws, which
-// mediabunny reports as a failed add/finalize.
-export function createSequentialWritable(onData) {
-  let expectedPos = 0;
+// createSequentialWritable(onData, startPos = 0) → a WritableStream for
+// StreamTarget. Every write must start where the previous one ended; anything
+// else throws, which mediabunny reports as a failed add/finalize. Positions are
+// plain numbers, so the check holds past 4 GiB. startPos exists for the tests.
+export function createSequentialWritable(onData, startPos = 0) {
+  let expectedPos = startPos;
   return new WritableStream({
     write(chunk) {
       if (chunk.type !== 'write') throw new Error(`mp4 writer: unsupported operation ${chunk.type}`);

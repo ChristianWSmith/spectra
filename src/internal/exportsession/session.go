@@ -28,17 +28,19 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/atomicfile"
 	"github.com/ChristianWSmith/spectra/internal/budget"
 )
 
-// Defaults for the caps and the progress cadence. A chunk cap of 8 MiB keeps
-// one request bounded; the session cap is a safety bound, not a target.
+// Defaults for the chunk cap and the progress cadence. A chunk cap of 8 MiB
+// keeps one request bounded. There is no cap on the session's total size: the
+// bytes stream to the temp file as they arrive, so memory does not grow with
+// the output (a 4K60 full match is several gigabytes).
 const (
 	DefaultMaxChunkBytes  = 8 << 20
-	DefaultMaxTotalBytes  = 8 << 30
 	DefaultProgressMinGap = 100 * time.Millisecond
 	// DefaultIdleLease is how long an active session may go without a chunk,
 	// a finish or a start before Busy treats it as abandoned and ends it.
@@ -79,9 +81,10 @@ var ErrOutOfOrder = errors.New("export: chunk out of order")
 // ErrChunkTooLarge is returned for a chunk over the per-chunk cap. Not fatal.
 var ErrChunkTooLarge = errors.New("export: chunk too large")
 
-// ErrSessionTooLarge is returned when a chunk would exceed the session cap.
-// Not fatal: the caller decides whether to finish or cancel.
-var ErrSessionTooLarge = errors.New("export: session exceeds the size cap")
+// ErrDiskFull is returned when the disk holding the temp file, or the
+// destination, has no room left for the write. Fatal: the session fails and its
+// partial file is removed.
+var ErrDiskFull = errors.New("export: the disk is full; free space and export again")
 
 // ErrNoDestination is returned by Finish for an empty destination path.
 var ErrNoDestination = errors.New("export: no destination path")
@@ -130,7 +133,6 @@ type Config struct {
 	Dir            string
 	Budget         *budget.Budget
 	MaxChunkBytes  int
-	MaxTotalBytes  int64
 	ProgressMinGap time.Duration
 	Progress       func(Progress)
 	Now            func() time.Time
@@ -185,9 +187,6 @@ func NewManager(ctx context.Context, cfg Config) (*Manager, error) {
 	}
 	if cfg.MaxChunkBytes <= 0 {
 		cfg.MaxChunkBytes = DefaultMaxChunkBytes
-	}
-	if cfg.MaxTotalBytes <= 0 {
-		cfg.MaxTotalBytes = DefaultMaxTotalBytes
 	}
 	if cfg.ProgressMinGap <= 0 {
 		cfg.ProgressMinGap = DefaultProgressMinGap
@@ -336,12 +335,9 @@ func (m *Manager) Append(id string, index int, data []byte) error {
 	if len(data) > m.cfg.MaxChunkBytes {
 		return ErrChunkTooLarge
 	}
-	if s.bytes+int64(len(data)) > m.cfg.MaxTotalBytes {
-		return ErrSessionTooLarge
-	}
 	if _, err := s.file.Write(data); err != nil {
 		s.terminateLocked(StateFailed)
-		return fmt.Errorf("export: write chunk: %w", err)
+		return writeError("write chunk", err)
 	}
 	s.next++
 	s.chunks++
@@ -468,13 +464,22 @@ func (s *session) awaitActive() error {
 	}
 }
 
+// writeError wraps a failed write as the session's error: a full disk becomes
+// ErrDiskFull, anything else keeps the operation and the OS message.
+func writeError(op string, err error) error {
+	if errors.Is(err, syscall.ENOSPC) {
+		return ErrDiskFull
+	}
+	return fmt.Errorf("export: %s: %w", op, err)
+}
+
 // commitLocked closes the temp file and moves it to dest. Called with s.mu held.
 func (s *session) commitLocked(dest string) error {
 	if err := s.file.Sync(); err != nil {
-		return fmt.Errorf("export: flush: %w", err)
+		return writeError("flush", err)
 	}
 	if err := s.file.Close(); err != nil {
-		return fmt.Errorf("export: close: %w", err)
+		return writeError("close", err)
 	}
 	s.file = nil
 	if err := atomicfile.Rename(s.path, dest); err == nil {
@@ -498,16 +503,16 @@ func copyThenRename(src, dest string) error {
 	if _, err := io.Copy(tmp, in); err != nil {
 		_ = tmp.Close()
 		_ = os.Remove(tmp.Name())
-		return fmt.Errorf("export: copy: %w", err)
+		return writeError("copy", err)
 	}
 	if err := tmp.Sync(); err != nil {
 		_ = tmp.Close()
 		_ = os.Remove(tmp.Name())
-		return fmt.Errorf("export: flush copy: %w", err)
+		return writeError("flush copy", err)
 	}
 	if err := tmp.Close(); err != nil {
 		_ = os.Remove(tmp.Name())
-		return fmt.Errorf("export: close copy: %w", err)
+		return writeError("close copy", err)
 	}
 	if err := atomicfile.Rename(tmp.Name(), dest); err != nil {
 		_ = os.Remove(tmp.Name())
