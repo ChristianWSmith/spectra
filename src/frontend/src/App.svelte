@@ -945,32 +945,35 @@
        ladder there: cover 40 < pill 45 < probe HUD 50 < dialogs 60. -->
   {#if work.visible && !setupActive}
     <div class="wk-pill">
-      {#if work.error}
-        <StatusChip status="failed" />
-        <span class="wk-error" role="alert" title={work.error}>{work.error}</span>
-      {:else}
-        <StatusChip status={work.status} progress={work.progress} stage={work.stage} stageLeft />
-        <span class="wk-label">{S.common.workIndicatorLabel}</span>
-        {#if work.hold > 0}
-          <!-- The free-memory addendum (owner 2026-12-07): shown ONLY
-               while the gate is actually holding a job back — Go's hold
-               count, which a job merely queued for its turn never raises.
-               .note-amber is THE warning-note spelling (no new class),
-               riding its own line inside the pill (.wk-pill wraps). -->
-          <span class="note-amber" title={S.common.workIndicatorHoldTitle}
-            >{S.common.workIndicatorHoldNote}</span
-          >
+      <div class="wk-row">
+        {#if work.error}
+          <StatusChip status="failed" />
+          <span class="wk-error" role="alert" title={work.error}>{work.error}</span>
+        {:else}
+          <StatusChip status={work.status} progress={work.progress} stage={work.stage} stageLeft />
+          <span class="wk-label">{S.common.workIndicatorLabel}</span>
         {/if}
+        <button
+          type="button"
+          class="btn small wk-dismiss"
+          aria-label={S.common.workIndicatorDismissLabel}
+          title={S.common.workIndicatorDismissTitle}
+          onclick={dismissWork}
+        >
+          <span class="codicon codicon-close" aria-hidden="true"></span>
+        </button>
+      </div>
+      {#if !work.error && work.hold > 0}
+        <!-- The free-memory addendum (owner 2026-12-07): shown ONLY
+             while the gate is actually holding a job back — Go's hold
+             count, which a job merely queued for its turn never raises.
+             .note-amber is THE warning-note spelling (no new class), on
+             its own full-width line BELOW the header row, which keeps the
+             chip and the ✕ (top-right) exactly as when there is no note. -->
+        <span class="note-amber" title={S.common.workIndicatorHoldTitle}
+          >{S.common.workIndicatorHoldNote}</span
+        >
       {/if}
-      <button
-        type="button"
-        class="btn small wk-dismiss"
-        aria-label={S.common.workIndicatorDismissLabel}
-        title={S.common.workIndicatorDismissTitle}
-        onclick={dismissWork}
-      >
-        <span class="codicon codicon-close" aria-hidden="true"></span>
-      </button>
     </div>
   {/if}
   <!-- Frame-probe HUD — the ?probe=1 operator readout (frameprobe.js;
