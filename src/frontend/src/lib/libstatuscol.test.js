@@ -40,7 +40,7 @@ test('StatusChip stacked mode is the chip with two lines inside it, not a chip p
   const end = src.indexOf('{:else}\n  <span class="chip status {palette}" title={tip}>');
   assert.ok(start > 0 && end > start, 'the stacked branch is found');
   const branch = src.slice(start, end);
-  assert.match(branch, /<span class="chip status chip-stack \{palette\}" title=\{tip\}>/);
+  assert.match(branch, /class=\{\["chip status chip-stack", palette, \{ 'no-bar': !barShown \}\]\} title=\{tip\}>/);
   assert.match(branch, /<span class="chip-stack-word">\{stackWord\}<\/span>/);
   assert.match(branch, /<span class="chip-stack-bar">/);
   assert.doesNotMatch(branch, /chip-detail/, 'the stacked chip has no detail line below it');
@@ -80,4 +80,22 @@ test('the match table status cell renders a stacked StatusChip in every branch',
   const chips = cell.match(/<StatusChip[\s\S]*?\/>/g) || [];
   assert.equal(chips.length, 4, 'queued/parsing, parsing, failed and ready branches');
   for (const c of chips) assert.match(c, /\bstacked\b/, `StatusChip is stacked: ${c.slice(0, 60)}`);
+});
+
+test('StatusChip stacked: the bar line is rendered only while a bar shows; otherwise the chip is marked no-bar', () => {
+  const src = read('src/lib/components/StatusChip.svelte');
+  assert.match(src, /let barShown = \$derived\(pct != null && status !== 'ready' && status !== 'failed'\);/);
+  const start = src.indexOf('{:else if stacked}');
+  const end = src.indexOf('{:else}\n  <span class="chip status {palette}" title={tip}>');
+  const branch = src.slice(start, end);
+  assert.match(branch, /class=\{\["chip status chip-stack", palette, \{ 'no-bar': !barShown \}\]\} title=\{tip\}>/);
+  assert.match(branch, /\{#if barShown\}\s*<span class="chip-stack-bar">/, 'the bar line is only drawn with a bar');
+});
+
+test('CSS: a no-bar stacked label fills the chip height (two lines) and is centred both ways', () => {
+  const css = read('public/style.css');
+  const label = ruleBody(css, '.chip.chip-stack.no-bar .chip-stack-word');
+  assert.match(label, /height: 2em;/, 'the label is as tall as the two lines a bar state has');
+  assert.match(label, /justify-content: center;/);
+  assert.match(label, /text-align: center;/);
 });
