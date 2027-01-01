@@ -374,11 +374,6 @@ type Match struct {
 	// the demo did not carry the convar: the value is unknown, never a default.
 	MpMaxRounds      *int `json:"mpMaxRounds"`
 	MpStartingLosses *int `json:"mpStartingLosses"`
-	// CopyState is the fs-derived demo-copy state ("copied" | "external" |
-	// "missing" — library.CopyState*). SERVICE-OWNED: the store never
-	// fills it; MatchService.GetMatch stamps it from Importer.CopyState
-	// (see the same field on MatchSummary).
-	CopyState string `json:"copyState"`
 }
 
 // Team is one side's summary for a match (teams table).

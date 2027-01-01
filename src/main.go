@@ -437,7 +437,7 @@ func main() {
 
 	app.RegisterService(application.NewService(&LibraryStatusService{dbPath: data.DBPath()}))
 	app.RegisterService(application.NewService(&LibraryService{st: st, imp: imp, sc: sc, kvs: kvs, app: app, budget: b}))
-	app.RegisterService(application.NewService(&MatchService{st: st, imp: imp}))
+	app.RegisterService(application.NewService(&MatchService{st: st}))
 	analyticsSvc := &AnalyticsService{st: st, app: app, computeLock: computeLock, budget: b,
 		encounters: encbuild.EncounterSource{MatchesDir: data.MatchesDir(), Geometry: renderGeometry.WindowOccluder, MapHash: renderGeometry.ContentHash}}
 	app.RegisterService(application.NewService(analyticsSvc))

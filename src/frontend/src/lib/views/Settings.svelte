@@ -30,8 +30,6 @@
     setMemoryHeadroom,
     getFirstReserve,
     setFirstReserve,
-    freeAllDemoCopies,
-    listJobs,
     onAssetProgress,
     onAssetRun,
     highResRadar,
@@ -797,67 +795,12 @@
     }
   }
 
-  // Settings → Data: refresh keeps info (and the copy count/bytes it
-  // shows) current after a free; jobsPending gates the bulk free so a
-  // sweep can never race an import that is mid-copy (the frontend gate —
-  // re-read right before the dialog, and again after confirming).
-  let dataBusy = $state(false);
-  let dataMsg = $state('');
-  let dataError = $state('');
-  let jobsPending = $state(false);
-
+  // Settings → Data: the info shows the copy count and bytes.
   function refreshDataInfo() {
     error = ''; // clears-on-retry: a fresh read starts with a clean banner
     return getDataInfo()
       .then((d) => (info = d))
       .catch((e) => (error = errText(e)));
-  }
-
-  // Fail CLOSED: when the job list cannot be read, jobsPending stays true (the free stays disabled) and
-  // the error is shown. Returns false on a failed read.
-  async function refreshJobsPending() {
-    try {
-      const jobs = await listJobs();
-      jobsPending = (jobs || []).some((j) => j.status === 'queued' || j.status === 'running');
-      return true;
-    } catch (e) {
-      jobsPending = true;
-      dataError = 'Could not read the import queue, so Free all copies stays off: ' + errText(e);
-      return false;
-    }
-  }
-
-  async function onFreeAllCopies() {
-    dataMsg = '';
-    dataError = '';
-    if (!(await refreshJobsPending())) return;
-    if (jobsPending) {
-      dataError = 'An import is still running — try again once it finishes.';
-      return;
-    }
-    if (!info || info.demoCount === 0) return;
-    const ok = await confirmDlg?.ask({
-      title: 'Free all demo copies?',
-      message:
-        `Removes the ${info.demoCount} demo files (${fmtBytes(info.demoBytes)}) Spectra keeps under ` +
-        `${info.demosDir}. Your matches, sidecars and original files stay untouched — Re-parse ` +
-        'will then need your original file to still exist.',
-      confirmLabel: 'Free all copies',
-      danger: true,
-    });
-    if (!ok) return;
-    dataBusy = true;
-    try {
-      const freed = await freeAllDemoCopies();
-      // The byte figure only when the reply carries one; never "Freed 0 B" for an unknown amount.
-      dataMsg = typeof freed === 'number' ? `Freed ${fmtBytes(freed)}.` : 'Demo copies freed.';
-      await refreshDataInfo();
-      await refreshJobsPending();
-    } catch (e) {
-      dataError = errText(e);
-    } finally {
-      dataBusy = false;
-    }
   }
 
   onMount(() => {
@@ -866,7 +809,6 @@
       .then((v) => (version = v))
       .catch((e) => (error = errText(e)));
     refreshDataInfo();
-    refreshJobsPending();
     refreshMapPacks();
     refreshPlugins();
     // Prefs: the font size re-reconciles against the durable kvstore (the
@@ -1412,28 +1354,7 @@
         <span class="muted"
           >{S.settings.demoCopyHint}</span
         >
-        <button
-          class="btn danger"
-          disabled={dataBusy || jobsPending || info.demoCount === 0}
-          title={jobsPending
-            ? S.settings.freeCopiesBusyTitle
-            : info.demoCount === 0
-              ? S.settings.freeCopiesEmptyTitle
-              : S.settings.freeCopiesTitle}
-          onclick={onFreeAllCopies}
-        >
-          <span class="swap-label">
-            <span class={{ "swap-off": dataBusy }} aria-hidden={dataBusy}><span class="codicon codicon-trash" aria-hidden="true"></span> {S.settings.freeAllCopies}</span>
-            <span class={{ "swap-off": !dataBusy }} aria-hidden={!dataBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.settings.freeing}</span>
-          </span>
-        </button>
       </div>
-      {#if dataMsg}
-        <p class="muted" role="status">{dataMsg}</p>
-      {/if}
-      {#if dataError}
-        <p class="error" role="alert">{dataError}</p>
-      {/if}
     {:else if !error}
       <p class="muted sett-pending" aria-busy="true">…</p>
     {/if}

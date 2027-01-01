@@ -804,7 +804,7 @@ Seams for later work: the playback item reuses `restingRecords` and `noteFrame`.
   built-ins and user components alike. `BUILTIN_HELPERS` (same file) lists each name a
   component may take, with a line on what it is for; an unlisted name is refused.
   The surface has no writes. Stored data changes only through the `spectra` prop
-  (`ReadApi`: `freeDemoCopy`, `saveText`, `saveCanvasPNG`), which a component cannot import.
+  (`ReadApi`: `saveText`, `saveCanvasPNG`), which a component cannot import.
   Built-ins get no other privilege: the untracked-reference check applies to both, and a
   built-in helper module takes from helperdefs.js only the names BUILTIN_HELPERS lists
   (builtinedits.test.js pins it).

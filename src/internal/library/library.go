@@ -626,8 +626,8 @@ func (im *Importer) failNewJob(jobID, matchID int64, msg string) {
 // (store.ErrNotFound passes through); a reprocess job is linked to its
 // match immediately and skips sha256 dedupe.
 //
-// Fail fast when NEITHER file exists (copy evicted AND the source gone —
-// state "missing"): no job is queued and the row never flips to queued,
+// Fail fast when NEITHER file exists (the copy deleted AND the source gone):
+// no job is queued and the row never flips to queued,
 // but the reason still lands in "recent import problems" via failNewJob,
 // so the Library shows why Re-parse refused.
 //
@@ -1157,8 +1157,8 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		// one refresh instead of showing it twice or not at all until parse.
 		im.emitEvent(EventLibraryChanged, LibraryChangedEvent{})
 	} else if im.ManagedDemoPath(sha) == "" {
-		// Reprocess RE-COPY: the match has no managed copy (an evicted one
-		// the user freed, or one whose copy went missing) — make the backup
+		// Reprocess RE-COPY: the match has no managed copy (its file went
+		// missing) — make the backup
 		// this parse needs. The branch condition (no copy exists) is what makes
 		// createdCopy honest: a reprocess reading a pre-existing backup
 		// never enters here, so its failure can't delete the copy that

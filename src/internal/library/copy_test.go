@@ -329,53 +329,6 @@ func TestIsUnder(t *testing.T) {
 	}
 }
 
-// TestCopyStateThreeWay pins the fs-derived demo state
-// (models.MatchSummary.CopyState / models.Match.CopyState): a managed
-// copy wins, else a live stored path, else missing. It is read fresh from
-// the filesystem every time — nothing stored, nothing to go stale.
-func TestCopyStateThreeWay(t *testing.T) {
-	copyDir := t.TempDir()
-	im, _ := newImporterWithCopyDir(t, copyDir)
-	sha := shaOf("state bytes")
-	source := writeDemo(t, "state-source.dem", "state bytes")
-	gone := filepath.Join(t.TempDir(), "deleted.dem") // never written
-
-	// No copy yet: the stored source decides external vs missing.
-	if got := im.CopyState(sha, source); got != CopyStateExternal {
-		t.Errorf("CopyState(no copy, live source) = %q, want %q", got, CopyStateExternal)
-	}
-	if got := im.CopyState(sha, gone); got != CopyStateMissing {
-		t.Errorf("CopyState(no copy, gone source) = %q, want %q", got, CopyStateMissing)
-	}
-	if got := im.CopyState(sha, ""); got != CopyStateMissing {
-		t.Errorf("CopyState(no copy, empty path) = %q, want %q", got, CopyStateMissing)
-	}
-
-	// The copy exists: it wins even though the source is alive too.
-	if _, err := im.copyDemo(source, sha, nil); err != nil {
-		t.Fatalf("copyDemo: %v", err)
-	}
-	if got := im.CopyState(sha, source); got != CopyStateCopied {
-		t.Errorf("CopyState(copy + live source) = %q, want %q", got, CopyStateCopied)
-	}
-	// …and the copy alone (source gone) is still "copied": eviction — not
-	// source loss — is what makes an imported match external/missing.
-	if got := im.CopyState(sha, gone); got != CopyStateCopied {
-		t.Errorf("CopyState(copy, gone source) = %q, want %q", got, CopyStateCopied)
-	}
-
-	// Evict: back to external, and missing once the source is gone too.
-	if removed, err := im.RemoveManagedDemo(sha); err != nil || !removed {
-		t.Fatalf("RemoveManagedDemo = (%v, %v), want (true, nil)", removed, err)
-	}
-	if got := im.CopyState(sha, source); got != CopyStateExternal {
-		t.Errorf("after evict CopyState(live source) = %q, want %q", got, CopyStateExternal)
-	}
-	if got := im.CopyState(sha, gone); got != CopyStateMissing {
-		t.Errorf("after evict CopyState(gone source) = %q, want %q", got, CopyStateMissing)
-	}
-}
-
 // collectProgress records every spectra:job-progress point the importer
 // emits — the observation seam for the copy-stage pins below.
 type progressLog struct {
@@ -424,9 +377,6 @@ func TestFailedImportRemovesCreatedCopy(t *testing.T) {
 		}
 		if len(rows) != 1 || rows[0].Status != models.StatusFailed {
 			t.Errorf("match rows = %+v, want one failed row", rows)
-		}
-		if got := im.CopyState(rows[0].SHA256, rows[0].Path); got != CopyStateExternal {
-			t.Errorf("failed import's CopyState = %q, want %q (source still there)", got, CopyStateExternal)
 		}
 	})
 
@@ -596,13 +546,10 @@ func TestAnalyzeFailureKeepsCopyAndMatch(t *testing.T) {
 		t.Errorf("job error = %q, want the analysis framing", job.Error)
 	}
 	// The match is failed too: a row must not read ready while its analysis is missing …
-	m := waitMatchStatus(t, st, job.MatchID, models.StatusFailed)
+	waitMatchStatus(t, st, job.MatchID, models.StatusFailed)
 	// … and its copy is kept: matchSaved was already true.
 	if names := dirNames(t, copyDir); len(names) != 1 {
 		t.Errorf("managed dir holds %v, want the copy kept", names)
-	}
-	if got := im.CopyState(m.SHA256, m.Path); got != CopyStateCopied {
-		t.Errorf("CopyState after analysis failure = %q, want %q", got, CopyStateCopied)
 	}
 }
 
@@ -693,15 +640,12 @@ func TestReprocessMissingSourceFailsFast(t *testing.T) {
 		t.Fatalf("GetMatch: %v", err)
 	}
 
-	// Evict the copy, then lose the source: state "missing".
+	// Drop the copy, then lose the source: neither file is left.
 	if removed, err := im.RemoveManagedDemo(m.SHA256); err != nil || !removed {
 		t.Fatalf("RemoveManagedDemo = (%v, %v), want (true, nil)", removed, err)
 	}
 	if err := os.Remove(src); err != nil {
 		t.Fatalf("remove source: %v", err)
-	}
-	if got := im.CopyState(m.SHA256, m.Path); got != CopyStateMissing {
-		t.Fatalf("CopyState = %q, want %q", got, CopyStateMissing)
 	}
 
 	jobsBefore := len(mustJobs(t, st))
@@ -827,8 +771,5 @@ func TestReprocessRecopyAndCreatedFlagGuard(t *testing.T) {
 	// waitStatus saw the job half land, so poll for the match half
 	// instead of one-shotting it (a one-shot read races the second
 	// write and sees the stale "parsing").
-	m2 := waitMatchStatus(t, st, imported.MatchID, models.StatusFailed)
-	if got := im.CopyState(m2.SHA256, m2.Path); got != CopyStateCopied {
-		t.Errorf("CopyState after failed reprocess = %q, want %q", got, CopyStateCopied)
-	}
+	waitMatchStatus(t, st, imported.MatchID, models.StatusFailed)
 }

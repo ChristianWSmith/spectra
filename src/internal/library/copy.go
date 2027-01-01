@@ -20,9 +20,8 @@ import (
 // copy is made — concurrent jobs that hash to the SAME sha serialize on
 // the per-sha gate first (shagate.go), so the loser takes the dedupe
 // path instead of racing the rename or the matches insert. The user's
-// original file is only ever read; stored copies are evictable
-// (EvictDemoCopy / CopyState), and a freed match has no copy — Reprocess
-// then reads the stored path.
+// original file is only ever read. A match whose copy is gone (a deleted
+// managed file) reprocesses from the stored path, or re-copies it.
 
 // managedDemoName is the copy's file name for a demo with content hash
 // sha: the source extension is preserved (.dem stays .dem, .dem.zst stays
@@ -75,8 +74,7 @@ func (im *Importer) copyDemo(src, sha string, onProgress func(consumed int64)) (
 }
 
 // ManagedDemoPath returns the path of spectra's own copy of the demo with
-// content hash sha, or "" when there is none (a freed copy: the match
-// then only has the user's original file).
+// content hash sha, or "" when there is none.
 func (im *Importer) ManagedDemoPath(sha string) string {
 	if sha == "" {
 		return ""
@@ -88,43 +86,6 @@ func (im *Importer) ManagedDemoPath(sha string) string {
 		}
 	}
 	return ""
-}
-
-// Copy states a match's demo can be in — the ONLY values
-// models.MatchSummary.CopyState / models.Match.CopyState carry. The state
-// is derived from the filesystem on every read (never stored: no schema
-// column, nothing to go stale), which is why the services stamp it on
-// their bounded reads instead of the store filling it.
-const (
-	// CopyStateCopied: spectra' own copy exists — Reprocess reads it and
-	// the UI may offer "Free copy" (evicting drops the match to
-	// CopyStateExternal, or CopyStateMissing when the source is gone too).
-	CopyStateCopied = "copied"
-	// CopyStateExternal: no copy, but the STORED path still exists — the
-	// user's original file is what Reprocess reads (after "Free copy").
-	CopyStateExternal = "external"
-	// CopyStateMissing: neither the copy nor the stored path exists — the
-	// match data is intact and still viewable, but Reprocess fails fast
-	// with its "Demo file not found" pre-check until a file is restored.
-	CopyStateMissing = "missing"
-)
-
-// CopyState reports which demo file match sha would be read from:
-// CopyStateCopied when spectra' copy exists, else CopyStateExternal when
-// the stored source path is still on disk, else CopyStateMissing. Kept
-// beside ManagedDemoPath on purpose — it is the same lookup plus one
-// stat of the stored path (three stats per row at most; ListMatchesPage
-// annotates ~50 rows with this).
-func (im *Importer) CopyState(sha, storedPath string) string {
-	if im.ManagedDemoPath(sha) != "" {
-		return CopyStateCopied
-	}
-	if storedPath != "" {
-		if fi, err := os.Stat(storedPath); err == nil && !fi.IsDir() {
-			return CopyStateExternal
-		}
-	}
-	return CopyStateMissing
 }
 
 // RemoveManagedDemo deletes spectra's own copy of sha (and its .info
@@ -154,8 +115,8 @@ func (im *Importer) RemoveManagedDemo(sha string) (bool, error) {
 
 // resolveDemoFile picks the file a match's demo is read from: spectra's
 // own copy when one exists (stable — never moved or deleted by the user),
-// else the stored path: a freed match still points at the user's original
-// file, and that path is the source of the Reprocess "Demo file not found"
+// else the stored path: a match whose copy is gone still points at the
+// user's original file, and that path is the source of the Reprocess "Demo file not found"
 // pre-check when neither file is there.
 func (im *Importer) resolveDemoFile(sha, storedPath string) string {
 	if p := im.ManagedDemoPath(sha); p != "" {

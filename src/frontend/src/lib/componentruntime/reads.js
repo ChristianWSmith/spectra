@@ -13,7 +13,6 @@ import {
   getMetricStates,
   getMetricSeries,
   componentQuery,
-  evictDemoCopy,
   getMatch,
   getMatches,
   getScoreboard,
@@ -79,11 +78,10 @@ export const serviceReads = Object.freeze({
   renderReport,
 });
 
-// The component write surface (ReadApi.freeDemoCopy). Kept out of
-// serviceReads and out of the helper registry: only the frame's spectra prop
-// reaches it, and no component can import it.
+// The component write surface. Kept out of serviceReads and out of the helper
+// registry: only the frame's spectra prop reaches it, and no component can
+// import it.
 export const serviceWrites = Object.freeze({
-  freeDemoCopy: (matchId) => evictDemoCopy(matchId),
   cancelUserKindRuns: () => cancelUserKindRuns(),
   saveText: (filename, mime, text) => downloadText(filename, mime, text),
   saveCanvasPNG: (canvas, filename) => downloadCanvasPNG(canvas, filename),

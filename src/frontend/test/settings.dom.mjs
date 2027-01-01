@@ -873,18 +873,6 @@ console.log('H. Settings action buttons (w20 icon-wave: the label keeps its glyp
       upd.textContent.includes('Check for Updates…'),
     upd ? upd.outerHTML.slice(0, 220) : 'missing',
   );
-  // 15 — Data
-  const free = byText('Free all demo copies');
-  check(
-    'Data: Free all demo copies keeps its label + codicon-trash, .btn.danger, its title, disabled on an empty list',
-    !!free &&
-      free.classList.contains('danger') &&
-      free.title === 'No demo copies to free' &&
-      free.disabled &&
-      glyph(free, 'trash') &&
-      free.textContent.includes('Free all demo copies'),
-    free ? `${free.className} · title=${free.title} · disabled=${free.disabled}` : 'missing',
-  );
   // 12 — Import dirs remove row (ICON-ONLY X, neutral: it only drops the folder from the list)
   const dirRow = $('.sett-dir-row')[0];
   const dirRm = dirRow && dirRow.querySelector('button');

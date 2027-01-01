@@ -14,7 +14,6 @@
     deleteMatch,
     matchNotesOnDelete,
     loadUtilityPins,
-    evictDemoCopy,
     reprocess,
     cancelJob,
     getPref,
@@ -222,7 +221,7 @@
     report: (n) => (importNoticeCount = n),
   });
   // The one confirmation modal (ConfirmDialog.svelte) — see onDelete /
-  // onDeleteFile / onFreeCopy for the three prompts this view opens.
+  // onDeleteFile for the prompts this view opens.
   let confirmDlg = $state(null);
 
   // Route-query presets (#/library?map=&player=): (re)apply the deep-link
@@ -874,34 +873,6 @@
     }
   }
 
-  // Free the disk space Spectra's copy of a match's demo uses — the row
-  // action behind copyState 'copied' (fs-derived, so it is only rendered
-  // when a copy actually exists and the row is openable). Only the managed
-  // copy under the app's data dir goes: the match, its sidecars and the
-  // user's original file are untouched, and the row re-derives its state
-  // (external / missing) on the next list load.
-  async function onFreeCopy(m, ev) {
-    ev.stopPropagation();
-    notice = '';
-    // One confirm for one operation: the same copy a component's
-    // spectra.freeDemoCopy asks (strings/library.js), byte count left to
-    // the notice below and the row's own size column.
-    const ok = await confirmDlg?.ask({
-      title: S.library.freeCopyConfirmTitle,
-      message: S.library.freeCopyConfirmMsg,
-      confirmLabel: S.library.freeCopy,
-    });
-    if (!ok) return;
-    try {
-      const freed = await evictDemoCopy(m.id);
-      // The byte figure only when the reply carries one; the row's own size column is not claimed as the amount.
-      notice = typeof freed === 'number' ? `Freed ${fmtBytes(freed)}` : 'Demo copy freed';
-      await refreshList();
-    } catch (e) {
-      error = errText(e);
-    }
-  }
-
   // The pinned throws a match delete also removes, as the first confirm's list: a heading
   // with the count, then one line per pin (at most PIN_LIST_MAX, then "and N more").
   const PIN_LIST_MAX = 6;
@@ -962,23 +933,18 @@
     ) {
       return;
     }
-    // The "also delete the demo file?" prompt only makes sense when there
-    // IS a managed copy to delete (copyState 'copied' — fs-derived at the
-    // last list load): a skip-copied or already-evicted match has none,
-    // and asking to delete a file that isn't ours would be a lie. Only
-    // Spectra's OWN copy is ever removed — the backend reports
-    // removedDemo=false when there is no managed copy, and the user's
-    // original file is never ours to touch.
-    let alsoFile = false;
-    if (m.copyState === 'copied') {
-      alsoFile = !!(await confirmDlg?.ask({
-        title: 'Also delete the demo file?',
-        message:
-          'Deletes Spectra’s own imported copy of the demo from disk. ' +
-          'Your original file is never touched.',
-        confirmLabel: 'Delete demo file',
-      }));
-    }
+    // Spectra keeps a copy of every imported demo, so the "also delete the
+    // demo file?" prompt is asked for every match. Only Spectra's OWN copy is
+    // ever removed — the backend reports removedDemo=false when there is none
+    // (the notice below says so), and the user's original file is never ours
+    // to touch.
+    const alsoFile = !!(await confirmDlg?.ask({
+      title: 'Also delete the demo file?',
+      message:
+        'Deletes Spectra’s own imported copy of the demo from disk. ' +
+        'Your original file is never touched.',
+      confirmLabel: 'Delete demo file',
+    }));
     try {
       const removedDemo = await deleteMatch(m.id, alsoFile);
       // The shared pin set the Utility library follows still names this match's pins: re-read it
@@ -1368,7 +1334,7 @@
                     <span class="codicon codicon-close" aria-hidden="true"></span>
                   </button>
                 {/if}
-                <!-- Re-parse/Free copy/Delete render ONLY while a match row is openable (ready/failed). A
+                <!-- Re-parse/Delete render ONLY while a match row is openable (ready/failed). A
                      job-only row has no match to act on. -->
                 {#if m && isOpenable(m)}
                   <button
@@ -1382,17 +1348,6 @@
                   >
                     <span class="codicon codicon-sync" aria-hidden="true"></span>
                   </button>
-                  <!-- Free copy: rendered only while the fs-derived state says a managed copy exists. -->
-                  {#if m.copyState === 'copied'}
-                    <button
-                      class="btn small"
-                      title={S.library.freeCopyTitle}
-                      aria-label={S.library.freeCopy}
-                      onclick={(e) => onFreeCopy(m, e)}
-                    >
-                      <span class="codicon codicon-trash" aria-hidden="true"></span>
-                    </button>
-                  {/if}
                   <button
                     class="btn small danger"
                     disabled={!isOpenable(m)}

@@ -285,7 +285,7 @@ test('the API surface is exactly the documented set', () => {
   // The owned stored-data reads (getMatch … renderReport) are on the surface beside the metric reads:
   // each is the service read of the same name, owner-checked in readapi.js.
   const owned = ['getMatch', 'getScoreboard', 'getRounds', 'getClutches', 'getKillTags', 'getHeatmap', 'getHeatmapKD', 'getUserHeatmap', 'getUserZoneValues', 'getPlayerRefs', 'getMetricValuesForMatch', 'getMetricComputeState', 'getProfile', 'getProfileClutches', 'getCareerTrend', 'getCareerHeatmap', 'getMapHeatmap', 'getZoneValues', 'getCareerZoneValues', 'getMapZoneValues', 'listMetrics', 'listPlayers', 'listMapNames', 'listReportTemplates', 'renderReport'];
-  assert.deepEqual(Object.keys(api).sort(), ['cancelUserKindRuns', 'freeDemoCopy', 'guard', 'isHuman', 'listedPlayers', 'metric', 'metricsByMatch', 'navigate', 'onMetricDone', 'query', 'saveCanvasPNG', 'saveText', 'state', 'stateful', ...owned].sort());
+  assert.deepEqual(Object.keys(api).sort(), ['cancelUserKindRuns', 'guard', 'isHuman', 'listedPlayers', 'metric', 'metricsByMatch', 'navigate', 'onMetricDone', 'query', 'saveCanvasPNG', 'saveText', 'state', 'stateful', ...owned].sort());
   assert.ok(Object.isFrozen(api));
 });
 
@@ -309,64 +309,8 @@ test('a scoped owned getMetricComputeState reads one unit through the state read
   assert.deepEqual(stateCalls, [['match-state', 5], ['player-state', '7656']]);
 });
 
-// ---- the one write (freeDemoCopy) ------------------------------------------
-// Freeing a copy deletes bytes for good, so the write asks its frame's confirm
-// first: the confirm comes in as a dependency of createReadApi, never as an API
-// key (the surface pin above).
-test('freeDemoCopy asks for confirmation, then calls the wired write with the match id as a number', async () => {
-  const calls = [];
-  const asks = [];
-  const api = createReadApi({
-    reads: {},
-    writes: { freeDemoCopy: async (id) => (calls.push(id), 42) },
-    report: () => {},
-    confirm: async (ask) => (asks.push(ask), true),
-  });
-  assert.equal(await api.freeDemoCopy('7'), 42);
-  assert.deepEqual(calls, [7]);
-  // The ask carries the one confirm copy for this operation (strings/library.js).
-  assert.deepEqual(asks, [
-    { title: S.library.freeCopyConfirmTitle, message: S.library.freeCopyConfirmMsg, confirmLabel: S.library.freeCopy },
-  ]);
-});
-
-// Cancel is not an error: it resolves false and no write ever starts.
-test('freeDemoCopy resolves false and writes nothing when the confirm is declined', async () => {
-  const calls = [];
-  const api = createReadApi({
-    reads: {},
-    writes: { freeDemoCopy: async (id) => (calls.push(id), 42) },
-    report: () => {},
-    confirm: async () => false,
-  });
-  assert.equal(await api.freeDemoCopy(7), false);
-  assert.deepEqual(calls, []);
-});
-
-// Fail closed: a surface that wires the write but no prompt gets a loud refusal,
-// reported into the frame, never a silent free.
-test('freeDemoCopy refuses loudly when no confirm is wired', async () => {
-  const calls = [];
-  const reported = [];
-  const api = createReadApi({
-    reads: {},
-    writes: { freeDemoCopy: async (id) => (calls.push(id), 42) },
-    report: (e) => reported.push(e.message),
-  });
-  await assert.rejects(api.freeDemoCopy(7), { message: S.components.freeCopyConfirmMissing });
-  assert.deepEqual(calls, []);
-  assert.deepEqual(reported, [S.components.freeCopyConfirmMissing]);
-});
-
-// Ordering: the write check runs before the confirm check, so a surface with
-// neither reports the write refusal (no confirm is passed here on purpose).
-test('freeDemoCopy refuses when no write is wired', async () => {
-  const api = createReadApi({ reads: {}, report: () => {} });
-  await assert.rejects(api.freeDemoCopy(7), /cannot change stored data/);
-});
-
 // ---- the component-scoped persistence cell (spectra.state) ------------------
-// The cell comes in as a dependency of createReadApi (the confirm pattern):
+// The cell comes in as a dependency of createReadApi:
 // the frame builds it with the component's identity and its reactive channel;
 // the API guards the call and wraps set with the registry's kind rule.
 function cellHarness() {
@@ -392,11 +336,11 @@ test('state hands back the frame’s cell for (name, initial), reads and writes 
   assert.ok(Object.isFrozen(c), 'the cell a component receives is frozen');
 });
 
-test('state refuses loudly when no cell is wired (the freeDemoCopy/confirm pattern)', () => {
+test('state refuses loudly when no cell is wired', () => {
   const reported = [];
   const api = createReadApi({ reads: {}, report: (e) => reported.push(e.message) });
   assert.throws(() => api.state('filter', ''), { message: S.components.stateUnavailable });
-  // Capability first, as freeDemoCopy checks its write before its confirm:
+  // Capability first:
   // a bad name on a surface with no cell reports the missing cell.
   assert.throws(() => api.state('', ''), { message: S.components.stateUnavailable });
   assert.deepEqual(reported, [S.components.stateUnavailable, S.components.stateUnavailable]);
