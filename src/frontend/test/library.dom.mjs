@@ -40,14 +40,9 @@ import { copyClosure, freshCache } from './copy-closure.mjs';
 // exhausted), and the matchup fallback for nameless rows arrives on the
 // page's `rosters` — the list load never fans out into per-row
 // GetScoreboard calls (the N+1 this pagination replaces).
-// Section I covers the demo-copy actions: a row whose fs-derived
-// copyState says "copied" renders the third "Free copy" action (behind
-// the one ConfirmDialog), a copy-less row keeps exactly the two controls
-// (the same render gate that keeps the parsing/queued action-count pins
-// valid), and the delete flow's "Also delete the demo file?" second
-// confirm is asked ONLY when a managed copy exists. Backend semantics of
-// copyState live in internal/library.CopyState +
-// LibraryService.ListMatchesPage/EvictDemoCopy — this covers the wiring.
+// Section I covers the delete flow's "Also delete the demo file?" second
+// confirm: it is asked for every match (Spectra keeps a copy of each demo),
+// and its answer is the alsoFile flag the backend receives.
 // Section J pins the reserved-width columns (the parse-jitter fix): every
 // volatile column carries its reservation class in the markup (status in
 // both library tables, the synthetic job row's demo name) and
@@ -1277,18 +1272,19 @@ const cancelCalls = () => bindings.calls.filter((c) => c.method === 'CancelJob')
     String(rows.length),
   );
   const tr = rows[1];
-  // Stacked: the chip (and its bar) on the first line, the stage and the
-  // percent centred under it in .chip-detail.
-  const det = tr.querySelector('.chip-detail');
+  // Stacked: the status chip holds two lines: the stage on the first, the bar
+  // and the percent on the second (.chip-stack-word, .chip-stack-bar).
+  const word = tr.querySelector('.chip-stack-word');
+  const pct = tr.querySelector('.chip-stack-bar .chip-pct');
   check(
-    'determinate row reads the percentage in the detail line under the chip',
-    !!det && det.textContent.trim() === 'reading demo · 42%',
-    det ? det.textContent.trim() : 'missing',
+    'determinate row: the stage is the chip\'s first line and the percentage its second',
+    word?.textContent.trim() === 'reading demo' && pct?.textContent.trim() === '42%',
+    `${word?.textContent.trim() ?? 'missing'} / ${pct?.textContent.trim() ?? 'missing'}`,
   );
   check(
-    'the stage text sits under the chip, the chip word above it',
-    tr.querySelector('.chip.status')?.textContent.trim() === 'parsing' && !!det && det.textContent.trim().startsWith('reading demo'),
-    tr.querySelector('.chip.status')?.textContent.trim() ?? 'missing',
+    'the stacked status is one chip, the stage line inside it',
+    !!tr.querySelector('.chip.status.chip-stack') && !!tr.querySelector('.chip.status.chip-stack .chip-stack-word'),
+    tr.querySelector('.chip.status')?.className ?? 'missing',
   );
   const fill = tr.querySelector('.chip-bar-fill');
   check(
@@ -1779,7 +1775,7 @@ await sleep(350); // past the 250 ms debounce
   // the extracted_at gate: old values stay on screen (W/L score,
   // rounds/duration/matchup). Button set RE-PINNED (owner, 2026-11-16):
   // a parsing row renders EXACTLY one button — the live Cancel — and
-  // Re-parse/Delete/Free copy are ABSENT from the DOM, not disabled.
+  // Re-parse/Delete are ABSENT from the DOM, not disabled.
   const prevRowsForFacetRep = rowsForFacet;
   rowsForFacet = (f) =>
     f && f.map === 'reprocessing' ? [reprocessParsingRow] : prevRowsForFacetRep(f);
@@ -1811,11 +1807,11 @@ await sleep(350); // past the 250 ms debounce
       !btns[0].disabled,
     JSON.stringify(btns.map((b) => [b.getAttribute('aria-label'), b.disabled])),
   );
-  const reDet = tr.querySelector('.chip-detail');
+  const rePct = tr.querySelector('.chip-stack-bar .chip-pct');
   check(
     'reprocess row still shows the live parse progress',
-    !!reDet && reDet.textContent.includes('42%'),
-    reDet ? reDet.textContent.trim() : 'missing',
+    !!rePct && rePct.textContent.includes('42%'),
+    rePct ? rePct.textContent.trim() : 'missing',
   );
 }
 
@@ -2163,12 +2159,11 @@ await sleep(350); // past the 250 ms debounce
 }
 
 // ---------------------------------------------------------------------------
-// Section I: the demo-copy actions. The scripted facet carries one ready
-// row WITH a managed copy (copyState 'copied', stamped in production by
-// LibraryService.ListMatchesPage from Importer.CopyState) beside a
-// copy-less ready row, so the render gate, the confirm flow and the
-// delete flow's second prompt can all be pinned against each other.
-console.log('I. Free copy: gated render, confirm flow, delete second-confirm');
+// Section I: the delete flow's file prompt. Every match asks "Also delete
+// the demo file?" after the data confirm; Delete demo file passes
+// alsoFile=true, Cancel keeps the file (alsoFile=false) and still deletes
+// the match's data.
+console.log('I. delete flow: the data confirm, then the demo-file confirm');
 
 const copiedRow = {
   id: 4,
@@ -2185,11 +2180,9 @@ const copiedRow = {
   extractedAt: '2026-01-03T00:00:00Z',
   status: 'ready',
   error: '',
-  copyState: 'copied',
 };
 const prevRowsForFacetI = rowsForFacet;
-rowsForFacet = (f) => (f && f.map === 'freecopy' ? [copiedRow, row] : prevRowsForFacetI(f));
-bindings.handlers.EvictDemoCopy = (id) => (id === 4 ? copiedRow.size : 0);
+rowsForFacet = (f) => (f && f.map === 'deleteflow' ? [copiedRow, row] : prevRowsForFacetI(f));
 globalThis.__deleted = [];
 // The delete confirm names the match's notes: this match has two, and no other copy keeps them.
 bindings.handlers.MatchNotesOnDelete = (id) => (id === 4 ? { records: 2, kept: false } : { records: 0, kept: false });
@@ -2198,107 +2191,20 @@ bindings.handlers.DeleteMatch = (id, also) => {
   return also;
 };
 
-type(mapInput(), 'freecopy');
+type(mapInput(), 'deleteflow');
 await sleep(350); // past the 250 ms debounce
 
 const dlgBtn = (label) =>
   [...document.querySelectorAll('.cf-actions .btn')].find((b) => b.textContent.trim() === label);
 const dlgOpen = () => !!document.querySelector('.cf-prompt');
-const freeCopyBtn = (tr) =>
-  [...tr.querySelectorAll('.row-actions button')].find(
-    (b) => b.getAttribute('aria-label') === 'Free copy',
-  );
 const deleteBtn = (tr) =>
   [...tr.querySelectorAll('.row-actions button')].find(
     (b) => b.getAttribute('aria-label') === 'Delete',
   );
-const roleStatus = () =>
-  [...document.querySelectorAll('[role="status"]')].map((e) => e.textContent).join(' | ');
 
 {
-  const rows = windowRows();
-  check('copy facet renders two ready rows', rows.length === 2, String(rows.length));
-  const copiedBtns = [...rows[0].querySelectorAll('.row-actions button')];
-  // Re-pinned to aria-label 2026-11-16 (library-buttons): icon-only row
-  // buttons — the order pin reads the labels' order, unchanged.
-  check(
-    'copied row renders Free copy between Re-parse and Delete',
-    copiedBtns.map((b) => b.getAttribute('aria-label')).join(',') === 'Re-parse,Free copy,Delete',
-    JSON.stringify(copiedBtns.map((b) => b.getAttribute('aria-label'))),
-  );
-  const plainBtns = [...rows[1].querySelectorAll('.row-actions button')];
-  check(
-    'a row with no copy keeps exactly Re-parse + Delete (render gate)',
-    plainBtns.map((b) => b.getAttribute('aria-label')).join(',') === 'Re-parse,Delete',
-    JSON.stringify(plainBtns.map((b) => b.getAttribute('aria-label'))),
-  );
-
-  // N9 (library-buttons wave, 2026-11-16): the destructive FAMILY pin —
-  // the criterion is "is this action destructive", never "is it in this
-  // view". Delete (the match's data) and Delete from disk carry the
-  // `danger` class (whose rule now paints --danger at REST, not only on
-  // hover) plus the trash glyph; Free copy deletes Spectra's managed copy,
-  // which may be the only one left, so it takes the (red) trash glyph;
-  // Re-parse is mutating-but-safe and stays neutral.
-  check(
-    'destructive family: Delete = danger + trash glyph, Free copy = trash, Re-parse neutral',
-    copiedBtns.some((b) => b.classList.contains('danger') && !!b.querySelector('.codicon-trash')) &&
-      copiedBtns.some(
-        (b) => !b.classList.contains('danger') && !!b.querySelector('.codicon-trash'),
-      ) &&
-      plainBtns[1].classList.contains('danger') &&
-      !!plainBtns[1].querySelector('.codicon-trash') &&
-      !plainBtns[0].classList.contains('danger') &&
-      !!plainBtns[0].querySelector('.codicon-sync'),
-    JSON.stringify(copiedBtns.map((b) => [b.getAttribute('aria-label'), b.className])),
-  );
-
-  // Cancel is a cancel: the confirm dialog resolves false, nothing hits
-  // the backend.
-  const before = bindings.callCount('EvictDemoCopy');
-  click(freeCopyBtn(rows[0]));
-  await sleep(40);
-  check(
-    'free-copy confirm opens and names the copy',
-    dlgOpen() &&
-      document.body.textContent.includes('Free Spectra’s copy of the demo?') &&
-      document.body.textContent.includes('Deletes Spectra’s copy. Your original file and match data stay.'),
-    document.querySelector('.cf-prompt')?.textContent.replace(/\s+/g, ' ').slice(0, 120) ?? '',
-  );
-  click(dlgBtn('Cancel'));
-  await sleep(40);
-  check('dialog dismissed after cancel', !dlgOpen());
-  check(
-    'cancelled free copies nothing',
-    bindings.callCount('EvictDemoCopy') === before,
-    String(bindings.callCount('EvictDemoCopy')),
-  );
-
-  // Confirm → one EvictDemoCopy with the row id, then the freed-bytes
-  // notice (fmtBytes of what the backend reported).
-  click(freeCopyBtn(windowRows()[0]));
-  await sleep(40);
-  click(dlgBtn('Free copy'));
-  await sleep(150);
-  const evictCalls = bindings.calls.filter((c) => c.method === 'EvictDemoCopy');
-  check(
-    'confirmed free → ONE EvictDemoCopy carrying the row id',
-    evictCalls.length === before + 1 && evictCalls.at(-1).args[0] === 4,
-    JSON.stringify(evictCalls.map((c) => c.args)),
-  );
-  check(
-    'notice reports the freed size',
-    roleStatus().includes('Freed 214.0 MB'),
-    roleStatus(),
-  );
-  check('dialog closed after confirming', !dlgOpen());
-}
-
-{
-  // Delete flow: the copied row asks BOTH confirms (data, then the file
-  // we own) and passes alsoFile=true; the copy-less row asks only the
-  // data confirm — there is no file of ours to delete, so the second
-  // prompt would be a lie.
+  // Delete flow: the data confirm first, then the demo-file confirm; the
+  // file answer is the alsoFile flag DeleteMatch receives.
   const rows = windowRows();
   // Scan trigger (c) (owner ruling 2026-11-18): match deletion is one
   // of the THREE scan triggers — deleting a match brings its demo back
@@ -2318,13 +2224,13 @@ const roleStatus = () =>
   click(dlgBtn('Delete'));
   await sleep(40);
   check(
-    'copied row then asks about the demo file',
+    'then asks about the demo file',
     document.body.textContent.includes('Also delete the demo file?'),
   );
   click(dlgBtn('Delete demo file'));
   await sleep(250); // delete + jobs/list/dir refetches
   check(
-    'copied row delete passed alsoFile=true',
+    'delete with the file answer passed alsoFile=true',
     globalThis.__deleted.length === 1 &&
       globalThis.__deleted[0][0] === 4 &&
       globalThis.__deleted[0][1] === true,
@@ -2341,15 +2247,12 @@ const roleStatus = () =>
 
   click(deleteBtn(windowRows()[1]));
   await sleep(40);
-  check(
-    'no-copy row asks only the data confirm',
-    document.body.textContent.includes('Delete this match’s data?') &&
-      !document.body.textContent.includes('Also delete the demo file?'),
-  );
   click(dlgBtn('Delete'));
+  await sleep(40);
+  click(dlgBtn('Cancel'));
   await sleep(250);
   check(
-    'no-copy row delete passed alsoFile=false (second confirm skipped)',
+    'cancelling the file prompt still deletes the data, with alsoFile=false',
     globalThis.__deleted.length === 2 &&
       globalThis.__deleted[1][0] === 1 &&
       globalThis.__deleted[1][1] === false,
@@ -2528,13 +2431,12 @@ const ruleBody = (sel) => {
   // The stylesheet side of the same pins.
   const st = ruleBody('.view .data-table .lib-status-col');
   check(
-    'status column rule carries a reserved min-width (the stacked width, max() of the two lines)',
-    !!st && /min-width:\s*max\(/.test(st),
+    'status column rule reserves the chip width plus the cell padding (one fixed width)',
+    !!st && /min-width:\s*calc\(7\.75rem \+ 12px\)/.test(st),
     st ? st.trim() : 'rule .view .data-table .lib-status-col not found',
   );
-  // Stacked mode (StatusChip stacked): every status cell renders the chip
-  // on its first line and the stage/percent in .chip-stack's detail, which
-  // never wraps (the reservation is one line wide). The Library's chips are
+  // Stacked mode (StatusChip stacked): every status cell renders the status
+  // chip (.chip-stack) whose two lines never wrap (the chip has one width). The Library's chips are
   // all stacked, so every row's status cell carries .chip-stack.
   check(
     'every match-table status cell renders the stacked chip',
@@ -2545,11 +2447,11 @@ const ruleBody = (sel) => {
     'every import-dir row carries a status cell (the plain chip, unstacked)',
     dRows.length > 0 && dRows.every((tr) => tr.children[4].querySelector('.chip')),
   );
-  const stackDetail = ruleBody('.chip-stack .chip-detail');
+  const stackWord = ruleBody('.chip-stack-word {');
   check(
-    'the stacked detail line does not wrap',
-    !!stackDetail && /white-space:\s*nowrap/.test(stackDetail),
-    stackDetail ? stackDetail.trim() : 'rule .chip-stack .chip-detail not found',
+    'the stacked first line does not wrap',
+    !!stackWord && /white-space:\s*nowrap/.test(stackWord),
+    stackWord ? stackWord.trim() : 'rule .chip-stack-word not found',
   );
   // Matchup, size and imported date never wrap at the default window: the
   // short cells are nowrap outright, and each team name in the matchup is
@@ -3835,7 +3737,7 @@ console.log('U. job row: status follows the live stage, the newest point shows, 
   await sleep(30);
   fire('spectra:job-progress', { jobId: 94, stage: 'copy', progress: 0.3, stagePoint: 0.7, matchId: 0 });
   await sleep(40);
-  check('the newest point shows: 70% after 20% on the same stage', uRows()[0]?.querySelector('.chip-detail')?.textContent.includes('70%') && !uRows()[0]?.querySelector('.chip-pct'), uChip());
+  check('the newest point shows: 70% after 20% on the same stage', uRows()[0]?.querySelector('.chip-stack-bar .chip-pct')?.textContent.includes('70%'), uChip());
 
   // analyze_wait has no bar of its own in the list: its label holds at a zero point.
   fire('spectra:job-progress', { jobId: 94, stage: 'analyze_wait', progress: 0.9, stagePoint: 0, matchId: 0 });

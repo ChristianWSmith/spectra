@@ -33,8 +33,8 @@ const DRAINER_FETCHES = ['runAndRecord'];
 // purpose; a new binding call in an export that is neither a route nor listed
 // here fails the guard.
 const ACTIONS = [
-  'importDialog', 'importPaths', 'cancelJob', 'cancelUserKindRuns', 'reprocess', 'deleteMatch', 'evictDemoCopy',
-  'setDemoDirs', 'resetDemoDirs', 'chooseDemoDir', 'setDemoCopyOnImport', 'setParallelWork',
+  'importDialog', 'importPaths', 'cancelJob', 'cancelUserKindRuns', 'reprocess', 'deleteMatch',
+  'setDemoDirs', 'resetDemoDirs', 'chooseDemoDir', 'setParallelWork',
   'setMemoryHeadroom', 'setFirstReserve',
   // The CS2 data archive: an export and an import are runs (a file written, the data folder changed), and
   // the file dialogs and the default file name are live answers, not database reads.
@@ -58,7 +58,7 @@ const ACTIONS = [
   // Two-window export bridge: opens and closes the export window, arms the main-window close guard,
   // and passes job snapshots and cancel requests through the Go relay. Not a database read.
   'exportWindowIO',
-  'deleteDemoFile', 'freeAllDemoCopies', 'setAnalysisConfig', 'recomputeAll',
+  'deleteDemoFile', 'setAnalysisConfig', 'recomputeAll',
   'checkForUpdateNow', 'installUpdate', 'cancelUpdate', 'restartForUpdate', 'skipUpdateVersion', 'saveMetric', 'deleteMetric',
   'setMetricEnabled', 'saveBuiltinMetric', 'restoreBuiltinMetric', 'cancelMetric',
   'saveComponent', 'deleteComponent', 'saveBuiltinOverride', 'deleteBuiltinOverride',

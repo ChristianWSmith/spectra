@@ -114,14 +114,9 @@ it has a different name or was downloaded again.
 
 # Your files
 
-Spectra never changes or deletes your original demo files. Its own copy is what it can remove.
+Spectra never changes or deletes your original demo files. Its own copy is what it can remove, when you delete a match.
 
-- By default Spectra keeps a copy of every imported demo, so **Re-parse** still works if your original moves or
-  is deleted. You can turn this off in **Settings → Import dirs** with **Copy demos into Spectra's data folder**.
-  With it off, Re-parse needs your original file to still be there.
-- **Free copy** on a Library row asks first, then deletes that match's copy. The match keeps its data and its replay.
-- **Settings → Data → Free all demo copies** deletes every copy. It asks first and reports the space freed. It is
-  unavailable while an import is running. Matches keep their data, and Re-parse then needs your originals.
+- Spectra keeps a copy of every imported demo, so **Re-parse** still works if your original moves or is deleted.
 - Each file in the **Demos from your import dirs** panel also has **Delete from disk**. It asks first and
   deletes that one file.`,
   },
@@ -163,9 +158,8 @@ progress bar and the current step. Each row offers the actions that fit its stat
 - **Cancel** or **Remove**, while an import or re-parse is running.
 - **Re-parse** reads the demo again, from Spectra's copy if it has one, or from your original file if not. Use it
   when a match has no replay data.
-- **Free copy**, when Spectra has a copy of the demo, deletes that copy after you confirm.
 - **Delete** removes the match's data after you confirm. The confirm also lists any pinned throws from the match, which
-  are deleted with it. The confirm also says how many notes the match has: they are deleted with it, unless another copy of the same demo still holds them (then they stay with that copy). If Spectra has a copy of the demo, a second prompt offers to delete that copy as well. Your
+  are deleted with it. The confirm also says how many notes the match has: they are deleted with it, unless another copy of the same demo still holds them (then they stay with that copy). A second prompt offers to delete Spectra's copy of the demo as well. Your
   original file is never touched.`,
   },
   {
@@ -766,8 +760,8 @@ export const settingsSections = [
   {
     id: 'settings-data',
     title: 'Data and imports',
-    blocks: `- **Import dirs** — **Add folder…**, **Remove** for each folder, and **Reset to defaults**. The **Copy demos into Spectra's data folder** switch is on by default. See **Importing demos**.
-- **Data** — where Spectra keeps your database, matches and demo copies, with the number and size of the copies, the parser version, and **Free all demo copies**. See **Importing demos**.
+    blocks: `- **Import dirs** — **Add folder…**, **Remove** for each folder, and **Reset to defaults**. See **Importing demos**.
+- **Data** — where Spectra keeps your database, matches and demo copies, with the number and size of the copies, the parser version. See **Importing demos**.
 - **Background work** — **Parallel work** sets how many heavy tasks run at once. **Memory headroom** holds new tasks back while the memory left free, after what the running tasks still need, is below the amount you set, and the background-work indicator says so. **First-job reserve** is the extra free memory a map drawing needs on top of the headroom before it starts beside another one, and the amount the low-memory warning checks before a run. Until a drawing has been measured since Spectra started, this figure is used; after that, its real growth is. 0 means no extra reserve. With Memory headroom at 0 the whole memory check is off, this reserve included. Rule re-runs run one at a time in the background; only a re-run that rebuilds visibility shows in the indicator and uses these slots.
 - **CS2 data** — shows the status of the CS2 data: **Ready**, **Missing**, or **Reading…**, and your CS2 install. **Open CS2 data** opens the CS2 data window, which has the tabs **CS2 data** (the maps Spectra reads, **Maps: N selected**, **Choose folder…** for your install, **Read CS2 data** and the list of each map and step with its progress) and **High-res radars** (the renders). You can close the window when no read runs. Re-run the read after a CS2 update.`,
   },
@@ -1270,7 +1264,7 @@ A click on any region lists its kills and its deaths, each row naming its end.
 
 Chips are lowercase, because the global \`chip\` class sets it. Two things keep their capitals: T and CT (the side chips), and player and team names, which match their source. Those chips add the \`keep-case\` class. Plugin components get both through the same classes.
 
-Other helpers: \`spectra.openMatch(matchId)\` and \`spectra.openPlayer(steamId)\` open a match or a player's profile. \`spectra.fmtDate(d)\` and \`spectra.fmtDuration(seconds)\` format a timestamp and a span. \`spectra.onMetricDone(callback)\` runs the callback each time a metric finishes, and returns an unsubscribe function. \`spectra.saveText(filename, mime, text)\` and \`spectra.saveCanvasPNG(canvas, filename)\` save through the native save dialog, and resolve to an empty string when the user cancels. \`spectra.freeDemoCopy(matchId)\` frees Spectra's own copy of a match's demo after asking for confirmation, the one write a component can make; it resolves false if you cancel.
+Other helpers: \`spectra.openMatch(matchId)\` and \`spectra.openPlayer(steamId)\` open a match or a player's profile. \`spectra.fmtDate(d)\` and \`spectra.fmtDuration(seconds)\` format a timestamp and a span. \`spectra.onMetricDone(callback)\` runs the callback each time a metric finishes, and returns an unsubscribe function. \`spectra.saveText(filename, mime, text)\` and \`spectra.saveCanvasPNG(canvas, filename)\` save through the native save dialog, and resolve to an empty string when the user cancels.
 
 # Imports
 
