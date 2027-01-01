@@ -79,14 +79,16 @@ test('isolateWorld: the utility sound rows keep the throw, detonation, flash, bo
     rows: [
       { steamId: 'T', tick: 490, bucket: 'throw', kind: 'grenade_throw', weapon: 'Flashbang', entity: 7 },
       { steamId: 'T', tick: 500, bucket: 'flash', kind: 'grenade', weapon: 'Flashbang', entity: 7 },
-      { steamId: 'T', tick: 510, bucket: 'bounce', kind: 'grenade_bounce', weapon: 'HE Grenade', entity: 8 },
+      // a bounce names no player (attacker ''): its projectile entity ties it to the throw
+      { steamId: '', tick: 510, bucket: 'bounce', kind: 'grenade_bounce', weapon: 'HE Grenade', entity: 8 },
       { steamId: 'T', tick: 520, bucket: 'detonation', kind: 'grenade', weapon: 'HE Grenade', entity: 8 },
-      { steamId: 'T', tick: 525, bucket: '', kind: 'extinguish', entity: 9 },
-      { steamId: 'T', tick: 526, bucket: '', kind: 'fade_out', entity: 9 },
-      { steamId: 'T', tick: 527, bucket: '', kind: 'start_failed', weapon: 'Molotov', entity: 9 },
-      // outside the window, another player's, and a non-utility kind: never a utility sound row
-      { steamId: 'T', tick: 900, bucket: 'bounce', kind: 'grenade_bounce', weapon: 'HE Grenade', entity: 10 },
-      { steamId: 'X', tick: 505, bucket: 'bounce', kind: 'grenade_bounce', weapon: 'HE Grenade', entity: 11 },
+      // fire cues name no player and no entity the rows keep: the window is their link
+      { steamId: '', tick: 525, bucket: '', kind: 'extinguish', entity: 9 },
+      { steamId: '', tick: 526, bucket: '', kind: 'fade_out', entity: 9 },
+      { steamId: '', tick: 527, bucket: '', kind: 'start_failed', weapon: 'Molotov', entity: 9 },
+      // outside the window, another projectile's bounce, and a non-utility kind: never a utility sound row
+      { steamId: '', tick: 900, bucket: 'bounce', kind: 'grenade_bounce', weapon: 'HE Grenade', entity: 10 },
+      { steamId: '', tick: 505, bucket: 'bounce', kind: 'grenade_bounce', weapon: 'HE Grenade', entity: 11 },
       { steamId: 'T', tick: 506, bucket: 'kill', kind: 'kill', entity: 12 },
       { steamId: 'T', tick: 507, bucket: 'explode', kind: 'bomb_explode', entity: 13 },
     ],
@@ -104,7 +106,8 @@ test('isolateWorld: the utility sound rows keep the throw, detonation, flash, bo
   // The sound rows keep every utility sound kind of this throw, in the window, and nothing else.
   assert.deepEqual(w.soundRows.map((r) => r.kind),
     ['grenade_throw', 'grenade', 'grenade_bounce', 'grenade', 'extinguish', 'fade_out', 'start_failed']);
-  assert.ok(w.soundRows.every((r) => r.steamId === 'T' && r.tick >= 400 && r.tick <= 600));
+  assert.ok(w.soundRows.every((r) => r.tick >= 400 && r.tick <= 600));
+  assert.ok(!w.soundRows.some((r) => r.entity === 11), 'another projectile\'s bounce is not this throw\'s');
 });
 
 test('isolateWorld keeps this throw\'s fire and smoke cells and drops every other entity\'s', () => {
