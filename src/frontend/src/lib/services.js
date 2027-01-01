@@ -1943,10 +1943,14 @@ export function tileDetailNote(mapName, resolution) {
 export function extractedMaps() {
   return metricValues.readRecordIn('library', 'ExtractedMaps', {}, () => MapPackService.ExtractedMaps());
 }
-// renderMaps renders the named maps in high-res (one call per map from the render queue). Its answer is
-// {error, run}: error is the refusal or failure text ('' on success), run the final snapshot of the run.
+// renderMaps renders the named maps in high-res (one call for the whole batch from the render queue). Its
+// answer is {error, run}: error is the refusal or failure text ('' on success), run the final snapshot of the run.
 export function renderMaps(cs2Dir, names) {
   return runWork('assets', MapPackService.RenderMaps(cs2Dir || '', names || []));
+}
+// cancelRenderMap takes a map of the render run out of it while it waits to draw: true when the backend took it out.
+export function cancelRenderMap(name) {
+  return MapPackService.CancelRenderMap(name);
 }
 // highResRadar / setHighResRadar: the Appearance setting. On (the default) shows a map's high-res render
 // where one exists; Off shows the game's own radar everywhere. Renders are kept either way.

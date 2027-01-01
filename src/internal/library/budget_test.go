@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
-// TestBudgetSerializesParsesAtOne: with Options.Budget = budget.New(1)
+// TestBudgetSerializesParsesAtOne: with Options.Budget = budgettest.New(1)
 // and the concurrency seam at 2 (the admission semaphore WOULD overlap
 // two parses — TestParseConcurrency pins that without a budget), the
 // machine token is the binding bound: the second claimed job parks
@@ -32,7 +32,7 @@ import (
 // impossible, and the post-release arrival proves the run wasn't
 // stranded.
 func TestBudgetSerializesParsesAtOne(t *testing.T) {
-	b := budget.New(1)
+	b := budgettest.New(1)
 	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	entered := make(chan struct{}, 4)
 	block := make(chan struct{})
@@ -117,7 +117,7 @@ func TestBudgetSerializesParsesAtOne(t *testing.T) {
 // in the correct order the job never touches the lock before its
 // token, so TryLock cannot flake.
 func TestTokenWaitPrecedesComputeLock(t *testing.T) {
-	b := budget.New(1)
+	b := budgettest.New(1)
 	b.SetHeadroom(0)                      // hermetic: the real free-memory gate must not decide these tests
 	hold, _ := b.Acquire(nil, "test", "") // the machine's only token is out
 	defer hold.Release()
@@ -145,7 +145,7 @@ func TestTokenWaitPrecedesComputeLock(t *testing.T) {
 // Shutdown must return without the token ever being released, and the
 // job must land terminal (cancelled), never stranded running.
 func TestShutdownUnblocksTokenWaiter(t *testing.T) {
-	b := budget.New(1)
+	b := budgettest.New(1)
 	b.SetHeadroom(0)                      // hermetic: the real free-memory gate must not decide these tests
 	hold, _ := b.Acquire(nil, "test", "") // the pool's only token held by "another subsystem"
 	defer hold.Release()
@@ -178,7 +178,7 @@ func TestShutdownUnblocksTokenWaiter(t *testing.T) {
 // second one (a second acquire on a budget of one parks forever). The job must
 // finish with the encounter stamp current and the token returned to the pool.
 func TestImportWithBudgetOneCompletesEncounterBuild(t *testing.T) {
-	b := budget.New(1)
+	b := budgettest.New(1)
 	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	im, st := newTestImporterWith(t, Options{
 		Parse:       fakeParse,
@@ -271,7 +271,7 @@ func TestAnalyzeProgressThrottled(t *testing.T) {
 // running-cancel path, not Shutdown) ends it cancelled, and the aborted wait
 // takes no token: after the held token is released, a fresh Acquire grants.
 func TestCancelUnblocksTokenWaiter(t *testing.T) {
-	b := budget.New(1)
+	b := budgettest.New(1)
 	b.SetHeadroom(0)                      // hermetic: the real free-memory gate must not decide these tests
 	hold, _ := b.Acquire(nil, "test", "") // the pool's only token is held by "another subsystem"
 	im, st := newTestImporterWith(t, Options{

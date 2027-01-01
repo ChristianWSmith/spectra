@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 	"github.com/ChristianWSmith/spectra/internal/radartiles"
 )
 
@@ -43,7 +44,7 @@ func TestRadarFactorIsTheSmallestPowerForFhd(t *testing.T) {
 // TestReadMapTakesOnlyAnOrdinaryToken pins the memory rule of the read: a radar map job takes an ordinary
 // work token and no heavy slot, and gives the token back.
 func TestReadMapTakesOnlyAnOrdinaryToken(t *testing.T) {
-	b := budget.New(1)
+	b := budgettest.New(1)
 	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	c := extractConfig{budget: b}
 	release, _ := c.takeMapToken()

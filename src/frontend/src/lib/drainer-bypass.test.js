@@ -66,7 +66,7 @@ const ACTIONS = [
   'setPlacements', 'resetPlacements', 'saveQuery', 'updateQuery', 'deleteQuery',
   'deleteQueryHistory', 'clearQueryHistory', 'recordHistory', 'cancelQuery', 'installPlugin', 'setPluginEnabled', 'removePlugin',
   'saveReportTemplate', 'deleteReportTemplate', 'saveBuiltinReport', 'restoreBuiltinReport',
-  'setCS2Dir', 'chooseCS2Dir', 'extractAll', 'setMapsSelected', 'setTileDetail', 'renderMaps', 'setHighResRadar', 'pinUtility', 'unpinUtility',
+  'setCS2Dir', 'chooseCS2Dir', 'extractAll', 'setMapsSelected', 'setTileDetail', 'renderMaps', 'cancelRenderMap', 'setHighResRadar', 'pinUtility', 'unpinUtility',
   'choosePluginFile', 'recordPluginRefs', 'saveFile', 'writeFile', 'saveExport', 'setPref',
   'deletePref',
   // The notes (annotation records) and the annotator identity: read and written straight from the

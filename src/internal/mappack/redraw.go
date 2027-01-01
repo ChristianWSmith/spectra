@@ -84,8 +84,21 @@ func RenderTiles(cs2Dir, root string, maps []string, upp float64, opts ...Extrac
 	}
 	tick(0)
 	failures := make([]*RenderFailure, len(jobs))
+	// Each map gets its own context under the run's, so a map waiting for its token can be cancelled alone.
+	mapCtx := make([]context.Context, len(jobs))
+	stops := make([]context.CancelFunc, len(jobs))
+	for i, m := range jobs {
+		mapCtx[i], stops[i] = context.WithCancel(cfg.context())
+		cfg.mapCancels.add(m, stops[i])
+	}
+	defer func() {
+		for i := range jobs {
+			cfg.mapCancels.remove(jobs[i])
+			stops[i]()
+		}
+	}()
 	runJobs(poolSize(), len(jobs), func(i int) {
-		failures[i] = renderOne(cfg, cs2Dir, root, jobs[i], upp, emit, tick)
+		failures[i] = renderOne(cfg, mapCtx[i], cs2Dir, root, jobs[i], upp, emit, tick)
 	})
 	for _, f := range failures {
 		if f != nil {
@@ -98,17 +111,18 @@ func RenderTiles(cs2Dir, root string, maps []string, upp float64, opts ...Extrac
 // renderOne draws one map's render under its own budget job and reports its events. It returns the map's
 // failure (nil on success). The job is given back by a deferred release inside the work's own func, so
 // a panic in the work gives it back too, and the panic is this map's failure.
-func renderOne(cfg extractConfig, cs2Dir, root, m string, upp float64, emit func(MapEvent), tick func(int)) (fail *RenderFailure) {
+func renderOne(cfg extractConfig, mctx context.Context, cs2Dir, root, m string, upp float64, emit func(MapEvent), tick func(int)) (fail *RenderFailure) {
 	tilesW := TileWeight(upp)
 	ticked := 0
 	func() {
-		// A cancelled run gives the wait up: the map is not drawn and its old render stays.
-		job, ok := cfg.budget.Acquire(cfg.context().Done(), budget.KindMapDrawing, m)
-		if !ok || cfg.context().Err() != nil {
+		// A cancelled run (or a cancelled map) gives the wait up: the map is not drawn and its old render stays.
+		job, ok := cfg.budget.Acquire(mctx.Done(), budget.KindMapDrawing, m)
+		if !ok || mctx.Err() != nil {
 			job.Release()
 			fail = &RenderFailure{Map: m, Cause: "cancelled", Cancelled: true}
 			return
 		}
+		cfg.mapCancels.started(m)
 		defer job.Release()
 		defer func() {
 			if r := recover(); r != nil {

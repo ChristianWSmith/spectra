@@ -13,8 +13,8 @@
   // opens the dialog locked with the list. It unlocks when the read ends,
   // success, partial or failure.
   // The high-res renders: the extracted maps listed with their render state
-  // (MapRenderList). A render queue (renderqueue.js, via assets.js) runs one
-  // map after another; the dialog is locked while it goes, and the Render
+  // (MapRenderList). A render queue (renderqueue.js, via assets.js) draws the
+  // maps of a batch as the budget allows; the dialog is locked while it goes, and the Render
   // buttons of the other maps queue more.
   // Two variants: "Counter-Strike 2 not found" (the only action is "Choose
   // folder…") and "Found Counter-Strike 2" (the one action reads the data).
@@ -94,9 +94,9 @@
   // When the read was first seen, for the time-left estimate.
   let startedAt = $state(0);
 
-  // The render queue (one map after another): its state, shown by the list.
+  // The render queue (the maps of one batch draw together, as the budget allows): its state, shown by the list.
   const renders = createMapRenderQueue({ afterMap: () => void loadMaps() });
-  let rq = $state({ busy: false, current: null, waiting: [], failed: {}, run: null });
+  let rq = $state({ busy: false, running: [], waiting: [], failed: {}, run: null });
   // The extracted maps (ExtractedMaps): loaded on every probe, after each render and after a read.
   let maps = $state([]);
 

@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 )
 
 // TestBlockRowsDecodeSameAsSerial decodes random DXT1 and BC7 pictures of odd and even sizes serially and
@@ -39,7 +39,7 @@ func TestBlockRowsDecodeSameAsSerial(t *testing.T) {
 				}
 				want, werr := decodePixels(raw, w, h, format, nil)
 
-				b := budget.New(8)
+				b := budgettest.New(8)
 
 				b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 				rows := spareRowsOf(withSpare(context.Background(), b))
@@ -77,7 +77,7 @@ func TestBlockRowsDecodeSameAsSerial(t *testing.T) {
 // TestBlockRowsTakesOnlyFreeTokens checks that a decode never waits for the pool: with every token held the
 // rows run on the calling goroutine and all of them run.
 func TestBlockRowsTakesOnlyFreeTokens(t *testing.T) {
-	b := budget.New(2)
+	b := budgettest.New(2)
 	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	b.Acquire(nil, "a", "")
 	b.Acquire(nil, "b", "")

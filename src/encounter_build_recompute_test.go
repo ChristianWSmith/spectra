@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
-	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -57,7 +57,7 @@ func stampEncounterBuildLive(t *testing.T, st *store.Store, matchID int64) {
 // same batch takes the slot and NO token, and the batch still shows ONE
 // steady spectra:encounter-build state for its stale members.
 func TestVisibilityRunTakesTokenBeforeComputeSlot(t *testing.T) {
-	b := budget.New(1)
+	b := budgettest.New(1)
 	b.SetHeadroom(0)                      // memory gate off — this pin is about the token, not the gate
 	hold, _ := b.Acquire(nil, "test", "") // a fake import holds the only token
 	var r recomputeRunner
@@ -291,7 +291,7 @@ func TestRecomputeBatchClassifiesAReexportedMapAsVisibility(t *testing.T) {
 	// One machine token, held by a fake import: a run classified visibility
 	// parks on it while still queued (before the compute slot), a run
 	// classified current takes the slot at once and runs.
-	b := budget.New(1)
+	b := budgettest.New(1)
 	b.SetHeadroom(0)
 	hold, _ := b.Acquire(nil, "test", "")
 	as.budget = b

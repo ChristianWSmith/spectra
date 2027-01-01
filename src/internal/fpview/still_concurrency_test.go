@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 	"github.com/ChristianWSmith/spectra/internal/source2"
 )
 
@@ -31,7 +32,7 @@ func wallService(t *testing.T, n int) *Service {
 		t.Fatal(err)
 	}
 	svc := NewService(dir, func() string { return "" })
-	b := budget.New(n)
+	b := budgettest.New(n)
 	b.SetHeadroom(0)
 	svc.Budget = b
 	return svc

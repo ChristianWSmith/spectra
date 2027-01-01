@@ -6,6 +6,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
 
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 )
 
 // TestMemoryHeadroomPrefKey pins the durable storage shape of the
@@ -50,7 +51,7 @@ func TestMemoryHeadroomDefaultDrift(t *testing.T) {
 // BYTES, the control speaks MB (MB⇄bytes converts at the service
 // boundary, ×1048576).
 func TestMemoryHeadroomRoundTrip(t *testing.T) {
-	b := budget.New(budget.MachineTokens())
+	b := budgettest.New(budget.MachineTokens())
 	svc := &LibraryService{kvs: kvstore.New(), budget: b}
 
 	if got := svc.GetMemoryHeadroom(); got.Value != 1024 || got.Max != memoryHeadroomMaxMB {
@@ -158,14 +159,14 @@ func TestWireHeadroomAppliesStoredPref(t *testing.T) {
 	if err := kvs.Set(prefsMemoryHeadroomKey, int64(3)<<30); err != nil {
 		t.Fatalf("seed pref: %v", err)
 	}
-	b := budget.New(budget.MachineTokens())
+	b := budgettest.New(budget.MachineTokens())
 	wireHeadroom(b, kvs, nil)
 	if got := b.Headroom(); got != 3<<30 {
 		t.Errorf("gate after wireHeadroom = %d, want %d (the stored 3 GiB)", got, int64(3)<<30)
 	}
 
 	// Unset → the 1024 MB (1 GiB) default, from the same wire.
-	b2 := budget.New(budget.MachineTokens())
+	b2 := budgettest.New(budget.MachineTokens())
 	wireHeadroom(b2, kvstore.New(), nil)
 	if got := b2.Headroom(); got != budget.DefaultHeadroom {
 		t.Errorf("gate with an unset pref = %d, want the default %d", got, budget.DefaultHeadroom)
@@ -182,7 +183,7 @@ func TestFirstReservePrefKeyAndDefault(t *testing.T) {
 	if budget.FirstJobReserve != 4<<30 {
 		t.Errorf("budget.FirstJobReserve = %d, want 4 GiB (the default must not move)", budget.FirstJobReserve)
 	}
-	svc := &LibraryService{kvs: kvstore.New(), budget: budget.New(budget.MachineTokens())}
+	svc := &LibraryService{kvs: kvstore.New(), budget: budgettest.New(budget.MachineTokens())}
 	if got := svc.GetFirstReserve(); got.Value != 4096 || got.Max != memoryHeadroomMaxMB {
 		t.Errorf("unset first-job reserve = %+v, want {Value:4096 Max:%d}", got, memoryHeadroomMaxMB)
 	}
@@ -195,7 +196,7 @@ func TestFirstReservePrefKeyAndDefault(t *testing.T) {
 // reserve: Set sticks in MB, re-applies to the LIVE budget at once, and
 // clamps into [0, Max]; 0 is a legal value (no extra reserve).
 func TestFirstReserveRoundTrip(t *testing.T) {
-	b := budget.New(budget.MachineTokens())
+	b := budgettest.New(budget.MachineTokens())
 	svc := &LibraryService{kvs: kvstore.New(), budget: b}
 
 	if err := svc.SetFirstReserve(512); err != nil {
@@ -237,7 +238,7 @@ func TestFirstReserveCorruptFallsBackAtStartup(t *testing.T) {
 	if got := firstReservePref(kvs); got != budget.FirstJobReserve {
 		t.Errorf("pipeline read with a corrupt pref = %d, want the default %d", got, budget.FirstJobReserve)
 	}
-	b := budget.New(budget.MachineTokens())
+	b := budgettest.New(budget.MachineTokens())
 	b.SetFirstReserve(0)
 	wireHeadroom(b, kvs, nil)
 	if got := b.FirstReserve(); got != budget.FirstJobReserve {
@@ -256,7 +257,7 @@ func TestWireHeadroomAppliesFirstReserve(t *testing.T) {
 	if err := kvs.Set(prefsMemoryHeadroomKey, int64(2)<<30); err != nil {
 		t.Fatalf("seed headroom: %v", err)
 	}
-	b := budget.New(budget.MachineTokens())
+	b := budgettest.New(budget.MachineTokens())
 	wireHeadroom(b, kvs, nil)
 	if got := b.FirstReserve(); got != 256<<20 {
 		t.Errorf("reserve after wireHeadroom = %d, want %d (the stored 256 MB)", got, int64(256)<<20)

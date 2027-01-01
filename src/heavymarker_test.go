@@ -11,13 +11,15 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 )
 
 // heavyTestBudget is a budget with the memory gate off, wired to a keeper
 // in dir, the way main wires it.
 func heavyTestBudget(t *testing.T, dir string) (*budget.Budget, *heavyMarkerKeeper) {
 	t.Helper()
-	b := budget.New(8)
+	// A measured map-drawing peak: two renders may run at once (an unmeasured render runs alone first).
+	b := budgettest.Machine(8, budgettest.Generous, map[string]int64{budget.KindMapDrawing: 1 << 30})
 	b.SetHeadroom(0)
 	k := &heavyMarkerKeeper{path: heavyMarkerPath(dir), self: os.Getpid()}
 	b.SetHeavyNotify(k.update)
@@ -113,7 +115,7 @@ func TestMarkerManyJobsUnderRace(t *testing.T) {
 
 func TestMarkerUnwritableFolderNeverDisturbsJob(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "no", "such", "folder")
-	b := budget.New(2)
+	b := budgettest.New(2)
 	b.SetHeadroom(0)
 	k := &heavyMarkerKeeper{path: heavyMarkerPath(missing), self: os.Getpid()}
 	b.SetHeavyNotify(k.update)

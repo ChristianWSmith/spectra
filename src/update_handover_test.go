@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 	"github.com/ChristianWSmith/spectra/internal/datalock"
 	"github.com/wailsapp/wails/v3/pkg/updater"
 )
@@ -41,6 +42,7 @@ const (
 )
 
 func TestMain(m *testing.M) {
+	budgetFreeMemory = func() (int64, bool) { return budgettest.Generous, true }
 	updater.HandleHelperMode()
 	if dir := os.Getenv(envHandoverHold); dir != "" {
 		os.Exit(handoverOldApp(dir))
