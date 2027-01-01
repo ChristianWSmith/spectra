@@ -21,14 +21,22 @@ import {
   actionProgressAt,
 } from './replay/bomb.js';
 
+// storedRounds: the stored rounds (startTick, roundEndTick = the next start - 1,
+// the last round open to the end of the fixture) for a list of round_start rows.
+const storedRounds = (starts) => {
+  const sorted = starts.slice().sort((a, b) => a.tick - b.tick);
+  return sorted.map((s, i) => ({ number: s.round, startTick: s.tick, roundEndTick: i + 1 < sorted.length ? sorted[i + 1].tick - 1 : 1e6 }));
+};
+
 // Row factories — the normalized landmark-row shape (kind/round/tick
 // plus x/y aliased from the stored positions; missing evidence = null).
 // c4TimerS: the plant's own timer as the demo carries it (40 in every golden demo).
 const plant = (tick, round = 7, x = 100, y = 200, c4TimerS = 40) => ({ kind: 'bomb_plant', tick, round, x, y, z: 10, c4TimerS });
 const drop = (tick, round = 7, x = 300, y = 400) => ({ kind: 'bomb_drop', tick, round, x, y, z: 12 });
 const pickup = (tick, round = 7, x = 500, y = 600) => ({ kind: 'bomb_pickup', tick, round, x, y, z: 8 });
-const roundEnd = (tick, round = 7) => ({ kind: 'round_end', tick, round, x: null, y: null });
 const roundStart = (tick, round = 8) => ({ kind: 'round_start', tick, round, x: null, y: null });
+// The stored round the actionIntervals fallback reads (rounds.round_end_tick): round 7 stops at 1500.
+const ROUND7 = [{ number: 7, startTick: 0, roundEndTick: 1500 }];
 
 // --- bombEndTick: planted-C4 visibility -------------------------------------
 
@@ -47,7 +55,7 @@ test('an unknown timer invents no end: no terminator leaves no fallback', () => 
   // No row and no next round start: the marker has no end at all.
   assert.equal(bombEndTick(p, 64, [], [], []), Number.POSITIVE_INFINITY);
   // The defuse / detonation rows still end it, and the round's next start does too.
-  assert.equal(bombEndTick(p, 64, [], [], [roundStart(1500)]), 1500);
+  assert.equal(bombEndTick(p, 64, [], [], storedRounds([roundStart(0, 7), roundStart(1500)])), 1500);
   assert.equal(bombEndTick(p, 64, [{ kind: 'bomb_explode', tick: 2000, round: 7 }], [], []), 2000);
 });
 
@@ -94,37 +102,37 @@ test('the EARLIEST same-round terminator wins', () => {
 
 test('the NEXT round\'s start ends the marker — even with NO terminator row loaded', () => {
   const p = plant(1000);
-  assert.equal(bombEndTick(p, 64, [], [], [roundStart(1500)]), 1500);
+  assert.equal(bombEndTick(p, 64, [], [], storedRounds([roundStart(0, 7), roundStart(1500)])), 1500);
 });
 
 test('the next round start is an earlier cut than the blast row', () => {
   // A round start before the scheduled explosion cuts the marker there.
   const p = plant(1000);
   const boom = { kind: 'bomb_explode', tick: 2000, round: 7 };
-  assert.equal(bombEndTick(p, 64, [boom], [], [roundStart(1500)]), 1500);
+  assert.equal(bombEndTick(p, 64, [boom], [], storedRounds([roundStart(0, 7), roundStart(1500)])), 1500);
 });
 
 test('a plant stamped after the round won dies with the next round_start', () => {
   // The golden-demo shape: a plant lands past its round's last tick
   // (the round was won earlier); only the next round's start can cut it.
   const late = plant(1600);
-  assert.equal(bombEndTick(late, 64, [], [], [roundStart(1700)]), 1700);
+  assert.equal(bombEndTick(late, 64, [], [], storedRounds([roundStart(0, 7), roundStart(1700)])), 1700);
   // A plant stamped ON a round_start tick is that round's own start: it
   // cannot cut a bomb it contains.
   const onStart = plant(1500);
-  assert.equal(bombEndTick(onStart, 64, [], [], [roundStart(1500)]), 1500 + 40 * 64);
+  assert.equal(bombEndTick(onStart, 64, [], [], storedRounds([roundStart(0, 7), roundStart(1500)])), 1500 + 40 * 64);
 });
 
 test('the next round start respects the 40 s fallback ceiling', () => {
   const p = plant(1000);
   const ceiling = 1000 + 40 * 64;
   // A round start EARLIER than the fallback wins — it is a real cutoff.
-  assert.equal(bombEndTick(p, 64, [], [], [roundStart(1200)]), 1200);
+  assert.equal(bombEndTick(p, 64, [], [], storedRounds([roundStart(0, 7), roundStart(1200)])), 1200);
   // A round start BEYOND the fallback never LENGTHENS the window: the
   // 40 s C4 timer is the hard fallback, in both directions.
-  assert.equal(bombEndTick(p, 64, [], [], [roundStart(4000)]), ceiling);
+  assert.equal(bombEndTick(p, 64, [], [], storedRounds([roundStart(0, 7), roundStart(4000)])), ceiling);
   // Starts at/before the plant (the plant round's own start) are ignored.
-  assert.equal(bombEndTick(p, 64, [], [], [roundStart(1000, 7), roundStart(900, 6)]), ceiling);
+  assert.equal(bombEndTick(p, 64, [], [], storedRounds([roundStart(900, 6), roundStart(1000, 7)])), ceiling);
 });
 
 // --- the 40 s fallback vs REAL terminator rows ------------------------------
@@ -144,7 +152,7 @@ test('a terminator BEYOND the 40 s fallback wins — the 41 s recorded plant→b
   assert.equal(bombEndTick(p, 64, [boom], [], []), 1000 + 2624);
   // The next round's start still only SHORTENS (never lengthens) — the
   // marker dies at the blast, not a tick past it.
-  assert.equal(bombEndTick(p, 64, [boom], [], [roundStart(1000 + 2624 + 64)]), 1000 + 2624);
+  assert.equal(bombEndTick(p, 64, [boom], [], storedRounds([roundStart(0, 7), roundStart(1000 + 2624 + 64)])), 1000 + 2624);
   // …and with NO terminator rows loaded the 40 s fallback still bounds
   // the marker (the rule the cap used to enforce everywhere).
   assert.equal(bombEndTick(p, 64, [], [], []), 1000 + 40 * 64);
@@ -200,14 +208,14 @@ test('a plant after the drop and ≤ T → planted (the plant path owns drawing)
 test('a round won with the bomb still on the ground keeps it there (the win is not the end)', () => {
   // A round_end is not a cut. The last round runs to the last tick.
   const d = drop(1000);
-  const ev = { drops: [d], pickups: [], plants: [], roundStarts: [] };
+  const ev = { drops: [d], pickups: [], plants: [], rounds: storedRounds([]) };
   assert.equal(bombEvidenceAt(ev, 1500).state, 'dropped');
   assert.equal(bombEvidenceAt(ev, 2500).state, 'dropped');
 });
 
 test('a previous round’s drop is scoped out by the next round’s start; a foreign pickup never closes it', () => {
   const d = drop(1000, 6);
-  const ev = { drops: [d], pickups: [], plants: [], roundStarts: [roundStart(1100, 7)] };
+  const ev = { drops: [d], pickups: [], plants: [], rounds: storedRounds([roundStart(0, 7), roundStart(1100, 7)]) };
   // T inside round 7 (after round 6's next start): out of scope → unknown.
   assert.equal(bombEvidenceAt(ev, 5000), null);
   // The pickup of the NEXT round (different round) must not close this drop as 'picked-up'.
@@ -224,7 +232,7 @@ test('a bomb dropped AFTER its round was won cuts at the next round_start (the p
     drops: [d],
     pickups: [],
     plants: [],
-    roundStarts: [roundStart(2200)],
+    rounds: storedRounds([roundStart(0, 7), roundStart(2200)]),
   };
   assert.equal(bombEvidenceAt(ev, 2100).state, 'dropped', 'the round-over tail: the bomb really is on the ground');
   assert.equal(bombEvidenceAt(ev, 2200), null, 'gone AT the next round_start');
@@ -324,9 +332,7 @@ test('actionIntervals: the window ends at the NEXT begin of the same action', ()
   // A second attempt owns everything after its own begin: the first
   // attempt never closed, so it is bounded by the next begin (not by
   // the round end that comes later).
-  const ivs = actionIntervals([
-    pBegin(100), pBegin(400), planted(600), roundEnd(800), roundStart(900),
-  ]);
+  const ivs = actionIntervals([pBegin(100), pBegin(400), planted(600)], ROUND7);
   assert.equal(ivs.length, 2);
   assert.deepEqual(
     [ivs[0].start, ivs[0].end, ivs[0].closedBy],
@@ -338,7 +344,7 @@ test('actionIntervals: the window ends at the NEXT begin of the same action', ()
   );
   // A defuse attempt between two plant attempts never bounds a plant
   // (and, with no close and no round rows, is dropped itself).
-  const mixed = actionIntervals([pBegin(100), dStart(200), planted(300)]);
+  const mixed = actionIntervals([pBegin(100), dStart(200), planted(300)], []);
   assert.equal(mixed.length, 1);
   assert.equal(mixed[0].action, 'plant');
   assert.equal(mixed[0].end, 300);
@@ -348,26 +354,24 @@ test('actionIntervals: an attempt with no close falls back to its round end', ()
   // The one golden-pool shape that emits neither an abort nor a
   // completion (de_ancient 80055): the attempt must stop at the round,
   // never ring forever and never invent a duration.
-  const ivs = actionIntervals([pBegin(100), roundEnd(1500), roundStart(1600)]);
+  const ivs = actionIntervals([pBegin(100)], ROUND7);
   assert.equal(ivs.length, 1);
   assert.equal(ivs[0].closedBy, 'round');
   assert.equal(ivs[0].end, 1500);
-  // The NEXT round's start is the fallback when its round_end is not
-  // loaded (the same evidence bombEndTick/killEndTick consume).
-  const noEnd = actionIntervals([pBegin(100), roundStart(1600)]);
-  assert.equal(noEnd[0].end, 1600);
-  // Another round's round_end never closes this attempt.
-  const other = actionIntervals([pBegin(100, 7), roundEnd(500, 6)]);
+  // The round's STORED end is the fallback, not a round_end event (the point
+  // scored is not the end of the round).
+  // Another round's stored end never closes this attempt.
+  const other = actionIntervals([pBegin(100, 7)], [{ number: 6, startTick: 0, roundEndTick: 500 }]);
   assert.deepEqual(other, []);
-  // With NO round rows loaded at all the attempt is DROPPED: no
+  // With NO stored round for the attempt's round the attempt is DROPPED: no
   // evidence → no interval, never a guessed duration.
-  assert.deepEqual(actionIntervals([pBegin(100)]), []);
+  assert.deepEqual(actionIntervals([pBegin(100)], []), []);
 });
 
 test('actionIntervals: another player’s close never closes the attempt', () => {
   // A defuser's abort must not terminate a planter's attempt even
   // though both are 'close' rows of the same window.
-  const ivs = actionIntervals([pBegin(100, 7, '1'), dAbort(150, 7, '2'), roundEnd(1500)]);
+  const ivs = actionIntervals([pBegin(100, 7, '1'), dAbort(150, 7, '2')], ROUND7);
   assert.equal(ivs.length, 1);
   assert.equal(ivs[0].closedBy, 'round');
   // An ABSENT actor never vetoes (the same rule as sameUtilityWeapon).
@@ -387,17 +391,16 @@ test('actionIntervals: only real attempts — junk, zero spans and foreign rows'
       { kind: 'kill', tick: 10, round: 1 },
       { kind: 'grenade', tick: 20, round: 1 },
       { kind: 'bomb_explode', tick: 30, round: 1 },
-      { kind: 'round_end', tick: 40, round: 1 },
-    ]),
+    ], ROUND7),
     [],
   );
   // A close on the begin's OWN tick is a zero span — dropped (progress
   // would be undefined), never a NaN interval.
-  assert.deepEqual(actionIntervals([pBegin(100), pAbort(100), roundEnd(1500)]), []);
+  assert.deepEqual(actionIntervals([pBegin(100), pAbort(100)], ROUND7), []);
   // A completion without any begin is not an attempt (0 on the pool).
-  assert.deepEqual(actionIntervals([planted(300), roundEnd(1500)]), []);
+  assert.deepEqual(actionIntervals([planted(300)], ROUND7), []);
   // Rows with a non-finite tick are ignored.
-  assert.deepEqual(actionIntervals([pBegin(NaN), roundEnd(1500)]), []);
+  assert.deepEqual(actionIntervals([pBegin(NaN)], ROUND7), []);
 });
 
 test('actionDurationTicks: the plant is fixed, the defuse is the demo\'s defuseS', () => {
@@ -475,7 +478,7 @@ test('actionProgressAt: elapsed / fixed game duration, null outside the window',
   // CLAMP: an attempt that outlives its duration (the round-end
   // fallback window) holds a FULL circle — exactly 1.0, never > 1 and
   // never wrapping past 2π (drawActionRing's arc math).
-  const [long] = actionIntervals([pBegin(100), roundEnd(1500), roundStart(1600)]);
+  const [long] = actionIntervals([pBegin(100)], ROUND7);
   assert.equal(long.closedBy, 'round');
   assert.equal(actionProgressAt(long, 300, 200), 1); // 200 ticks elapsed → full
   assert.equal(actionProgressAt(long, 1000, 200), 1); // …and it HOLDS, not wraps

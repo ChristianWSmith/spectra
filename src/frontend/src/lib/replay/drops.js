@@ -117,7 +117,7 @@ export function dropEvidenceAt(ev, tick) {
   // previous round's drop must never anchor the current frame, and a drop
   // clears when the next freeze time begins. Null = no later round →
   // keep the item's own lifetime.
-  const cut = roundCutTick(d, e.roundStarts);
+  const cut = roundCutTick(d, e.rounds);
   if (cut !== null && tick >= cut) return null;
 
   // Pickup termination: a same-name pickup in the drop's round after
@@ -170,7 +170,7 @@ export function dropEvidenceAt(ev, tick) {
 export function dropWindow(d, ev) {
   const e = ev || {};
   if (!d || !Number.isFinite(d.tick) || !hasDropPos(d)) return null;
-  const cut = roundCutTick(d, e.roundStarts);
+  const cut = roundCutTick(d, e.rounds);
   let to = cut !== null ? cut : Infinity;
   for (const p of e.pickups || []) {
     if (!pickupInLayer(p)) continue; // membership follows the stored cat

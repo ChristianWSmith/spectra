@@ -19,6 +19,13 @@ import { fileURLToPath } from 'node:url';
 import { buildDropWindows } from './drops.js';
 import { actionIntervals } from './bomb.js';
 
+// storedRounds: the stored rounds (startTick, roundEndTick = the next start - 1,
+// the last round open to the end of the fixture) for a list of round_start rows.
+const storedRounds = (starts) => {
+  const sorted = starts.slice().sort((a, b) => a.tick - b.tick);
+  return sorted.map((s, i) => ({ number: s.round, startTick: s.tick, roundEndTick: i + 1 < sorted.length ? sorted[i + 1].tick - 1 : 1e6 }));
+};
+
 const fx = JSON.parse(
   readFileSync(fileURLToPath(new URL('../../../test/fixtures/stream-rule-inputs.json', import.meta.url)), 'utf8'),
 );
@@ -40,10 +47,10 @@ test('the stored drop windows are drops.js buildDropWindows over the same rows',
     weapon: p.weapon,
     cat: p.cat,
   }));
-  const roundStarts = fx.dropWindows.roundStarts.map((t) => ({ kind: 'round_start', tick: t }));
+  const roundStarts = fx.dropWindows.roundStarts.map((t) => ({ round: 0, tick: t }));
   assert.ok(drops.length > 0, 'the capture carries drops');
   assert.ok(pickups.length > 0, 'the capture carries pickups');
-  const js = buildDropWindows({ drops, pickups, roundStarts });
+  const js = buildDropWindows({ drops, pickups, rounds: storedRounds(roundStarts) });
   const stored = new Map(fx.dropWindows.windows.map((w) => [w.id, w]));
   assert.equal(js.size, stored.size, 'the two rules window the same number of drops');
   for (const d of drops) {

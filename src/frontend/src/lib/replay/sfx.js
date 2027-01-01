@@ -310,7 +310,7 @@ export const SFX_CUE_KINDS = [
   'bomb_defuse', // bombAnnouncerCues + bombActionCues (defuse complete) + c4BeepRows (bucket 'defuse')
   'bomb_defuse_start', // bombActionCues (defuse start)
   'round_end', // roundEndCues (the win is an event, never a bomb cut)
-  'round_start', // matchPointCues + c4BeepRows (bucket 'start')
+  'round_start', // matchPointCues (the round starts; c4BeepRows reads the stored rounds)
 ];
 
 // prefVolume coerces a kvstore read into a 0..1 fader level: the store
@@ -1382,8 +1382,8 @@ export function decoyCuesInRange(cues, fromTick, toTick) {
 // c4BeepRows — the ONE filter of drawNorm rows into the bomb lifecycle
 // lists the beep scheduler consumes, keyed by the PRE-BUCKETED landmark
 // buckets (landmarks.js drawBucket — no second classification here).
-export function c4BeepRows(rows) {
-  const out = { plants: [], explodes: [], defuses: [], roundStarts: [] };
+export function c4BeepRows(rows, rounds = null) {
+  const out = { plants: [], explodes: [], defuses: [], rounds: rounds || [] };
   for (const r of rows || []) {
     if (!r || !Number.isFinite(r.tick)) continue;
     switch (String(r.bucket || '')) {
@@ -1395,9 +1395,6 @@ export function c4BeepRows(rows) {
         break;
       case 'defuse':
         out.defuses.push(r);
-        break;
-      case 'start':
-        out.roundStarts.push(r);
         break;
     }
   }
@@ -1432,7 +1429,7 @@ export function c4BombAt(bombRows, tick, tr) {
     if (p && Number.isFinite(p.tick) && p.tick <= tick) plant = p;
   }
   if (!plant) return null;
-  const stop = bombEndTick(plant, tr, bombRows.explodes, bombRows.defuses, bombRows.roundStarts);
+  const stop = bombEndTick(plant, tr, bombRows.explodes, bombRows.defuses, bombRows.rounds);
   if (!(tick < stop)) return null;
   const fuseEnd = bombEndTick(plant, tr, bombRows.explodes, null, null);
   if (!Number.isFinite(fuseEnd)) return null;
@@ -1630,7 +1627,7 @@ export function buildSfxCues({ landmarkRows = [], rounds = null, teams = [], sou
     ...roundEndCues(landmarkRows, rounds),
     ...matchPointList,
   ].sort((a, b) => a.tick - b.tick);
-  const bombRows = c4BeepRows(landmarkRows);
+  const bombRows = c4BeepRows(landmarkRows, rounds);
   return { utilCues, throwHits, knifeHits, headshotHits, actionCues, stepCues, dropCues, matchPointList, announcerCues, bombRows };
 }
 
@@ -1761,7 +1758,7 @@ export function createSfxEngine({ engine, matchId, onError, audioContext }) {
   const mpJumpFired = new Set();
   let bullets = []; // setBullets — bullets.js rows, tick-sorted
   let decoyShots = []; // setDecoyPlan → decoyCues(plan), tick-sorted
-  let bombRows = c4BeepRows([]); // the C4 beep scheduler's row lists
+  let bombRows = c4BeepRows([], null); // the C4 beep scheduler's row lists (rounds rides along)
   // C4 beep scheduler state (see updateC4Beeps): the schedule belongs to
   // ONE bomb at a time — `beepBombKey` identifies it, `beepTicks` is its
   // c4BeepTicks output, `beepCursor` the next index to queue, and

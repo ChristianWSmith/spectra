@@ -10,6 +10,13 @@ import assert from 'node:assert/strict';
 
 import { hasDropPos, dropEvidenceAt, dropWindow, buildDropWindows } from './replay/drops.js';
 
+// storedRounds: the stored rounds (startTick, roundEndTick = the next start - 1,
+// the last round open to the end of the fixture) for a list of round_start rows.
+const storedRounds = (starts) => {
+  const sorted = starts.slice().sort((a, b) => a.tick - b.tick);
+  return sorted.map((s, i) => ({ number: s.round, startTick: s.tick, roundEndTick: i + 1 < sorted.length ? sorted[i + 1].tick - 1 : 1e6 }));
+};
+
 // Row factories — the normalized landmark-row shape (kind/round/tick/
 // weapon plus x/y aliased from the stored positions; missing evidence
 // = null).
@@ -38,7 +45,7 @@ const wpickup = (tick, weapon = 'AK-47', round = 7, x = 500, y = 600) => ({
 const roundEnd = (tick, round = 7) => ({ kind: 'round_end', tick, round, x: null, y: null });
 const roundStart = (tick, round = 8) => ({ kind: 'round_start', tick, round, x: null, y: null });
 
-const bundle = (over = {}) => ({ drops: [], pickups: [], roundStarts: [], ...over });
+const bundle = (over = {}) => ({ drops: [], pickups: [], rounds: storedRounds([]), ...over });
 
 // --- position evidence -------------------------------------------------------
 
@@ -83,7 +90,7 @@ test('a pickup whose stored cat is "other" never terminates a drop', () => {
   const d = wdrop(100);
   const other = { ...wpickup(400), cat: 'other' };
   assert.ok(dropEvidenceAt({ drops: [d], pickups: [other] }, 900), 'an "other" pickup leaves the drop on the ground');
-  assert.equal(dropWindow(d, { roundStarts: [], pickups: [other] }).to, Infinity, 'and never closes its window');
+  assert.equal(dropWindow(d, { rounds: storedRounds([]), pickups: [other] }).to, Infinity, 'and never closes its window');
 });
 
 test('the pickup must be AFTER the drop and at/before T', () => {
@@ -106,7 +113,7 @@ test('only the SAME weapon name and round terminates', () => {
 // --- round scoping (the round-end cleanup parity) ----------------------------
 
 test('the drop vanishes AT the next round_start — the win is not its end', () => {
-  const ev = { drops: [wdrop(100)], pickups: [], roundStarts: [roundStart(1500, 8)] };
+  const ev = { drops: [wdrop(100)], pickups: [], rounds: storedRounds([roundStart(1500, 8)]) };
   assert.ok(dropEvidenceAt(ev, 1499), 'on the ground inside the round');
   assert.equal(dropEvidenceAt(ev, 1500), null, 'gone AT the next round_start tick');
   // Back into the round on a reverse scrub: re-derived, nothing sticky.
@@ -117,7 +124,7 @@ test('a round_end is no cut: the drop stays on the ground through the win', () =
   const ev = {
     drops: [wdrop(100)],
     pickups: [],
-    roundStarts: [roundStart(1800, 8)],
+    rounds: storedRounds([roundStart(1800, 8)]),
   };
   assert.ok(dropEvidenceAt(ev, 1500), 'the round_end tick does not cut the drop');
 });
@@ -126,7 +133,7 @@ test('a round_start BEFORE the drop is no terminator, another round stays out', 
   const ev = {
     drops: [wdrop(1600)], // stamped after the previous round's next-start (the C4-tail shape)
     pickups: [],
-    roundStarts: [roundStart(1500, 7)],
+    rounds: storedRounds([roundStart(1500, 7)]),
   };
   assert.ok(dropEvidenceAt(ev, 1700), 'the earlier round_start cannot kill a later drop');
 });
@@ -143,7 +150,7 @@ test('a post-round drop stays visible until the NEXT round_start (golden round-2
   const ev = {
     drops: [wdrop(14963, 'Desert Eagle', 2)],
     pickups: [],
-    roundStarts: [roundStart(15378, 3)],
+    rounds: storedRounds([roundStart(15378, 3)]),
   };
   assert.equal(dropEvidenceAt(ev, 14962), null, 'before its own tick nothing draws');
   assert.ok(dropEvidenceAt(ev, 14963), 'draws from its own tick');
@@ -164,7 +171,7 @@ test('dropWindow / buildDropWindows: the post-round window ends at the next roun
   const ev = {
     drops: [d],
     pickups: [],
-    roundStarts: [roundStart(15378, 3)],
+    rounds: storedRounds([roundStart(15378, 3)]),
   };
   assert.deepEqual(
     dropWindow(d, ev),
@@ -178,7 +185,7 @@ test('dropWindow / buildDropWindows: the post-round window ends at the next roun
   // The equivalence the renderer's O(1) window test relies on, on this shape.
   for (const t of [14962, 14963, 15000, 15377, 15378, 15379]) {
     const got = dropEvidenceAt(
-      { drops: [d], pickups: [], roundStarts: ev.roundStarts },
+      { drops: [d], pickups: [], rounds: ev.rounds },
       t,
     );
     assert.equal(!!got, t >= w.from && t < w.to, `dropEvidenceAt ≡ window at ${t}`);
@@ -193,7 +200,7 @@ test('a drop landing on its round’s win stays through the post-round time, cle
   const ev = {
     drops: [d],
     pickups: [],
-    roundStarts: [roundStart(15378, 3)],
+    rounds: storedRounds([roundStart(15378, 3)]),
   };
   assert.deepEqual(dropWindow(d, ev), { from: 14930, to: 15378 });
   assert.equal(dropEvidenceAt(ev, 14930).state, 'dropped', 'visible on its own tick');
@@ -232,9 +239,9 @@ test('the renderer call shape: one row per query — every live drop answers', (
   // while neither was picked up.
   const first = wdrop(100);
   const second = wdrop(800, 'AK-47', 7, 900, 950);
-  const roundStarts = [roundStart(1500, 8)];
+  const rounds = storedRounds([roundStart(1500, 8)]);
   const q = (row, pickups, tick) =>
-    dropEvidenceAt({ drops: [row], pickups, roundStarts }, tick);
+    dropEvidenceAt({ drops: [row], pickups, rounds }, tick);
   assert.ok(q(first, [], 500), 'the first drop is on the ground at 500');
   assert.ok(q(second, [], 900), 'the second drop is on the ground at 900');
   assert.ok(q(first, [], 900), '…and the FIRST one is still lying there too');

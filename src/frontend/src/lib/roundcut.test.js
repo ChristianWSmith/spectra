@@ -19,10 +19,19 @@ import assert from 'node:assert/strict';
 
 import {
   ROUND_POLICY,
-  roundCutTick,
-  nextRoundStartTick,
-  entityEndTick,
+  roundCutTick as cutOverStoredRounds,
+  entityEndTick as endOverStoredRounds,
 } from './replay/roundcut.js';
+
+// The fixtures below are round_start rows; the stored rounds are derived from
+// them (roundEndTick = the next start - 1, the last round open to the end).
+const storedRounds = (starts) => {
+  const sorted = starts.slice().sort((a, b) => a.tick - b.tick);
+  return sorted.map((s, i) => ({ number: s.round, startTick: s.tick, roundEndTick: i + 1 < sorted.length ? sorted[i + 1].tick - 1 : 1e6 }));
+};
+const asRounds = (starts) => (Array.isArray(starts) ? storedRounds(starts) : null);
+const roundCutTick = (row, starts) => cutOverStoredRounds(row, asRounds(starts));
+const entityEndTick = (row, opts, starts) => endOverStoredRounds(row, opts, asRounds(starts));
 
 // one round of evidence, shared by the entityEndTick cases below
 const starts0 = () => [{ round: 2, tick: 450 }];
@@ -67,21 +76,24 @@ test('roundCutTick: no rows at all → null (never a fabricated boundary)', () =
   assert.equal(roundCutTick(null, [{ round: 2, tick: 450 }]), null);
 });
 
-// --- nextRoundStartTick (the pops/arcs' rule) --------------------------------
+// --- the pops/arcs' rule (the stored round end) ------------------------------
 
 test('P2: the round win is NEVER a terminator for a pop', () => {
   const row = { round: 1, tick: 100 };
   const starts = [{ round: 2, tick: 450 }];
-  assert.equal(nextRoundStartTick(row.tick, starts), 450);
-  assert.equal(nextRoundStartTick(row.tick, null), null);
+  assert.equal(roundCutTick(row, starts), 450);
+  assert.equal(roundCutTick(row, null), null);
   // entityEndTick with the 'pop' policy returns the NEXT round's start
   assert.equal(entityEndTick(row, { policy: 'pop' }, starts), 450);
   // no start after the row (the last round) → no cut at all
   assert.equal(entityEndTick(row, { policy: 'pop' }, [{ round: 1, tick: 0 }]), null);
   assert.equal(entityEndTick(row, { policy: 'pop' }, []), null);
   // a round_start AT the row is the row's own round's start: it cannot terminate it
-  assert.equal(nextRoundStartTick(450, starts), null);
-  assert.equal(nextRoundStartTick(500, [{ round: 2, tick: 450 }, { round: 3, tick: 600 }]), 600);
+  assert.equal(roundCutTick({ round: 2, tick: 450 }, starts), null);
+  assert.equal(roundCutTick({ round: 2, tick: 500 }, [{ round: 2, tick: 450 }, { round: 3, tick: 600 }]), 600);
+  // the row's round stops at its stored end: the next round's start - 1, cut at that + 1
+  assert.equal(cutOverStoredRounds(row, [{ number: 1, startTick: 0, roundEndTick: 449 }, { number: 2, startTick: 450, roundEndTick: 999 }]), 450);
+  assert.equal(cutOverStoredRounds(row, [{ number: 1, startTick: 0, roundEndTick: 300 }, { number: 2, startTick: 450, roundEndTick: 999 }]), 301);
 });
 
 // --- entityEndTick: min(own end, cut) with the fallbacks ----------------------

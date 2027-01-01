@@ -31,7 +31,7 @@ function fakeRendererFactory(log) {
     // world-push setters (pushWorldToRenderer) are logged too; the assertions filter them
     for (const name of WORLD_SETTERS) r[name] = (...args) => log.push([name, ...args]);
     const setters = [
-      'setPack', 'setDoorGeom', 'setElevation', 'setBlinds', 'setChat', 'setIcons',
+      'setRounds', 'setPack', 'setDoorGeom', 'setElevation', 'setBlinds', 'setChat', 'setIcons',
       'setVoices', 'setSlotPresence', 'setTeamTint', 'setSoundPulseGate', 'setPlayerSoundCues', 'setEnemyRanges', 'setOpponentDead', 'setCameraPresence', 'setSideInsets',
       'setStateIndex', 'setSideIndex', 'setBullets', 'resize', 'setCameraMode',
       'setDropLayers', 'setOverlayLayers', 'setTrails', 'setOverlaysVisible',
@@ -126,7 +126,7 @@ test('start pushes rounds and skip-freeze first, then the renderer inputs in ord
   const names = log.map((e) => e[0]).filter((n) => !WORLD_SETTERS.includes(n));
   assert.deepEqual(names.slice(0, 4), ['createEngine', 'setRounds', 'setSkipFreeze', 'createRenderer']);
   assert.deepEqual(names.slice(4), [
-    'setPack', 'setDoorGeom', 'setElevation', 'setBlinds', 'setChat', 'setIcons',
+    'setPack', 'setDoorGeom', 'setElevation', 'setRounds', 'setBlinds', 'setChat', 'setIcons',
     'setVoices', 'setSlotPresence', 'setTeamTint', 'setSoundPulseGate', 'setPlayerSoundCues', 'setEnemyRanges', 'setOpponentDead', 'setCameraPresence', 'setSideInsets',
     'setStateIndex', 'setSideIndex', 'setBullets', 'resize', 'setCameraMode',
     'setDropLayers', 'setOverlayLayers', 'setTrails', 'setOverlaysVisible',

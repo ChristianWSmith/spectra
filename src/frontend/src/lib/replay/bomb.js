@@ -53,7 +53,7 @@
 //
 // Unit-tested by src/lib/bomb.test.js (the lib test glob
 // src/lib/*.test.js picks it up).
-import { nextRoundStartTick, roundCutTick } from './roundcut.js';
+import { roundCutTick } from './roundcut.js';
 import {
   UTIL_DEFAULT_TICK_RATE,
   PLANT_DURATION_S,
@@ -92,7 +92,7 @@ export function hasBombPos(row) {
 // are ignored, and a round_start never LENGTHENS the window. Pure —
 // head-tested in src/lib/bomb.test.js; drawn by renderer.js drawBomb and
 // reused by the smart camera's bomb point and the HUD clock.
-export function bombEndTick(plant, tr, explodes, defuses, roundStarts) {
+export function bombEndTick(plant, tr, explodes, defuses, rounds) {
   if (!plant || !Number.isFinite(plant.tick)) return 0;
   let end = null;
   // The bomb's OWN terminators (bomb_explode / bomb_defuse): same round,
@@ -116,19 +116,19 @@ export function bombEndTick(plant, tr, explodes, defuses, roundStarts) {
     const timer = plantTimerS(plant);
     end = timer === null ? Number.POSITIVE_INFINITY : plant.tick + timer * tr;
   }
-  // The next round's start (rows are chronological, so the earliest
-  // start strictly after the plant IS the next round's). Strictly after,
-  // like killEndTick: a round_start on the plant's own tick is the
-  // plant round's start and cannot terminate a bomb it contains. Only
-  // ever shortens (`next < end`). The last round has no next start and
-  // runs to its own terminator (or the timer).
-  const next = nextRoundStartTick(plant.tick, roundStarts);
+  // The plant's round stops at its stored round end (roundCutTick: the
+  // tick the next round starts). The plant's own round is the one whose
+  // start is at or before the plant, so a round_start on the plant's own
+  // tick cannot terminate a bomb it contains. Only ever shortens
+  // (`next < end`). The last round has no cut and runs to its own
+  // terminator (or the timer).
+  const next = roundCutTick(plant, rounds);
   if (next !== null && next < end) end = next;
   return end;
 }
 
 // bombEvidenceAt — THE dropped-C4 reconstruction rule, over an evidence
-// bundle of pre-bucketed rows { drops, pickups, plants, roundStarts }:
+// bundle of pre-bucketed rows { drops, pickups, plants, rounds }:
 //
 //   For tick T in a round, with d = the LAST bomb_drop at/before T:
 //     1. if a bomb_pickup (or bomb_plant) exists in d's round at
@@ -142,9 +142,8 @@ export function bombEndTick(plant, tr, explodes, defuses, roundStarts) {
 // Round scoping: T is evaluated against d's round only ("for tick T in
 // a round"), and a T at/after the canonical ROUND TERMINATOR returns
 // unknown — a previous round's drop must never anchor the current
-// frame. That terminator is roundcut.js roundCutTick (the next
-// round_start after d, else null for the match's last round — never
-// scanned here). The pickup/plant branches are the
+// frame. That terminator is roundcut.js roundCutTick (the stored end of
+// d's round, else null for the match's last round — never scanned here). The pickup/plant branches are the
 // drop's OWN terminators and are min'd with it by the tick gates: each
 // branch only answers while tick < cut. A drop without a stored
 // position (old evidence / zero vector) falls through to unknown too.
@@ -164,7 +163,7 @@ export function bombEvidenceAt(ev, tick) {
   // Round scope — the canonical composition (roundcut.js roundCutTick):
   // the next round_start after the drop, else null (the match's last
   // round: the item's own evidence keeps answering).
-  const cut = roundCutTick(d, e.roundStarts);
+  const cut = roundCutTick(d, e.rounds);
   if (cut !== null && tick >= cut) return null;
 
   // Branch 1: a pickup/plant after the drop, still ≤ T, ends it.
@@ -250,13 +249,11 @@ function actionActor(row) {
 // Returns [{action, start, end, closedBy, steamId, round}] with
 // start < end, in begin-tick order. Pure — unit-tested by
 // src/lib/bomb.test.js; consumed by renderer.js setLandmarks (rings).
-export function actionIntervals(rows) {
+export function actionIntervals(rows, rounds = []) {
   const out = [];
   if (!Array.isArray(rows) || rows.length === 0) return out;
   const begins = { plant: [], defuse: [] };
   const closes = { plant: [], defuse: [] };
-  const roundEnds = [];
-  const roundStarts = [];
   for (const r of rows) {
     if (!r || !Number.isFinite(r.tick)) continue;
     const kind = String(r.kind || '');
@@ -272,10 +269,6 @@ export function actionIntervals(rows) {
       const k = ACTION_KINDS[family];
       if (kind === k.begin) begins[family].push(r);
       else closes[family].push(r);
-    } else if (kind === 'round_end') {
-      roundEnds.push(r);
-    } else if (kind === 'round_start') {
-      roundStarts.push(r);
     }
   }
   const byTick = (a, b) => a.tick - b.tick;
@@ -307,14 +300,10 @@ export function actionIntervals(rows) {
         end = abort.tick;
         closedBy = 'abort';
       } else {
-        for (const r of roundEnds) {
-          if (r.round === b.round && r.tick >= b.tick && (end === null || r.tick < end)) end = r.tick;
-        }
-        if (end === null) {
-          for (const s of roundStarts) {
-            if (s.tick > b.tick && (end === null || s.tick < end)) end = s.tick;
-          }
-        }
+        // The attempt runs to its round's stored end (rounds.round_end_tick),
+        // never to the round_end event (the point scored is not the end).
+        const owner = (rounds || []).find((r) => r && r.number === b.round);
+        if (owner && Number.isFinite(owner.roundEndTick) && owner.roundEndTick >= b.tick) end = owner.roundEndTick;
         closedBy = 'round';
         if (end !== null && windowEnd !== Infinity && end > windowEnd) {
           end = windowEnd; // the next attempt's begin bounds this one
