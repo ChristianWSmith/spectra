@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 )
 
 // TestSecondRenderStartsWhileFirstPlans pins the end of the one-map-growing rule at the render level: a
@@ -16,7 +16,7 @@ func TestSecondRenderStartsWhileFirstPlans(t *testing.T) {
 	if poolSize() < 2 {
 		t.Skip("two renders at once need two workers")
 	}
-	b := budget.New(4)
+	b := budgettest.New(4)
 	b.SetHeadroom(0)
 	var mu sync.Mutex
 	entered := map[string]bool{}

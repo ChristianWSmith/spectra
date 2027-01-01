@@ -59,8 +59,9 @@ export function maxRoundsOf(res) {
 export const SQL_MATCH_SCORES = 'SELECT score_ct, score_t FROM matches WHERE id = :match_id';
 // SQL_ROUNDS is the Rounds tab's row read. It carries NO duration: the round
 // span is the store's one rule (internal/store/queries.go roundRowSelect —
-// start of the round to the start of the next, never from end_tick, which is
-// the tick the round was WON), served by getRounds, and the tab joins it onto
+// the freeze end to the tick before the next round's start, freeze excluded,
+// never from end_tick, which is the tick the round was WON), served by
+// getRounds, and the tab joins it onto
 // these rows by round number. It carries NO kill count either: the Kills column
 // is the round-grain metric round_counted_kills (the CREDITED count of
 // kill_credit), read by the panel through the metric read — a count is a

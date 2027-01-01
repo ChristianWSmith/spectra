@@ -26,6 +26,7 @@ import {
   chatClock,
   chatTag,
   roundClock,
+  playClock,
   DASH,
 } from './fmt.js';
 
@@ -512,4 +513,23 @@ test('fmtDisplayValue formats a display-scale percent as is, other formats by th
 });
 test('escapeHtml writes the markup characters as numeric entities', () => {
   assert.equal(escapeHtml(`<a href="x">'&'`), '&#60;a href=&#34;x&#34;&#62;&#39;&#38;&#39;');
+});
+
+// --- gameplay clock (playClock) -------------------------------------------
+// Time INTO the gameplay portion: from the round's freeze end, freeze excluded.
+// A round without a usable freeze end reads the dash, never a guessed clock.
+test('playClock: time from the freeze end, freeze excluded', () => {
+  const r = { number: 4, startTick: 1000, freezeEndTick: 2280 }; // 20 s freeze at 64
+  assert.equal(playClock(2280, r, 64), '0:00'); // the freeze-end tick itself
+  assert.equal(playClock(2280 + 64 * 90, r, 64), '1:30');
+  assert.equal(playClock(2280 + 64 * 235, r, 64), '3:55');
+});
+
+test('playClock: a tick inside freeze time, or an unknown round, is the dash', () => {
+  const r = { number: 4, startTick: 1000, freezeEndTick: 2280 };
+  assert.equal(playClock(1500, r, 64), DASH);
+  assert.equal(playClock(5000, null, 64), DASH);
+  assert.equal(playClock(5000, { number: 5, startTick: 1000 }, 64), DASH); // no freeze end
+  assert.equal(playClock(5000, { number: 5, startTick: 1000, freezeEndTick: 900 }, 64), DASH); // unusable window
+  assert.equal(playClock(5000, r, 0), DASH); // no tick rate
 });

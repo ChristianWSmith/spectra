@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 	"github.com/ChristianWSmith/spectra/internal/exportsession"
 )
 
@@ -161,7 +161,7 @@ func TestAbandonedActiveSessionDoesNotBlockReadForever(t *testing.T) {
 		defer mu.Unlock()
 		return now
 	}
-	b := budget.New(1)
+	b := budgettest.New(1)
 	b.SetHeadroom(0)
 	m, err := exportsession.NewManager(t.Context(), exportsession.Config{
 		Dir: dir, Budget: b, IdleLease: time.Minute, Now: clock,

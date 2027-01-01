@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 	"github.com/ChristianWSmith/spectra/internal/data"
 )
 
@@ -108,7 +108,7 @@ func TestExtractWeaponDataHoldsSharedToken(t *testing.T) {
 	sharedJobHook = func(job string) { jobs = append(jobs, job) }
 	t.Cleanup(func() { sharedJobHook = prev })
 
-	b := budget.New(1)
+	b := budgettest.New(1)
 
 	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	_, err := ExtractWeaponData(filepath.Join(t.TempDir(), "no-cs2"), WithBudget(b))

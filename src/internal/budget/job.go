@@ -276,6 +276,20 @@ func (b *Budget) measureLocked(kind string, g int64, via string) {
 		kind, g, via, p, b.read(), b.idle)
 }
 
+// probingLocked reports whether a job of kind must wait for the one of its kind that runs (b.mu held). A render
+// with no measured peak runs one job at a time: the first job runs alone, so its reading is clean
+// ("alone"); jobs that overlapped never record one, so without this a batch would stay on the starting
+// value forever. Once the kind is measured, the allowance admits the rest.
+func (b *Budget) probingLocked(kind string) bool {
+	if kind != KindMapDrawing {
+		return false // the batch of renders is the case this covers; the other kinds keep their admission
+	}
+	if _, ok := b.peaks[kind]; ok {
+		return false
+	}
+	return b.perKind[kind] > 0
+}
+
 // reserveLocked is the placeholder a job of kind gets when granted (b.mu held):
 // its measured peak, or its starting value before any measurement.
 func (b *Budget) reserveLocked(kind string) int64 {
@@ -436,11 +450,19 @@ func goMemory() (total, released, free uint64) {
 	return s[0].Value.Uint64(), s[1].Value.Uint64(), s[2].Value.Uint64()
 }
 
+// platformFree is the free-memory query of this budget: its own (NewSeeded), else the platform's.
+func (b *Budget) platformFree() (int64, bool) {
+	if b.free != nil {
+		return b.free()
+	}
+	return availableRAM()
+}
+
 // availableLocked is the memory a new job can take (b.mu held): the platform's
 // MemAvailable plus Spectra's free heap, which Go reuses before it needs more
 // from the OS. ok = false when the platform query fails (the gate fails off).
 func (b *Budget) availableLocked() (int64, bool) {
-	avail, ok := availableRAM()
+	avail, ok := b.platformFree()
 	if !ok {
 		return 0, false
 	}

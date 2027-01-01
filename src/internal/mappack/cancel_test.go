@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 )
 
 // waitResult runs fn in its own goroutine and returns its answer, failing the test when it does not
@@ -26,7 +27,7 @@ func waitResult(t *testing.T, fn func() bool) bool {
 // TestCancelledWaitForWorkTokenGivesUp: a map job still waiting for its ordinary work token is released by the
 // cancel: it takes no token, and the token it waited for is free once its holder lets go.
 func TestCancelledWaitForWorkTokenGivesUp(t *testing.T) {
-	b := budget.New(1)
+	b := budgettest.New(1)
 	b.SetHeadroom(0)                      // hermetic: the real free-memory gate must not decide these tests
 	hold, _ := b.Acquire(nil, "test", "") // another job holds the only token
 	ctx, cancel := context.WithCancel(context.Background())
@@ -49,7 +50,7 @@ func TestCancelledWaitForWorkTokenGivesUp(t *testing.T) {
 // TestCancelledWaitForSharedTokenGivesUp: the icon, sound and weapon jobs give up their shared token wait the
 // same way.
 func TestCancelledWaitForSharedTokenGivesUp(t *testing.T) {
-	b := budget.New(1)
+	b := budgettest.New(1)
 	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	hold, _ := b.Acquire(nil, "test", "")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -72,7 +73,7 @@ func TestCancelledWaitForSharedTokenGivesUp(t *testing.T) {
 // TestCancelledRenderWaitGivesUp: a render waiting for its budget job is released by the cancel and takes
 // no job; the job it waited for is free once its holder lets go.
 func TestCancelledRenderWaitGivesUp(t *testing.T) {
-	b := budget.New(1)
+	b := budgettest.New(1)
 	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	holder, ok := b.Acquire(nil, budget.KindMapDrawing, "de_holder")
 	if !ok || holder == nil {

@@ -70,6 +70,19 @@ export function roundClock(tick, round, tickRate) {
   return fmtClock(into != null ? into : tickSeconds(tick, tickRate));
 }
 
+// playClock renders a tick as time INTO the gameplay portion of its round
+// ("m:ss"): seconds from the round's FREEZE END (freezeEndTick), so freeze
+// time is excluded. A round with no usable freeze end (absent, or not past
+// its start) has no gameplay clock, and a tick inside freeze time has no
+// gameplay offset: both read the dash, never a guessed clock. The same
+// freeze-end rule as the round duration (store roundRowSelect).
+export function playClock(tick, round, tickRate) {
+  const fe = round ? round.freezeEndTick : null;
+  if (!Number.isFinite(fe) || !Number.isFinite(round.startTick) || fe <= round.startTick) return DASH;
+  const into = tickSeconds(tick - fe, tickRate);
+  return into >= 0 ? fmtClock(into) : DASH;
+}
+
 // fmtDuration renders seconds as "35m39s" (or "42s" / "1h02m03s").
 export function fmtDuration(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return DASH;

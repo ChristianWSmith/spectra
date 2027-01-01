@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 )
 
 // newBudget returns a one-token pool with the free-memory gate off, so token
@@ -19,7 +20,7 @@ const testDest = "clip.mp4"
 
 func newBudget(t *testing.T) *budget.Budget {
 	t.Helper()
-	b := budget.New(1)
+	b := budgettest.New(1)
 	b.SetHeadroom(0)
 	return b
 }

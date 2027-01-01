@@ -1,6 +1,6 @@
 <script>
   // MapRenderList: the extracted maps of the CS2 data dialog, one row per map, with its high-res
-  // render state and its button. A render runs one map after another (renderqueue.js): the running
+  // render state and its button. A render batch draws its maps as the budget allows (renderqueue.js): the running
   // row shows its step and progress, a waiting row can be taken out, a failed row says why. The
   // rows come from the queue's state and the run's rows (Go); this component only presents them.
   import * as S from '../strings/index.js';
@@ -11,8 +11,8 @@
   import { tileDetail, loadTileDetail } from '../tiledetailstore.js';
 
   // maps: [{name, render, sourceUpp}] from ExtractedMaps (sourceUpp: the map's game radar detail). queue: the
-  // render queue's state ({current, waiting, failed, run}). locked: a read runs (every button waits for it).
-  let { maps = [], queue = { current: null, waiting: [], failed: {}, run: null }, locked = false, onRender, onCancel } =
+  // render queue's state ({running, waiting, failed, run}). locked: a read runs (every button waits for it).
+  let { maps = [], queue = { running: [], waiting: [], failed: {}, run: null }, locked = false, onRender, onCancel } =
     $props();
 
   const t = S.common;
@@ -30,7 +30,7 @@
 
   // The one state of a row: running (its step), waiting, failed (with its reason), else the render.
   function rowOf(m) {
-    if (queue.current === m.name) {
+    if ((queue.running || []).includes(m.name)) {
       const it = itemOf(m.name);
       return { kind: 'running', text: (it && stepText(it, t)) || stateText('running', t), fraction: it?.fraction ?? 0 };
     }

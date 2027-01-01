@@ -111,14 +111,25 @@ func (s *MapPackService) RenderMaps(cs2Dir string, names []string) ExtractAllOut
 		return ExtractAllOutcome{CS2Dir: cs2Dir, Error: refusal}
 	}
 	var failed []mappack.RenderFailure
+	cancels := mappack.NewMapCancels()
+	s.runMu.Lock()
+	s.renderCancels = cancels
+	s.runMu.Unlock()
 	func() {
 		defer s.endRun(run)
+		defer func() {
+			s.runMu.Lock()
+			s.renderCancels = nil
+			s.runMu.Unlock()
+		}()
 		s.holdImports(run)
 		run.endWait()
 		n := len(maps)
 		run.family(assetFamilyMapPacks, assetStageExtract, 0, n)
-		// The app's render is never cancelled (no cancel button): its context is Background.
+		// The whole run is never cancelled (no cancel button); a map still waiting for its token can be taken
+		// out one at a time (CancelRenderMap), and its context is the run's.
 		failed = runMapRenders(context.Background(), cs2Dir, maps, s.TileDetail(), s.budget,
+			mappack.WithMapCancels(cancels),
 			mappack.WithMapEvents(run.mapEvent),
 			mappack.WithPartProgress(func(done, total int) {
 				run.family(assetFamilyMapPacks, assetStagePart, done, total)

@@ -14,7 +14,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/asidecar"
-	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -1664,7 +1664,7 @@ func TestSetAnalysisConfigRejectsASideRestrictedItem(t *testing.T) {
 // TestVisibilityRunWaitGivesUpAtShutdown: a visibility run queued behind a held budget token gives its wait up
 // when the machinery stops. It is not computed, and the token it waited for is left to its holder.
 func TestVisibilityRunWaitGivesUpAtShutdown(t *testing.T) {
-	b := budget.New(1)
+	b := budgettest.New(1)
 	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	hold, _ := b.Acquire(nil, "test", "")
 	rc := &recomputeRunner{}
