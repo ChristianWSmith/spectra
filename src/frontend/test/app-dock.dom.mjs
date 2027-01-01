@@ -972,9 +972,32 @@ check(
     'Background work is waiting to start until enough memory is free above your Memory headroom setting.',
   pill()?.querySelector('.note-amber')?.getAttribute('title') || '',
 );
+// The structure: the header row holds the chip and the ✕ (top-right), and
+// the addendum is the pill's own full-width line BELOW that row.
+fire('spectra:work-hold', 2);
+await sleep();
+{
+  const row = pill()?.querySelector(':scope > .wk-row');
+  const note = pill()?.querySelector(':scope > .note-amber');
+  check(
+    'the hold addendum is a direct child of the pill, on the line BELOW the header row',
+    !!row && !!note && row.nextElementSibling === note && !row.querySelector('.note-amber'),
+    pill()?.innerHTML || '',
+  );
+  check(
+    'the ✕ stays in the header row, as its last child (top-right), while the addendum shows',
+    !!row && row.lastElementChild === row.querySelector('.wk-dismiss') && !!row.querySelector('.wk-dismiss'),
+    row?.innerHTML || '',
+  );
+}
 fire('spectra:work-hold', 0);
 await sleep();
 check('hold cleared → the addendum line is gone while the pill settles', !pill()?.querySelector('.note-amber') && !!pill());
+check(
+  'with no addendum the ✕ is still the last child of the header row (the same spot)',
+  !!pill()?.querySelector(':scope > .wk-row > .wk-dismiss:last-child'),
+  pill()?.innerHTML || '',
+);
 await sleep(500);
 check('nothing held, nothing running → the pill settles away', !pill());
 
@@ -1019,10 +1042,11 @@ check(
   'cover/probe/dialog z-index literals moved',
 );
 check(
-  'style.css: the pill wraps so the memory addendum rides its own full-width row',
-  /\.wk-pill\s*\{[^}]*flex-wrap:\s*wrap/s.test(cssI) &&
-    /\.wk-pill\s+\.note-amber\s*\{\s*flex-basis:\s*100%/s.test(cssI),
-  'no wrap on .wk-pill or no full-width .wk-pill .note-amber row',
+  'style.css: the pill stacks a header row (.wk-row: chip + ✕) over the memory addendum line',
+  /\.wk-pill\s*\{[^}]*flex-direction:\s*column/s.test(cssI) &&
+    /\.wk-row\s*\{[^}]*display:\s*flex/s.test(cssI) &&
+    !/\.wk-pill\s*\{[^}]*flex-wrap/s.test(cssI),
+  'the pill is not a column, the header row is missing, or the pill still wraps',
 );
 
 console.log('J. the power-user folder: collapsed by default, the code button reveals the five builder/console tabs in order');

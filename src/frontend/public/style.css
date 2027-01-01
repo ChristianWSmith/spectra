@@ -3363,9 +3363,8 @@ button.rcut.rcut-side-hidden {
   bottom: 26px; /* the window corner — the default (see the block above) */
   z-index: 45;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap; /* the hold addendum rides its own full-width line */
+  flex-direction: column; /* the header row, then the hold addendum's own line */
+  gap: 6px;
   max-width: min(460px, calc(100vw - 72px));
   padding: 5px 6px 5px 10px;
   border: 1px solid var(--border);
@@ -3374,12 +3373,14 @@ button.rcut.rcut-side-hidden {
   box-shadow: 0 8px 28px var(--overlay-55);
 }
 
-/* The "system memory low" addendum (workstate's hold count > 0): an
-   existing concept class scoped into the pill — a full-width row of its
-   own, so it reads as a line under the chip rather than a fifth chip
-   beside it. */
-.wk-pill .note-amber {
-  flex-basis: 100%;
+/* The header row: the chip (or the failure), the label, and the ✕ at the
+   far right. The "system memory low" addendum (workstate's hold count > 0)
+   is NOT in this row — it is the pill's second row, below it, full width. */
+.wk-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 /* A visible keep-alive holds the bottom-right corner → the pill steps
