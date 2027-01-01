@@ -1016,6 +1016,8 @@ function probeCallbacks() {
 export function createRenderer() {
   const api = {
     setPack() {},
+    // The stored rounds ride before the world push (scene.start); no cut to record here.
+    setRounds() {},
     setLandmarks(v) {
       // Recorded (the __plays / __seeks precedent) so section O can pin
       // the world push contract: exactly ONE per load, ZERO across a
