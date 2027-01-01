@@ -178,20 +178,41 @@ export async function setTileDetail(key) {
 export async function extractedMaps() { return (stub().extracted || []).map((m) => ({ ...m })); }
 // RenderMaps for one batch: one call carries every map of the batch. The case answers each map through
 // s.render (a promise the test resolves per map); a clean answer gives each map its render, as Go does.
-// The first failure is the call's error.
+// The first failure is the call's error. The run rows go out as Go emits them: every map of the batch queued,
+// each one running as its draw starts, then done or failed as it ends, and the closing snapshot inactive.
 export async function renderMaps(cs2Dir, names) {
   const s = stub();
   (s.renderCalls ||= []).push([...names]);
-  const outs = await Promise.all(names.map((n) => (s.render ? s.render(n) : { error: '', run: null })));
-  let error = '';
-  outs.forEach((out, i) => {
-    if (out.error && !error) error = out.error;
-    if (!out.error) {
-      const m = (s.extracted || []).find((x) => x.name === names[i]);
-      if (m) m.render = s.renderResolution || 'fhd';
-    }
-  });
-  return { error, run: null };
+  const state = new Map(names.map((n) => [n, 'queued']));
+  const errs = new Map();
+  const emitRows = (active) => {
+    const items = names.map((n) => ({ id: 'map:' + n, kind: 'map', name: n, state: state.get(n), error: errs.get(n) || '', fraction: 0, done: 0, total: 0 }));
+    [...(globalThis.__runSubs || [])].forEach((cb) => cb({ kind: 'render', active, fraction: 0, items }));
+  };
+  emitRows(true);
+  const outs = await Promise.all(
+    names.map((n) => {
+      state.set(n, 'running');
+      emitRows(true);
+      const pending = s.render ? s.render(n) : Promise.resolve({ error: '', run: null });
+      return pending.then((out) => {
+        // As Go: a clean render is on disk before its row says done, so a reader of the list sees it then.
+        if (out.error) {
+          state.set(n, 'failed');
+          errs.set(n, out.error);
+        } else {
+          state.set(n, 'done');
+          const m = (s.extracted || []).find((x) => x.name === n);
+          if (m) m.render = s.renderResolution || 'fhd';
+        }
+        emitRows(true);
+        return out;
+      });
+    }),
+  );
+  emitRows(false);
+  const failure = outs.find((out) => out.error);
+  return { error: failure ? failure.error : '', run: null };
 }
 // cancelRenderMap: the backend takes a waiting map out of its batch (the case records the cancel).
 export async function cancelRenderMap(name) {
