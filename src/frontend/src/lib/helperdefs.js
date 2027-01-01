@@ -349,7 +349,7 @@ export function zoneOf(event, field = 'zone') {
 }
 export { zoneOutlines } from './components/zonefootprint.js';
 export { runWork } from './workstate.svelte.js';
-export { LAST_TICK, entryLoopSpanAround } from './nav.js';
+export { LAST_TICK, entryLoopSpanAround, clutchLoopSpan } from './nav.js';
 export { KILL_TAG_DIST_DEF, KILL_TAG_KIND_TITLES } from './definitions.js';
 export { MATCH_TABS, matchTabSlug } from './router.js';
 export { S };
