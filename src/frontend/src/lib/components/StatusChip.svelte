@@ -42,8 +42,9 @@
   // column: the status chip (same colour, border and shape in every state) with
   // two fixed-height lines inside it. Line one is the stage (a queued stage reads
   // "waiting"), or the status word when there is no stage; line two is the bar and
-  // the percent, or nothing. Every state has both lines, so the chip is one size
-  // in every state. The full text rides the tooltip (tip).
+  // the percent. With no bar (ready, failed, or no progress) the label alone fills
+  // the chip's full height, centred both ways (the `no-bar` class). The chip is one
+  // size in every state. The full text rides the tooltip (tip).
 
   let {
     status = '',
@@ -162,6 +163,9 @@
   };
 
   let pct = $derived(progress != null ? Math.round(progress * 100) : null);
+  // The bar (and the percent beside it) shows while work is measured; a ready or
+  // failed row has none, and its stacked label fills the chip instead.
+  let barShown = $derived(pct != null && status !== 'ready' && status !== 'failed');
   let palette = $derived(PALETTE[status] || 'idle');
 
   // Quantified = a real fraction above 0. 0 and null both mean "no honest
@@ -260,18 +264,18 @@
     {/if}
   </span>
 {:else if stacked}
-  <span class="chip status chip-stack {palette}" title={tip}>
+  <span class={["chip status chip-stack", palette, { 'no-bar': !barShown }]} title={tip}>
     <span class="chip-stack-word">{stackWord}</span>
-    <span class="chip-stack-bar">
-      {#if pct != null && status !== 'ready' && status !== 'failed'}
+    {#if barShown}
+      <span class="chip-stack-bar">
         <span class="chip-bar" aria-hidden="true">
           <span class={["chip-bar-fill", { indeterminate: pct === 0 }]} style="width:{pct || 100}%"></span><span class="chip-bar-sheen"></span>
         </span>
         {#if pctShown != null}
           <span class="chip-pct">{pctShown}%</span>
         {/if}
-      {/if}
-    </span>
+      </span>
+    {/if}
   </span>
 {:else}
   <span class="chip status {palette}" title={tip}>

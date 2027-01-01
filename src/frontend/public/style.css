@@ -1382,9 +1382,10 @@ mark {
 /* Stacked mode (StatusChip `stacked`, the Library status column): the status
    chip, with two fixed-height lines inside it. Line one is the stage (or the
    status word), line two the bar and the percent. The chip has one fixed width
-   and two nowrap lines at one line-height, so it is the same size in every state;
-   line two is kept empty when a state has no bar. The outer height is sized to
-   the row's action buttons, so a row stays at its idle height. */
+   and two nowrap lines at one line-height, so it is the same size in every state.
+   With no bar (`no-bar`), the label line is two lines tall and centred both ways,
+   so an idle chip is exactly as tall as a working one. The outer
+   height is sized to the row's action buttons, so a row stays at its idle height. */
 .chip.chip-stack {
   display: inline-flex;
   flex-direction: column;
@@ -1418,6 +1419,12 @@ mark {
 
 .chip-stack-bar .chip-bar {
   flex: none;
+}
+
+.chip.chip-stack.no-bar .chip-stack-word {
+  height: 2em;
+  justify-content: center;
+  text-align: center;
 }
 
 /* Sentence case: the first part may be a lower-case stage name. */
