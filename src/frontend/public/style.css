@@ -1394,6 +1394,8 @@ mark {
   width: 7.75rem;
   vertical-align: middle;
   padding: 0 8px;
+  /* Takes the chip out of the row height by a hair, so a working row is no taller than an idle one. */
+  margin-block: -0.5px;
   font-size: 0.7em;
   line-height: 1;
   overflow: hidden;
