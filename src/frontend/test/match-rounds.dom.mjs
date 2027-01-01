@@ -325,7 +325,13 @@ const reads = {
   // fixture, so its cell keeps the dash).
   getRounds: async (matchId) => {
     const rows = matchId === 7 ? ROUNDS_7 : matchId === 9 ? ROUNDS_9 : matchId === 10 ? ROUNDS_10 : [];
-    return rows.map((r) => ({ number: r[0], durationS: r[3] }));
+    // roundEndTick: the stored round end (next round's start - 1; the last round's is the match's final tick).
+    const finalTick = matchId === 7 ? 12000 : 0;
+    return rows.map((r, i) => ({
+      number: r[0],
+      durationS: r[3],
+      roundEndTick: i + 1 < rows.length ? rows[i + 1][12] - 1 : finalTick,
+    }));
   },
   componentQuery: async (sql) => answer(sql),
 };
@@ -438,11 +444,11 @@ await settle(4);
 const want2 = nav.replayHash(7, { tick: 1100, loop: '1100,1499', back: 'match/7/rounds' });
 check('a round with no end tick loops to the tick before the next round starts',
   navCalls.length === 2 && navCalls[1] === want2, JSON.stringify(navCalls));
-// The last round (14) loops to the demo's last tick: the end is -1, never its end tick.
+// The last round (14) loops to its stored round end: the match's final tick, never its win tick.
 click(rowsOf(root).at(-1).querySelector('button[aria-label]'));
 await settle(4);
-const wantLast = nav.replayHash(7, { tick: 11000, loop: '11000,-1', back: 'match/7/rounds' });
-check('the last round loops from its start to -1 (the demo’s last tick), not its end tick',
+const wantLast = nav.replayHash(7, { tick: 11000, loop: '11000,12000', back: 'match/7/rounds' });
+check('the last round loops from its start to its stored round end (the match’s final tick), not its win tick',
   navCalls.length === 3 && navCalls[2] === wantLast, JSON.stringify(navCalls) + ' want ' + wantLast);
 
 // --- E. the round row ---------------------------------------------------------------------------------

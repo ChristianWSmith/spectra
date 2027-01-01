@@ -172,7 +172,12 @@
             // The span row carries the round's freeze end too: the gameplay clock (playClock) reads it.
             rounds = rows.map(roundOf).map((r) => {
               const span = spans.get(r.number);
-              return { ...r, durationS: span ? span.durationS : null, freezeEndTick: span ? span.freezeEndTick : null };
+              return {
+                ...r,
+                durationS: span ? span.durationS : null,
+                freezeEndTick: span ? span.freezeEndTick : null,
+                roundEndTick: span ? span.roundEndTick : null,
+              };
             });
             loadKills(id, rounds, isCurrent);
             queueDetails({ id, rounds }, isCurrent);

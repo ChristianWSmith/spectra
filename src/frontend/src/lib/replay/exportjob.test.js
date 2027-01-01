@@ -28,8 +28,8 @@ const { exportVideo } = await import('../strings/export.js');
 const TICK_RATE = 64;
 // Round 1 is ticks 0..127: the default interval at 1x is 60 frames at 30 fps.
 const FIXTURE_ROUNDS = [
-  { number: 1, startTick: 0, freezeEndTick: 0, endTick: 100 },
-  { number: 2, startTick: 128, freezeEndTick: 0, endTick: 200 },
+  { number: 1, startTick: 0, freezeEndTick: 0, winTick: 100, roundEndTick: 127 },
+  { number: 2, startTick: 128, freezeEndTick: 0, winTick: 200, roundEndTick: 199 },
 ];
 const FIXTURE_TICKS = [0, 64, 128, 192, 256];
 const FRAME_COUNT = 120; // the default is FHD at 60 fps: 2 s of replay
