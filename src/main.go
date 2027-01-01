@@ -334,8 +334,7 @@ func main() {
 	// Import pipeline: a worker pool sized to the machine's work-token
 	// count (budget.MachineTokens), events out through the app's event
 	// manager. Deferred after st.Close
-	// above, so it runs first (LIFO). CopyEnabled reads the
-	// copy_on_import pref per job (copyOnImportPref); Concurrency is the
+	// above, so it runs first (LIFO). Concurrency is the
 	// budget's LIVE size (b.Size), so the claim admission follows the
 	// parallel-work setting — a resize applies to queued jobs (see
 	// library.concurrencyLimit). computeLock is the ONE
@@ -412,7 +411,7 @@ func main() {
 
 	// The import's map-content notice reads the same map state the library
 	// service does (pack on disk, CS2 install), so it is built before the importer.
-	imp := newImporter(st, kvs, b, computeLock,
+	imp := newImporter(st, b, computeLock,
 		func(name string, payload any) { app.Event.Emit(name, payload) },
 		func(matchID int64) { avatarSvc.Enqueue(matchID); kickFloorScan() })
 	defer imp.Shutdown()
@@ -438,7 +437,7 @@ func main() {
 
 	app.RegisterService(application.NewService(&LibraryStatusService{dbPath: data.DBPath()}))
 	app.RegisterService(application.NewService(&LibraryService{st: st, imp: imp, sc: sc, kvs: kvs, app: app, budget: b}))
-	app.RegisterService(application.NewService(&MatchService{st: st, imp: imp}))
+	app.RegisterService(application.NewService(&MatchService{st: st}))
 	analyticsSvc := &AnalyticsService{st: st, app: app, computeLock: computeLock, budget: b,
 		encounters: encbuild.EncounterSource{MatchesDir: data.MatchesDir(), Geometry: renderGeometry.WindowOccluder, MapHash: renderGeometry.ContentHash}}
 	app.RegisterService(application.NewService(analyticsSvc))

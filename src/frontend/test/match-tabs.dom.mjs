@@ -148,18 +148,12 @@ const reads = {
 
 // The match services the facts panel reads (the bindings stub answers them).
 const MATCH_ROWS = {
-  7: { id: 7, copyState: 'copied', size: 1048576 },
-  8: { id: 8, copyState: 'external', size: 0 },
+  7: { id: 7, size: 1048576 },
+  8: { id: 8, size: 0 },
 };
 const VOICE = { 7: { hasVoice: true, playerCount: 3, keyFound: true }, 8: { hasVoice: false, playerCount: 0, keyFound: false } };
-const evicted = [];
 bindings.handlers.GetMatch = (id) => (MATCH_ROWS[id] ? { ...MATCH_ROWS[id] } : null);
 bindings.handlers.GetVoicePresence = (id) => (VOICE[id] ? { ...VOICE[id] } : null);
-bindings.handlers.EvictDemoCopy = (id) => {
-  evicted.push(id);
-  MATCH_ROWS[id] = { ...MATCH_ROWS[id], copyState: 'missing', size: 0 };
-  return 1048576;
-};
 
 // --- helpers ----------------------------------------------------------------------------
 const sleep = async (ms = 30) => {

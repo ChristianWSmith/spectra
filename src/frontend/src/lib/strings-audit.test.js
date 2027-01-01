@@ -1027,7 +1027,6 @@ const HINT_KEYS = {
   'settings.demoCopyHint': 'hint under the demo-copies setting (what keeping a copy buys)',
   'settings.importDirsNote': 'footnote under the import-dirs list (scan depth + copy semantics)',
   'settings.defaultsEffect': 'footnote naming the default import dirs',
-  'settings.copyOnImportHint': 'hint under the copy-on-import switch (on/off consequences)',
   'settings.backgroundWorkNote': 'footnote under the parallel-work setting (what shares the budget)',
   'settings.parallelWorkHint': 'hint beside the parallel-work stepper (units, default, ceiling)',
   'settings.memoryHeadroomHint': 'hint beside the memory-headroom stepper (what it holds back, MB units, default, 0 = off)',

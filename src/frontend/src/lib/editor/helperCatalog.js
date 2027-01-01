@@ -55,7 +55,6 @@ export const SPECTRA_HELPERS = [
   call('whileCurrent', 'run', 'For a load started in an effect: run receives isCurrent(), and a late result is dropped once the inputs change.'),
   call('liveMetrics', '{ onDone }', "A panel's metric progress and reload wiring: progress, frac(id), stage(id), chip(def), and reload, which grows each time a metric finishes."),
   call('cancelUserKindRuns', '', 'Cancels the heatmap and zones kinds of your own that are still reading facts. Changes no data; resolves to how many runs were cancelled.'),
-  call('freeDemoCopy', 'matchId', "Frees Spectra's own copy of a match's demo (the Free copy action), asking for confirmation first. The one write a component can make; it resolves false if the user cancels."),
   call('saveText', 'filename, mime, text', 'Saves a text file through the native save dialog (CSV, JSON, Markdown, HTML). Resolves to the path it wrote, or to an empty string when the user cancels.'),
   call('saveCanvasPNG', 'canvas, filename', 'Saves a canvas as a PNG through the native save dialog. Resolves to the path it wrote, or to an empty string when the user cancels.'),
   call('navigate', 'route','Opens a view: a hash such as #/match/…, or { path, query }. Does nothing once the component has been torn down.'),

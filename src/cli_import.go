@@ -49,12 +49,12 @@ func importWith(st *store.Store, path string) int {
 	// The metric value read gate: a read computes what it asks for that is
 	// missing or behind (metrics.InstallReadGate, LAZY-METRICS-PLAN.md phase 1).
 	metrics.InstallReadGate(st)
-	kvs, b := headlessPrefs()
+	_, b := headlessPrefs()
 
 	ctx, stop := cliCancelContext()
 	defer stop()
 
-	imp := newImporter(st, kvs, b, computeLock, nil, func(matchID int64) {
+	imp := newImporter(st, b, computeLock, nil, func(matchID int64) {
 		importFollowUp(ctx, st, matchID)
 	})
 	defer imp.Shutdown()

@@ -35,7 +35,6 @@ export const components = {
   stateScopeRequired: 'A state read names a match or a player: give the scope and its id',
   writeUnavailable: 'This surface cannot change stored data',
   // A write whose confirm was never wired: refused loudly, never freed silently.
-  freeCopyConfirmMissing: 'Freeing a demo copy was refused: this surface cannot confirm',
   // The component-scoped persistence cell (spectra.state): a surface that wired
   // no cell, a name that is not a non-empty string, and a set whose value would
   // not survive the registry's own kind rule.

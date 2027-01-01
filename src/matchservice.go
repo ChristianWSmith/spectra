@@ -3,39 +3,25 @@ package main
 import (
 	"errors"
 
-	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // MatchService is the frontend-facing read surface for one match's
 // extracted data: header, scoreboard, rounds, timeline events and chat.
-// Methods are thin delegates over internal/store — GetMatch additionally
-// stamps the fs-derived demo CopyState (service-owned; the store never
-// fills it) — and store.ErrNotFound surfaces as an error (the bindings
-// turn it into a JS exception).
+// Methods are thin delegates over internal/store, and store.ErrNotFound
+// surfaces as an error (the bindings turn it into a JS exception).
 type MatchService struct {
 	st *store.Store
-	// imp resolves CopyState for GetMatch. Wired in main.go; nil only in
-	// read tests that don't exercise it — those rows keep "" (unstamped).
-	imp *library.Importer
 }
 
-// GetMatch returns one match header row with its demo-copy state filled
-// in (library.CopyStateCopied / External / Missing).
+// GetMatch returns one match header row.
 func (s *MatchService) GetMatch(id int64) (*models.Match, error) {
-	m, err := s.st.GetMatch(id)
-	if err != nil {
-		return nil, err
-	}
-	if s.imp != nil {
-		m.CopyState = s.imp.CopyState(m.SHA256, m.Path)
-	}
-	return m, nil
+	return s.st.GetMatch(id)
 }
 
 // GetMatches is the batch twin of GetMatch: one header row per id, in input
-// order, each with the same demo-copy state GetMatch fills. An id with no
+// order. An id with no
 // match row is skipped (store.ErrNotFound), so the rows returned are the
 // matches that exist; any other read failure fails the whole batch. An empty
 // input returns an empty slice. One IPC call serves a panel that needs the

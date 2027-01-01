@@ -7,7 +7,6 @@
   import { whileCurrent, loadForMatch, loadThen, latestOnly } from '../current.js';
   import { DASH, openMatch, openPlayer, followPlayer } from '../helperdefs.js';
   import ErrorBanner from './ErrorBanner.svelte';
-  import ConfirmDialog from './ConfirmDialog.svelte';
   import EmptyNote from './EmptyNote.svelte';
   import EmptyTableRow from './EmptyTableRow.svelte';
   import MetricCell from './MetricCell.svelte';
@@ -104,10 +103,6 @@
   // One owner per mounted frame: its reads refuse once the frame is torn down (componentruntime/owner.js).
   const owner = createOwner();
   $effect(() => () => owner.end());
-  // This frame's confirmation prompt. It lives here (not at the app root) so it paints
-  // above an open Component Builder preview, whose overlay would sit over a root dialog.
-  // A write that asks (freeDemoCopy) gets it as a dependency; dismissal is always Cancel.
-  let confirmDlg = $state(null);
   // spectra.state's cell (the component-scoped persistence cell): the key comes
   // from this component's name, its LIVE context and the cell's name
   // (viewstate's componentKey), the value from the registry (seed/remember —
@@ -136,7 +131,6 @@
     nav,
     context: () => ctx,
     owner,
-    confirm: (ask) => (confirmDlg ? confirmDlg.ask(ask) : Promise.reject(new Error(S.components.freeCopyConfirmMissing))),
     cell: stateCell,
   });
   // Nested frames mounted in this one (the layout class reads childCount).
@@ -262,7 +256,6 @@
   {#if routed}
     <ErrorBanner ondismiss={() => (routed = '')} dismissLabel={S.components.frameDismiss}>{S.fill(S.components.frameFailed, { err: routed })}</ErrorBanner>
   {/if}
-  <ConfirmDialog bind:this={confirmDlg} />
   {#if dismissed}
     <!-- dismissed: the slot stays empty until a new mount -->
   {:else if missing}

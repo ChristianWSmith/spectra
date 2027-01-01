@@ -85,7 +85,7 @@ func TestImportRefusesDuplicateWhileFirstIsParsing(t *testing.T) {
 	for _, order := range [][2]string{{dem, zst}, {zst, dem}} {
 		first, second := order[0], order[1]
 		g := newGatedParse(true, false)
-		im, st := newTestImporterWith(t, Options{Parse: g.parse, Concurrency: func() int { return 2 }, CopyEnabled: func() bool { return true }})
+		im, st := newTestImporterWith(t, Options{Parse: g.parse, Concurrency: func() int { return 2 }})
 		firstJob := im.Enqueue([]string{first})[0]
 		<-g.entered
 		firstMatch := jobByID(t, st, firstJob).MatchID
@@ -116,7 +116,7 @@ func TestImportRefusesDuplicateWhileFirstIsParsing(t *testing.T) {
 // first import has written its identity, a second copy of the content is refused by it.
 func TestImportRefusesDuplicateAfterFirstFinishes(t *testing.T) {
 	dem, zst, hash := dupFiles(t)
-	im, st := newTestImporterWith(t, Options{Parse: prefixParse, CopyEnabled: func() bool { return false }})
+	im, st := newTestImporterWith(t, Options{Parse: prefixParse})
 	firstMatch := importAndWait(t, im, st, dem)
 	if ids, err := st.MatchIDsOfHash(hash); err != nil || len(ids) != 1 || ids[0] != firstMatch {
 		t.Fatalf("MatchIDsOfHash after the first import = %v, %v; want [%d]", ids, err, firstMatch)
@@ -136,7 +136,7 @@ func TestImportRefusesSameContentEnqueuedTogether(t *testing.T) {
 	if err := os.Link(dem, copyPath); err != nil {
 		t.Fatalf("link dem: %v", err)
 	}
-	im, st := newTestImporterWith(t, Options{Parse: prefixParse, Concurrency: func() int { return 3 }, CopyEnabled: func() bool { return true }})
+	im, st := newTestImporterWith(t, Options{Parse: prefixParse, Concurrency: func() int { return 3 }})
 	ids := im.Enqueue([]string{dem, zst, copyPath})
 
 	done, refused := 0, 0
@@ -172,7 +172,7 @@ func TestImportRefusesSameContentEnqueuedTogether(t *testing.T) {
 func TestFailedImportLeavesNoClaim(t *testing.T) {
 	dem, zst, _ := dupFiles(t)
 	g := newGatedParse(false, true)
-	im, st := newTestImporterWith(t, Options{Parse: g.parse, CopyEnabled: func() bool { return false }})
+	im, st := newTestImporterWith(t, Options{Parse: g.parse})
 	waitStatus(t, st, im.Enqueue([]string{dem})[0], models.JobFailed)
 	importAndWait(t, im, st, zst)
 }
@@ -181,7 +181,7 @@ func TestFailedImportLeavesNoClaim(t *testing.T) {
 func TestCancelledImportLeavesNoClaim(t *testing.T) {
 	dem, zst, _ := dupFiles(t)
 	g := newGatedParse(true, false)
-	im, st := newTestImporterWith(t, Options{Parse: g.parse, CopyEnabled: func() bool { return false }})
+	im, st := newTestImporterWith(t, Options{Parse: g.parse})
 	jobID := im.Enqueue([]string{dem})[0]
 	<-g.entered
 	if err := im.Cancel(jobID); err != nil {
@@ -196,7 +196,7 @@ func TestCancelledImportLeavesNoClaim(t *testing.T) {
 // runs.
 func TestReprocessIsNeverRefusedAgainstItself(t *testing.T) {
 	dem, zst, _ := dupFiles(t)
-	im, st := newTestImporterWith(t, Options{Parse: prefixParse, CopyEnabled: func() bool { return false }})
+	im, st := newTestImporterWith(t, Options{Parse: prefixParse})
 	id := importAndWait(t, im, st, dem)
 	reID, err := im.Reprocess(id)
 	if err != nil {

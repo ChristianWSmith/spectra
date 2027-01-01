@@ -90,7 +90,7 @@ func TestContentHashIsTheDecompressedStream(t *testing.T) {
 	if err := os.WriteFile(zstPath, zstdBytes(t, payload), 0o644); err != nil {
 		t.Fatalf("write zst: %v", err)
 	}
-	im, st := newTestImporterWith(t, Options{Parse: prefixParse, CopyEnabled: func() bool { return false }})
+	im, st := newTestImporterWith(t, Options{Parse: prefixParse})
 
 	rawID := importAndWait(t, im, st, rawPath)
 	want := sha256Hex(payload)
@@ -140,7 +140,7 @@ func TestImportRefusesTruncatedZstBeforeParse(t *testing.T) {
 	if err := os.WriteFile(path, zst[:len(zst)*3/4], 0o644); err != nil {
 		t.Fatalf("write truncated zst: %v", err)
 	}
-	im, st := newTestImporterWith(t, Options{Parse: prefixParse, CopyEnabled: func() bool { return false }})
+	im, st := newTestImporterWith(t, Options{Parse: prefixParse})
 	jobID := im.Enqueue([]string{path})[0]
 	job := waitStatus(t, st, jobID, models.JobFailed)
 	if !strings.Contains(job.Error, "could not be read to its end") {
@@ -169,7 +169,7 @@ func TestReprocessRefusesChangedContent(t *testing.T) {
 	if err := os.WriteFile(path, payload, 0o644); err != nil {
 		t.Fatalf("write dem: %v", err)
 	}
-	im, st := newTestImporterWith(t, Options{Parse: prefixParse, CopyEnabled: func() bool { return false }})
+	im, st := newTestImporterWith(t, Options{Parse: prefixParse})
 	id := importAndWait(t, im, st, path)
 	hash := sha256Hex(payload)
 
@@ -200,6 +200,12 @@ func TestReprocessRefusesChangedContent(t *testing.T) {
 	before, err := st.GetMatch(id)
 	if err != nil {
 		t.Fatalf("GetMatch: %v", err)
+	}
+
+	// Free the managed copy so the reprocess reads the source file the user
+	// changed; the content check must still refuse it.
+	if _, err := im.RemoveManagedDemo(hash); err != nil {
+		t.Fatalf("RemoveManagedDemo: %v", err)
 	}
 
 	// Different content under the same name: refused, and nothing moves.
