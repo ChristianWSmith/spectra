@@ -161,8 +161,8 @@ func (s *ExportService) ExportJobCancelRequested(jobID string) (bool, error) {
 // type checks order, size and state.
 //
 //	204 accepted · 400 bad index · 404 unknown session · 405 wrong method
-//	409 out of order · 410 session closed · 413 chunk or session too large
-//	503 export unavailable
+//	409 out of order · 410 session closed · 413 chunk too large
+//	503 export unavailable · 507 the disk is full
 func handleExportChunk(mgr *exportsession.Manager, w http.ResponseWriter, r *http.Request, p string) {
 	if mgr == nil {
 		http.Error(w, errExportUnavailable.Error(), http.StatusServiceUnavailable)
@@ -209,8 +209,10 @@ func exportChunkStatus(err error) int {
 		return http.StatusGone
 	case errors.Is(err, exportsession.ErrOutOfOrder):
 		return http.StatusConflict
-	case errors.Is(err, exportsession.ErrChunkTooLarge), errors.Is(err, exportsession.ErrSessionTooLarge):
+	case errors.Is(err, exportsession.ErrChunkTooLarge):
 		return http.StatusRequestEntityTooLarge
+	case errors.Is(err, exportsession.ErrDiskFull):
+		return http.StatusInsufficientStorage
 	default:
 		return http.StatusInternalServerError
 	}

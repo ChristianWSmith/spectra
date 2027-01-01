@@ -101,7 +101,7 @@ func exists(path string) bool {
 }
 
 func TestExportChunkOrderAndBounds(t *testing.T) {
-	m, _ := newManager(t, newBudget(t), Config{MaxChunkBytes: 4, MaxTotalBytes: 8})
+	m, _ := newManager(t, newBudget(t), Config{MaxChunkBytes: 4})
 	id, err := m.StartJob(testDest, "")
 	if err != nil {
 		t.Fatalf("Start: %v", err)
@@ -123,21 +123,83 @@ func TestExportChunkOrderAndBounds(t *testing.T) {
 	if err := m.Append(id, 1, []byte("defg")); err != nil {
 		t.Fatalf("chunk 1: %v", err)
 	}
-	if err := m.Append(id, 2, []byte("hi")); !errors.Is(err, ErrSessionTooLarge) {
-		t.Fatalf("over the session cap: err = %v, want ErrSessionTooLarge", err)
-	}
-	if err := m.Append(id, 2, []byte("h")); err != nil {
-		t.Fatalf("chunk 2 at the cap: %v", err)
-	}
 	// Refused chunks are not fatal: the session is still active and accepts the next index.
 	s.mu.Lock()
 	state, chunks, bytes := s.state, s.chunks, s.bytes
 	s.mu.Unlock()
-	if state != StateActive || chunks != 3 || bytes != 8 {
-		t.Fatalf("after refusals: state=%s chunks=%d bytes=%d, want active/3/8", state, chunks, bytes)
+	if state != StateActive || chunks != 2 || bytes != 7 {
+		t.Fatalf("after refusals: state=%s chunks=%d bytes=%d, want active/2/7", state, chunks, bytes)
 	}
 	if err := m.Cancel(id); err != nil {
 		t.Fatalf("Cancel: %v", err)
+	}
+}
+
+// There is no session size cap: the byte count is int64 and a session past
+// 4 GiB keeps accepting chunks and reports the full size at finish. The count
+// is set near 4 GiB directly, since writing that much in a test is not useful.
+func TestExportByteCountPast4GiB(t *testing.T) {
+	m, dir := newManager(t, newBudget(t), Config{})
+	id, err := m.StartJob(testDest, "")
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	s := waitActive(t, m)
+	const nearFour = int64(1)<<32 - 2
+	s.mu.Lock()
+	s.bytes = nearFour
+	s.mu.Unlock()
+	if err := m.Append(id, 0, []byte("abcd")); err != nil {
+		t.Fatalf("chunk across the 4 GiB mark: %v", err)
+	}
+	if err := m.Append(id, 1, []byte("e")); err != nil {
+		t.Fatalf("chunk past the 4 GiB mark: %v", err)
+	}
+	dest := filepath.Join(dir, "out.mp4")
+	res, err := m.Finish(id, dest)
+	if err != nil {
+		t.Fatalf("Finish: %v", err)
+	}
+	if want := nearFour + 5; res.Bytes != want || res.Chunks != 2 {
+		t.Fatalf("result bytes=%d chunks=%d, want %d/2", res.Bytes, res.Chunks, want)
+	}
+}
+
+// A full disk fails the session cleanly: ErrDiskFull, the partial temp file is
+// removed and the budget token is released. /dev/full returns ENOSPC on every
+// write, so the real write path is exercised.
+func TestExportDiskFullFailsCleanly(t *testing.T) {
+	if _, err := os.Stat("/dev/full"); err != nil {
+		t.Skip("needs /dev/full")
+	}
+	b := newBudget(t)
+	m, dir := newManager(t, b, Config{})
+	id, err := m.StartJob(testDest, "")
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	s := waitActive(t, m)
+	full, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatalf("open /dev/full: %v", err)
+	}
+	s.mu.Lock()
+	_ = s.file.Close()
+	s.file = full
+	s.mu.Unlock()
+
+	if err := m.Append(id, 0, []byte("data")); !errors.Is(err, ErrDiskFull) {
+		t.Fatalf("append to a full disk: err = %v, want ErrDiskFull", err)
+	}
+	waitState(t, s, StateFailed)
+	if exists(s.path) {
+		t.Fatalf("partial temp file left after a full disk")
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("export dir not empty after a full disk: %d entries", len(entries))
+	}
+	if !tokenFree(b) {
+		t.Fatalf("budget token not released after a full disk")
 	}
 }
 
