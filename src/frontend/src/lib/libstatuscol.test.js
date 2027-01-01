@@ -47,9 +47,9 @@ test('StatusChip stacked mode is the chip with two lines inside it, not a chip p
   assert.doesNotMatch(branch, /chip-stack-detail/);
 });
 
-test('the stacked chip word is the stage when there is one, else the status word', () => {
+test('the stacked chip word is the stage when there is one (a queued stage is not one), else the status word', () => {
   const src = read('src/lib/components/StatusChip.svelte');
-  assert.match(src, /let stackWord = \$derived\(stage \? stageText : LABELS\[status\] \|\| status\);/);
+  assert.match(src, /let stackWord = \$derived\(stageKey && stageKey !== 'queued' \? stageText : LABELS\[status\] \|\| status\);/);
 });
 
 test('CSS: the stacked chip has one fixed width and two fixed-height nowrap lines', () => {

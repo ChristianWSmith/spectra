@@ -194,7 +194,9 @@
   let rightText = $derived(stageLeft ? pillRight : pctShown != null ? pctShown + '%' : '');
   // The stacked mode's first line: the stage a bar measures (a queued stage reads
   // "waiting", its stage text), else the status word. One line of text, never a chip.
-  let stackWord = $derived(stage ? stageText : LABELS[status] || status);
+  // The stacked chip's first line: the stage (a "queued" stage says nothing the
+  // status word does not, so the status word stands), else the status word.
+  let stackWord = $derived(stageKey && stageKey !== 'queued' ? stageText : LABELS[status] || status);
   // The stage is on the left whenever a bar shows it (the pill always; the
   // inline chip while the bar is drawn). Otherwise the status word stands,
   // and so does a queued stage: 'queued' says nothing the status word does not.
