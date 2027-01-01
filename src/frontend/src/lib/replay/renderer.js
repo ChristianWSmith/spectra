@@ -1361,9 +1361,9 @@ export function heRingRadius(k, screenPerUnit, reachU) {
 // next freeze time begins. The last round of a match has no following
 // start: no cut, the X runs to the last tick. Pure — head-tested in
 // src/lib/renderer.test.js; drawn by drawDeaths.
-export function killEndTick(row, roundStarts) {
+export function killEndTick(row, rounds) {
   if (!row || !Number.isFinite(row.tick)) return 0;
-  return roundCutTick(row, roundStarts) ?? Infinity;
+  return roundCutTick(row, rounds) ?? Infinity;
 }
 
 // --- Top-box HUD layout (pure) -----------------------------------------------
@@ -1637,12 +1637,15 @@ export function createRenderer(
   let pickups = []; // bomb_pickup evidence rows
   // round_start rows (bucket 'start') — the death-X NEXT-round
   // terminator killEndTick reads (never drawn as a world marker).
-  let roundStarts = [];
+  let roundStarts = []; // round_start events: the round STARTS (prevRoundStartTick)
+  // The stored rounds (rounds.round_end_tick as roundEndTick): where each
+  // round stops — every round-scoped cut reads these (roundcut.js roundCutTick).
+  let roundRows = [];
   // The dropped-C4 evidence bundle consumed by bomb.js bombEvidenceAt
   // (the smart camera's bomb point and drawBomb's dropped marker).
   // roundStarts rides along: bombEvidenceAt's round scope is the
   // canonical roundcut.js roundCutTick (the next round_start).
-  let bombEv = { drops: [], pickups: [], plants: [], roundStarts: [] };
+  let bombEv = { drops: [], pickups: [], plants: [], rounds: [] };
   // The death-drop evidence (the map's drop layer) — weapon_drop rows in
   // their OWN 'wdrop' bucket, never mixed with the C4 lists above; the
   // pickup rows that terminate them are STORED as each drop's window
@@ -2182,6 +2185,15 @@ export function createRenderer(
     fit();
   }
 
+  // setRounds(rs) — the stored rounds (GetRounds rows: startTick, roundEndTick),
+  // the round-boundary cut of every round-scoped entity. Pushed before the
+  // landmarks; a late arrival re-runs setLandmarks over the held rows so every
+  // precomputed cut is rebuilt from the stored ends.
+  function setRounds(rs) {
+    roundRows = Array.isArray(rs) ? rs : [];
+    setLandmarks(landmarks);
+  }
+
   function setLandmarks(list) {
     // Rows arrive PRE-BUCKLETED (lib/replay/landmarks.js normalizeEvent
     // stamps `bucket`) — no classification happens in the render path.
@@ -2373,7 +2385,7 @@ export function createRenderer(
     // the per-frame paths only scan these small arrays. roundStarts
     // rides along for bombEvidenceAt's round scope (roundcut.js
     // roundCutTick — the next round_start, none for the last round).
-    bombEv = { drops, pickups, plants, roundStarts };
+    bombEv = { drops, pickups, plants, rounds: roundRows };
     // Derived lookups for the per-frame paths (all over match-static
     // rows — pure functions of these buckets, rebuilt whenever they are):
     //   dropWins — each drop row → its STORED visibility window (the
@@ -2398,7 +2410,7 @@ export function createRenderer(
     }
     killEnds = new Map();
     for (const k of kills) {
-      killEnds.set(k, killEndTick(k, roundStarts));
+      killEnds.set(k, killEndTick(k, roundRows));
     }
     rebuildRoundCuts();
     // Pairing pool: detonations AND landings. A landing row's weapon is
@@ -2542,12 +2554,12 @@ export function createRenderer(
           entityEndTick(
             l,
             { policy: 'area', endTick: areaOwnEndTick(l), tickRate: tr },
-            roundStarts,
+            roundRows,
           ),
         );
       }
       if (rules.includes('pop')) {
-        popCuts.set(l, entityEndTick(l, { policy: 'pop' }, roundStarts));
+        popCuts.set(l, entityEndTick(l, { policy: 'pop' }, roundRows));
       }
     }
     decoyCuts = new Map();
@@ -2556,7 +2568,7 @@ export function createRenderer(
       // rest tick, not a bucketed row, so the cut is computed from
       // landTick with the same helper — the decoy's rest/noise window
       // never survives the next round_start either.
-      decoyCuts.set(p, entityEndTick({ tick: p.landTick }, { policy: 'pop' }, roundStarts));
+      decoyCuts.set(p, entityEndTick({ tick: p.landTick }, { policy: 'pop' }, roundRows));
     }
   }
 
@@ -2572,13 +2584,13 @@ export function createRenderer(
       entityEndTick(
         l,
         { policy: 'area', endTick: areaOwnEndTick(l), tickRate: engine ? engine.tickRate : 0 },
-        roundStarts,
+        roundRows,
       )
     );
   }
 
   function popEnd(l) {
-    return popCuts.get(l) ?? entityEndTick(l, { policy: 'pop' }, roundStarts);
+    return popCuts.get(l) ?? entityEndTick(l, { policy: 'pop' }, roundRows);
   }
 
   function setData(newData) {
@@ -3142,7 +3154,7 @@ export function createRenderer(
       // boundary-stuck risk here (unlike drawBomb): easing a camera
       // point is not a painted marker, so the death-X `>=` rule does not
       // apply — see drawBomb for the drawing boundary.
-      if (tick >= l.tick && tick <= bombEndTick(l, tr, explodes, defuses, roundStarts)) {
+      if (tick >= l.tick && tick <= bombEndTick(l, tr, explodes, defuses, roundRows)) {
         add(l.x, l.y, l.z);
       }
     }
@@ -4194,7 +4206,7 @@ export function createRenderer(
       // every other pop/arc, read from the precomputed decoyCuts map.
       const cut =
         decoyCuts.get(p) ??
-        entityEndTick({ tick: p.landTick }, { policy: 'pop' }, roundStarts);
+        entityEndTick({ tick: p.landTick }, { policy: 'pop' }, roundRows);
       if (cut != null && tick >= cut && tick !== p.landTick) continue;
       if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
       const c = worldToScreen(p.x, p.y, p.z, scr1); // p.z → its radar layer
@@ -4563,7 +4575,7 @@ export function createRenderer(
       // terminator: a C4 still ticking after the win stays on the map
       // until it explodes. bomb.js bombEndTick owns the rule; the 40 s C4
       // timer is its no-terminator fallback.
-      const endTick = bombEndTick(l, tr, explodes, defuses, roundStarts);
+      const endTick = bombEndTick(l, tr, explodes, defuses, roundRows);
       // The boundary is the DEATH-X fix's (drawDeaths, commit 5dc0f93):
       // gone AT the cutoff, not one tick after it — a paused seek to the
       // ribbon's next-round startTick must clear the marker, and the
@@ -4914,7 +4926,7 @@ export function createRenderer(
       // terminator scan per kill per frame); the fallback keeps the
       // canonical function as the answer for any row the index somehow
       // does not hold (it never happens — both are built together).
-      const end = killEnds.get(k) ?? killEndTick(k, roundStarts);
+      const end = killEnds.get(k) ?? killEndTick(k, roundRows);
       if (tick >= end && tick !== k.tick) continue;
       const slot = slotOfSteam.get(String(k.victim || ''));
       if (slot == null || slot >= store.slots.length) continue; // no dot to mark
@@ -5683,7 +5695,7 @@ export function createRenderer(
     for (const l of plants) {
       if (!l || l.round !== roundNumber || !Number.isFinite(l.tick)) continue;
       if (tick < l.tick) continue;
-      const end = bombEndTick(l, tr, explodes, defuses, roundStarts);
+      const end = bombEndTick(l, tr, explodes, defuses, roundRows);
       // An unknown end (no timer in the demo, no terminator) has no countdown.
       if (tick <= end && Number.isFinite(end)) return end;
     }
@@ -5710,7 +5722,7 @@ export function createRenderer(
     for (const l of plants) {
       if (!l || l.round !== roundNumber || !Number.isFinite(l.tick)) continue;
       if (tick < l.tick) continue;
-      const end = bombEndTick(l, tr, explodes, defuses, roundStarts);
+      const end = bombEndTick(l, tr, explodes, defuses, roundRows);
       if (tick <= end) continue; // still ticking — plantedEndAt covers it
       for (const e of explodes) {
         if (e && e.round === l.round && e.tick >= l.tick && e.tick === end) return true;
@@ -7028,6 +7040,7 @@ export function createRenderer(
     fit,
     setPack,
     setLandmarks,
+    setRounds,
     setHud,
     setAnnotations,
     setAnnotationDraft,

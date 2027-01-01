@@ -91,6 +91,8 @@ export function createReplayScene({
       renderer.setDoorGeom(inputs.doorGeom);
       renderer.setElevation(inputs.elevation);
       // The world push (landmarks, kit evidence, decoy plan), ONCE per start.
+      // The stored rounds first: the world push rebuilds every round-scoped cut from them.
+      renderer.setRounds(inputs.rounds);
       pushWorldToRenderer(renderer, inputs.world, inputs.decoyPlan());
       renderer.setBlinds(inputs.blindRows);
       renderer.setChat(inputs.chatLines);

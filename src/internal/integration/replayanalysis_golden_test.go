@@ -282,16 +282,14 @@ func expectedAliveColumns(t *testing.T, st *store.Store, id int64) [][]any {
 // to the same drops.
 func storeDropWindows(t *testing.T, st *store.Store, id int64) map[int64]analytics.DropWindow {
 	t.Helper()
-	rows, err := st.GetEvents(models.EventFilter{MatchID: id, Kinds: []string{models.EventRoundStart, models.EventWeaponPickup}, Limit: store.MaxEventLimit})
+	rows, err := st.GetEvents(models.EventFilter{MatchID: id, Kinds: []string{models.EventWeaponPickup}, Limit: store.MaxEventLimit})
 	if err != nil {
 		t.Fatalf("GetEvents window rows: %v", err)
 	}
-	in := analytics.DropWindowInput{}
+	in := analytics.DropWindowInput{Rounds: storedSpans(t, st, id)}
 	var pickupIDs []int64
 	for _, r := range rows {
 		switch r.Kind {
-		case models.EventRoundStart:
-			in.RoundStarts = append(in.RoundStarts, r.Tick)
 		case models.EventWeaponPickup:
 			pickupIDs = append(pickupIDs, r.ID)
 		}

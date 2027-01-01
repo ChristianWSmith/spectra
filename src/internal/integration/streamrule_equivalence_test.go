@@ -144,10 +144,11 @@ func TestStreamRuleEquivalenceCapture(t *testing.T) {
 		Generator: "internal/integration TestStreamRuleEquivalenceCapture (SPECTRA_STREAM_RULES_UPDATE=1); replayed by frontend/src/lib/replay/streamrules.test.js",
 		Match:     "de_cache.dem.zst",
 	}
+	var starts []int
 	for _, r := range dropRows {
 		switch r.Kind {
 		case models.EventRoundStart:
-			in.RoundStarts = append(in.RoundStarts, r.Tick)
+			starts = append(starts, r.Tick)
 		case models.EventWeaponPickup:
 			pickupIDs = append(pickupIDs, r.ID)
 		case models.EventWeaponDrop:
@@ -173,7 +174,8 @@ func TestStreamRuleEquivalenceCapture(t *testing.T) {
 			fx.DropWindows.Pickups = append(fx.DropWindows.Pickups, dropWinPickupJSON{Tick: r.Tick, Round: r.Round, Weapon: r.Weapon, Cat: cat})
 		}
 	}
-	fx.DropWindows.RoundStarts = in.RoundStarts
+	in.Rounds = storedSpans(t, st, id)
+	fx.DropWindows.RoundStarts = starts
 	for _, w := range analytics.DropWindows(in) {
 		fx.DropWindows.Windows = append(fx.DropWindows.Windows, dropWindowJSON{ID: w.ID, From: w.From, To: w.To})
 	}
@@ -188,7 +190,7 @@ func TestStreamRuleEquivalenceCapture(t *testing.T) {
 		kin = append(kin, analytics.ActionKind{Kind: r.Kind, Tick: r.Tick, Round: r.Round, Attacker: r.Attacker})
 		fx.BombActions.Rows = append(fx.BombActions.Rows, actionKindJSON{Kind: r.Kind, Tick: r.Tick, Round: r.Round, Attacker: r.Attacker})
 	}
-	for _, a := range analytics.ActionIntervals(kin) {
+	for _, a := range analytics.ActionIntervals(kin, storedSpans(t, st, id)) {
 		fx.BombActions.Intervals = append(fx.BombActions.Intervals, actionIntervalJSON{
 			Action: a.Action, Start: a.Start, End: a.End, ClosedBy: a.ClosedBy, SteamID: a.SteamID, Round: a.Round,
 		})
@@ -215,4 +217,19 @@ func TestStreamRuleEquivalenceCapture(t *testing.T) {
 	if string(committed) != string(out) {
 		t.Fatalf("%s is stale (the rules' inputs or outputs moved); regenerate with SPECTRA_STREAM_RULES_UPDATE=1 and explain the diff", streamRulesFixturePath)
 	}
+}
+
+// storedSpans is one match's stored rounds as the analytics round spans (the
+// start tick and rounds.round_end_tick), the same read the producer makes.
+func storedSpans(t *testing.T, st *store.Store, id int64) []analytics.RoundSpan {
+	t.Helper()
+	infos, err := st.GetRoundInfos(id)
+	if err != nil {
+		t.Fatalf("GetRoundInfos: %v", err)
+	}
+	out := make([]analytics.RoundSpan, 0, len(infos))
+	for _, r := range infos {
+		out = append(out, analytics.RoundSpan{Round: r.Number, Start: r.StartTick, End: r.RoundEndTick})
+	}
+	return out
 }

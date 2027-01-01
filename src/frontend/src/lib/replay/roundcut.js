@@ -7,8 +7,9 @@
 // THE RULE (AGENTS one-canonical-way, "Round-boundary terminators"):
 // a round owns every tick from its first tick n to the tick before the
 // next round's first tick m (the owner's ruling: winning is an event
-// inside the round, never its end). So no module scans roundStarts
-// itself, and no module cuts an entity at round_end. A round-scoped
+// inside the round, never its end). So no module scans the round rows
+// itself, and no module cuts an entity at round_end. The round's stop is
+// the STORED roundEndTick (the cut is the tick after it). A round-scoped
 // entity's visibility ends at the next round_start (the end of the
 // post-round extra time, when the next freeze time begins) —
 // roundCutTick. A match's LAST round has no following start, so it has
@@ -94,24 +95,10 @@ export const ROUND_POLICY = {
   defuse: ['pop'], // the defuse completion pop
 };
 
-// nextRoundStartTick — the first round_start strictly AFTER the given
-// tick, else null. Deliberately NOT round-scoped — rows are chronological,
-// so the earliest start after the row IS the round that follows it. A
-// non-finite tick never matches.
-export function nextRoundStartTick(tick, roundStarts) {
-  if (!Number.isFinite(tick)) return null;
-  let next = null;
-  for (const s of roundStarts || []) {
-    if (s && Number.isFinite(s.tick) && s.tick > tick && (next === null || s.tick < next)) {
-      next = s.tick;
-    }
-  }
-  return next;
-}
-
-// prevRoundStartTick — the latest round_start at or before the given tick, else
-// null. The start of the round that owns the tick (the round-start cleanup of
-// per-round state, e.g. the question marks).
+// prevRoundStartTick — the latest round_start event at or before the given
+// tick, else null. The START of the round that owns the tick (the round-start
+// cleanup of per-round state, e.g. the question marks). Starts come from the
+// round_start events; where a round STOPS is roundCutTick's stored end.
 export function prevRoundStartTick(tick, roundStarts) {
   if (!Number.isFinite(tick)) return null;
   let prev = null;
@@ -124,13 +111,30 @@ export function prevRoundStartTick(tick, roundStarts) {
 }
 
 // roundCutTick — THE round-boundary cut for every round-scoped entity
-// (death X, dropped guns/util/kits, dropped C4, lingering smoke/fire): the
-// next round_start strictly after the row, i.e. the end of the post-round
-// extra time, when the freeze time of the next round begins. The last
-// round of a match has no following start and no cut: null, and the
-// caller keeps its own terminators only.
-export function roundCutTick(row, roundStarts) {
-  return nextRoundStartTick(row && row.tick, roundStarts);
+// (death X, dropped guns/util/kits, dropped C4, lingering smoke/fire, the
+// planted C4's next-round terminator): the tick the round that OWNS the row
+// stops at, read from the stored round (rounds.round_end_tick, carried as
+// roundEndTick): the owner is the round whose start is the last at or
+// before the row, and its cut is roundEndTick + 1 — the tick the next round
+// starts, when the post-round extra time ends. A row before the first round
+// is cut at the first round's start. The match's LAST round has no cut: null,
+// and the caller keeps its own terminators only. rounds are the stored rows
+// ({ startTick, roundEndTick }, any order); absent rounds → null.
+export function roundCutTick(row, rounds) {
+  const tick = row && row.tick;
+  if (!Number.isFinite(tick) || !Array.isArray(rounds)) return null;
+  let owner = null;
+  let last = null;
+  let first = null;
+  for (const r of rounds) {
+    if (!r || !Number.isFinite(r.startTick)) continue;
+    if (last === null || r.startTick > last.startTick) last = r;
+    if (r.startTick <= tick && (owner === null || r.startTick > owner.startTick)) owner = r;
+    if (r.startTick > tick && (first === null || r.startTick < first.startTick)) first = r;
+  }
+  if (owner === null) return first === null ? null : first.startTick;
+  if (owner === last || !Number.isFinite(owner.roundEndTick)) return null;
+  return owner.roundEndTick + 1;
 }
 
 // entityEndTick — min(own end, cut) with the fallback semantics (the
@@ -148,11 +152,11 @@ export function roundCutTick(row, roundStarts) {
 // null when neither applies (nothing to bound). An invalid tickRate
 // defaults to 64 exactly like killEndTick, and a non-finite row tick
 // ends at 0 (never draws — the killEndTick convention).
-export function entityEndTick(row, opts, roundStarts) {
+export function entityEndTick(row, opts, rounds) {
   if (!row || !Number.isFinite(row.tick)) return 0;
   const policy = opts && opts.policy;
   let cut = null;
-  if (policy === 'area' || policy === 'pop') cut = roundCutTick(row, roundStarts);
+  if (policy === 'area' || policy === 'pop') cut = roundCutTick(row, rounds);
   let own = null;
   if (opts && Number.isFinite(opts.endTick)) {
     own = opts.endTick;

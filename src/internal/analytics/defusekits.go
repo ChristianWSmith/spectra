@@ -32,12 +32,6 @@ const KitLambda = thresholds.KitLambda
 // a pickup further than this from a drop can never have come from it.
 const KitMatchMax = thresholds.KitMatchMax
 
-// KitRoundStart is one round_start row: the round's start tick and number.
-type KitRoundStart struct {
-	Tick  int
-	Round int
-}
-
 // KitEvent is a kit pickup or a kit death drop. SteamID is the player the row
 // belongs to (the picker, or the dead player for a drop). HasPos is false when
 // the row has no usable world position (never drawn, never claimed, never scored).
@@ -50,15 +44,15 @@ type KitEvent struct {
 	HasPos  bool
 }
 
-// KitInput is the match-static evidence the rule reads. RoundStarts keeps the
-// stored row order (a tie between equal starts goes to the later row, as the
-// replay's round lookup did). BuyEnds is each round's first buytime_ended tick.
+// KitInput is the match-static evidence the rule reads. Rounds are the stored
+// rounds (a tie between equal starts goes to the later row, as the replay's
+// round lookup did). BuyEnds is each round's first buytime_ended tick.
 type KitInput struct {
-	RoundStarts []KitRoundStart
-	Pickups     []KitEvent
-	Drops       []KitEvent
-	BuyEnds     map[int]int
-	TickRate    float64
+	Rounds   []RoundSpan
+	Pickups  []KitEvent
+	Drops    []KitEvent
+	BuyEnds  map[int]int
+	TickRate float64
 }
 
 // KitHold is one [From, To) interval a player holds a kit. To is nil while the
@@ -92,7 +86,7 @@ func DefuseKits(in KitInput) KitEvidence {
 		if !d.HasPos {
 			continue
 		}
-		to := kitCutTick(d.Tick, in.RoundStarts)
+		to := roundCutTick(d.Tick, in.Rounds)
 		if p, ok := claimed[i]; ok && p.Tick > d.Tick && (to == nil || p.Tick < *to) {
 			t := p.Tick
 			to = &t
@@ -103,29 +97,16 @@ func DefuseKits(in KitInput) KitEvidence {
 	return out
 }
 
-// kitCutTick is the round terminator: the smallest round start tick after tick,
-// nil when none is after it (the match's last round).
-func kitCutTick(tick int, starts []KitRoundStart) *int {
-	var next *int
-	for _, s := range starts {
-		if s.Tick > tick && (next == nil || s.Tick < *next) {
-			v := s.Tick
-			next = &v
-		}
-	}
-	return next
-}
-
 // kitRoundAt is the round containing tick: the round start with the largest tick
 // at or before it (a later row wins a tie). ok is false before the first start.
-func kitRoundAt(starts []KitRoundStart, tick int) (int, bool) {
+func kitRoundAt(rounds []RoundSpan, tick int) (int, bool) {
 	hit := false
 	hitStart := 0
 	round := 0
-	for _, s := range starts {
-		if s.Tick <= tick && (!hit || s.Tick >= hitStart) {
+	for _, s := range rounds {
+		if s.Start <= tick && (!hit || s.Start >= hitStart) {
 			hit = true
-			hitStart = s.Tick
+			hitStart = s.Start
 			round = s.Round
 		}
 	}
@@ -216,7 +197,7 @@ func kitScore(dist float64, deathTick, pickupTick int, tickRate float64) float64
 // pickup is later than the last kit death in that round. No round at tick reads
 // false (the replay's tri-state null has no consumer that tells it from false).
 func kitHeldAt(in KitInput, sid string, tick int) bool {
-	round, ok := kitRoundAt(in.RoundStarts, tick)
+	round, ok := kitRoundAt(in.Rounds, tick)
 	if !ok {
 		return false
 	}
@@ -266,8 +247,8 @@ func kitHolds(in KitInput) []KitHold {
 	var out []KitHold
 	for _, sid := range sids {
 		var breaks []int
-		for _, s := range in.RoundStarts {
-			breaks = append(breaks, s.Tick)
+		for _, s := range in.Rounds {
+			breaks = append(breaks, s.Start)
 		}
 		for _, p := range in.Pickups {
 			if p.SteamID == sid {

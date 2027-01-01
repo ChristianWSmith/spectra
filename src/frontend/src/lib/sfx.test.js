@@ -1332,24 +1332,29 @@ const bombRow = (over) => ({
   ...over,
 });
 
+// The stored rounds the C4 stop reads: round 5 runs to the round 8 start (7000) less one.
+const STORED_ROUNDS = [
+  { number: 5, startTick: 0, roundEndTick: 6999 },
+  { number: 8, startTick: 7000, roundEndTick: 1000000 },
+];
+
 test('c4BeepRows: the ONE filter of drawNorm into the bomb lifecycle lists', () => {
   const rows = c4BeepRows([
     bombRow(),
     { kind: 'bomb_explode', bucket: 'explode', tick: 3624, round: 5 },
     { kind: 'bomb_defuse', bucket: 'defuse', tick: 5200, round: 6 },
     { kind: 'round_end', bucket: 'round', tick: 5300, round: 6 }, // the win: not a bomb cut
-    { kind: 'round_start', bucket: 'start', tick: 6000, round: 7 },
     { kind: 'kill', bucket: 'kill', tick: 1500 }, // not bomb lifecycle
     { kind: 'grenade', bucket: 'he', tick: 1600 },
     bombRow({ tick: undefined }), // no tick → dropped
     null, // hostile input never throws
-  ]);
+  ], STORED_ROUNDS);
   assert.deepEqual(rows.plants.map((r) => r.tick), [1000]);
   assert.deepEqual(rows.explodes.map((r) => r.tick), [3624]);
   assert.deepEqual(rows.defuses.map((r) => r.tick), [5200]);
-  assert.deepEqual(rows.roundStarts.map((r) => r.tick), [6000]);
+  assert.deepEqual(rows.rounds, STORED_ROUNDS);
   assert.deepEqual(c4BeepRows(null).plants, []);
-  assert.deepEqual(c4BeepRows(undefined).roundStarts, []);
+  assert.deepEqual(c4BeepRows(undefined).rounds, []);
 });
 
 test('c4BombAt: ticking-bomb state through bombEndTick (the ONE termination rule)', () => {
@@ -1361,8 +1366,7 @@ test('c4BombAt: ticking-bomb state through bombEndTick (the ONE termination rule
     { kind: 'bomb_defuse', bucket: 'defuse', tick: 5200, round: 6 },
     { kind: 'round_end', bucket: 'round', tick: 5300, round: 6 },
     bombRow({ tick: 6100, round: 7, site: 'A' }),
-    { kind: 'round_start', bucket: 'start', tick: 7000, round: 8 },
-  ]);
+  ], STORED_ROUNDS);
   // Nothing planted yet.
   assert.equal(c4BombAt(rows, 999, tr), null);
   // Mid-fuse: stop and fuseEnd are the detonation (41 s plant → blast,

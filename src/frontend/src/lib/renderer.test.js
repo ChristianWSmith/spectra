@@ -129,6 +129,19 @@ import { buildStateIndex } from './replay/state.js';
 import { frameProbe } from './replay/frameprobe.js';
 import { feedRowBudget, chatRowBudget } from './replay/killfeed.js';
 
+// storedRounds: the stored rounds (startTick, roundEndTick = the next start - 1,
+// the last round open to the end of the fixture) for a list of round_start rows.
+const storedRounds = (starts) => {
+  const sorted = (starts || []).slice().sort((a, b) => a.tick - b.tick);
+  return sorted.map((s, i) => ({ number: s.round, startTick: s.tick, roundEndTick: i + 1 < sorted.length ? sorted[i + 1].tick - 1 : 1e6 }));
+};
+// setLandmarksOf: the stored rounds are pushed from the list's round_start rows
+// first (the renderer cuts every round-scoped entity at their stored ends).
+const setLandmarksOf = (r, list) => {
+  r.setRounds(storedRounds((list || []).filter((x) => x && x.kind === 'round_start')));
+  r.setLandmarks(list);
+};
+
 // slotPos builds one slot's interleaved Float32Array [x, y, z, yaw] from
 // a list of per-frame world positions.
 function slotPos(points) {
@@ -647,14 +660,14 @@ test('killEndTick: the death X lives until the next round_start; the round win i
     { round: 2, tick: 950 }, // before the kill — ignored
     { round: 4, tick: 6000 }, // the NEXT round's start
   ];
-  assert.equal(killEndTick(kill, starts), 6000);
+  assert.equal(killEndTick(kill, storedRounds(starts)), 6000);
   // no following start (the last round of the match) → no cut: the X runs to the last tick
-  assert.equal(killEndTick(kill, []), Infinity);
-  assert.equal(killEndTick(kill, null), Infinity);
-  assert.equal(killEndTick(kill, [{ round: 9, tick: 999 }]), Infinity);
+  assert.equal(killEndTick(kill, storedRounds([])), Infinity);
+  assert.equal(killEndTick(kill, storedRounds(null)), Infinity);
+  assert.equal(killEndTick(kill, storedRounds([{ round: 9, tick: 999 }])), Infinity);
   // invalid row → 0 (draw nothing)
-  assert.equal(killEndTick(null, starts), 0);
-  assert.equal(killEndTick({ round: 3 }, starts), 0);
+  assert.equal(killEndTick(null, storedRounds(starts)), 0);
+  assert.equal(killEndTick({ round: 3 }, storedRounds(starts)), 0);
 });
 
 test('killEndTick: a post-round kill (the C4 detonation) dies with the next round_start', () => {
@@ -666,8 +679,8 @@ test('killEndTick: a post-round kill (the C4 detonation) dies with the next roun
     { round: 2, tick: 13000 }, // round 2's own start — before the kill
     { round: 3, tick: 15200 }, // THE next round's start
   ];
-  assert.equal(killEndTick(kill, starts), 15200);
-  assert.equal(killEndTick(kill, []), Infinity);
+  assert.equal(killEndTick(kill, storedRounds(starts)), 15200);
+  assert.equal(killEndTick(kill, storedRounds([])), Infinity);
 });
 
 // --- end-to-end draw over a recording 2D context ----------------------------
@@ -941,7 +954,7 @@ test('world layers follow the tick: smoke/fire, death X, C4 icon, bullet tracer,
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 64, round: 1, kind: 'grenade_throw', attacker: '1', weapon: 'Smoke Grenade', posX: 10, posY: 10 }),
     mk({ id: 2, seq: 2, tick: 128, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 50, posY: 50 }),
     mk({ id: 3, seq: 3, tick: 50, round: 1, kind: 'bomb_drop', attacker: '1', posX: 20, posY: 20 }),
@@ -1533,7 +1546,7 @@ test('death X: gone AT the next round_start (the ribbon seek), a kill on the rou
     ],
   });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     // an ordinary in-round kill (live until round 1's round_end at 400)
     mk({ id: 1, seq: 1, tick: 192, round: 1, kind: 'kill', attacker: '1', victim: '2', weapon: 'ak47', posX: 50, posY: 50 }),
     // a kill at the SAME tick as round 1's round_end (both at 400)
@@ -1606,7 +1619,7 @@ test('planted C4: drawn before its cutoff, gone AT bomb_explode / the next round
     ],
   });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     // round 1: planted at 192, won at 400 (no cut), cut by round 2's start (450)
     mk({ id: 1, seq: 1, tick: 192, round: 1, kind: 'bomb_plant', posX: 50, posY: 50 }),
     mk({ id: 2, seq: 2, tick: 400, round: 1, kind: 'round_end' }),
@@ -1679,7 +1692,7 @@ test('round cut: the lingering smoke area clears AT the next freeze time (bounda
     ],
   });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     // one smoke at tick 128: its own end (the 1412-tick fallback — the
     // demo-recorded areaEndTick when paired) runs to 1540, but the round
     // cut is the next freeze time (round 2's start, 450): the smoke stays
@@ -1736,7 +1749,7 @@ test('round-end cleanup: a smoke/fire detonated AFTER round_end survives to the 
     ],
   });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 420, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 50, posY: 50 }),
     mk({ id: 2, seq: 2, tick: 425, round: 1, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 60, posY: 60 }),
     mk({ id: 3, seq: 3, tick: 400, round: 1, kind: 'round_end' }),
@@ -1820,7 +1833,7 @@ test('unpaired areas die at their measured natural lifetimes (1412 smoke / 352 i
   ];
 
   // SMOKE: 100 + 1412 = 1512 (the retired fixed 18 s = 1152 died at 1252)
-  r.setLandmarks(areaRow('Smoke Grenade'));
+  setLandmarksOf(r, areaRow('Smoke Grenade'));
   r.resize();
   assert.equal(at(1300, SMOKE_FILL), true, 'still drawing past the retired 1152-tick window');
   assert.equal(smokeAlpha(1300), 0.45, '…at FULL alpha — the 2 s fade is anchored to 1412, not to 1152');
@@ -1831,12 +1844,12 @@ test('unpaired areas die at their measured natural lifetimes (1412 smoke / 352 i
   assert.ok(nearEnd !== null && nearEnd > 0 && nearEnd < 0.3, `the last 2 s fade toward the recorded end (got ${nearEnd})`);
 
   // INCENDIARY: 100 + 352 = 452 (the retired fixed 7 s ran to 448)
-  r.setLandmarks(areaRow('Incendiary Grenade'));
+  setLandmarksOf(r, areaRow('Incendiary Grenade'));
   assert.equal(at(451, FIRE_FILL), true, 'the unpaired incendiary lives to det + 352');
   assert.equal(at(452, FIRE_FILL), false, 'and dies AT det + 352 (5.5 s — the old 7 s over-drew it)');
 
   // MOLOTOV: 100 + 450 = 550
-  r.setLandmarks(areaRow('Molotov'));
+  setLandmarksOf(r, areaRow('Molotov'));
   assert.equal(at(549, FIRE_FILL), true, 'the unpaired molotov lives to det + 450');
   assert.equal(at(550, FIRE_FILL), false, 'and dies AT det + 450 (the measured natural lifetime)');
   r.destroy();
@@ -1882,7 +1895,7 @@ test('a recorded areaEndTick wins over the natural window (paired), and the roun
 
   // (a) an EXTINGUISHED fire: the recorded early inferno_expire (+100)
   // beats the 450-tick molotov window (the smoke-out case)
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 60, posY: 60, areaEndTick: 200 }),
   ]);
   r.resize();
@@ -1892,7 +1905,7 @@ test('a recorded areaEndTick wins over the natural window (paired), and the roun
 
   // (b) a recorded end LATER than the fallback: the pairing wins both
   // ways (1700 > 100 + 1412)
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 50, posY: 50, areaEndTick: 1700 }),
   ]);
   assert.equal(at(1513, SMOKE_FILL), true, 'past the 1412 fallback — the recorded end keeps it alive');
@@ -1902,7 +1915,7 @@ test('a recorded areaEndTick wins over the natural window (paired), and the roun
   assert.ok(fading !== null && fading > 0 && fading < 0.3, `fading over its last 2 s toward the recorded end (got ${fading})`);
 
   // (c) the round cut still MINs a recorded end (the roundcut standard)
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 3, seq: 3, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 50, posY: 50, areaEndTick: 5000 }),
     mk({ id: 4, seq: 4, tick: 400, round: 1, kind: 'round_end' }),
     mk({ id: 5, seq: 5, tick: 450, round: 2, kind: 'round_start' }),
@@ -1980,7 +1993,7 @@ test('a fire stamped with only its flame-out dies THERE, never at the 450-tick w
   // The smoke-killed shape: the fire's cells are gone at 277 (a 177-tick
   // burn), but its expire pair is missing — without the stamp the circle
   // would over-draw to 550.
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 60, posY: 60, fireOutTick: 277 }),
   ]);
   r.resize();
@@ -1990,7 +2003,7 @@ test('a fire stamped with only its flame-out dies THERE, never at the 450-tick w
   // Absence: the SAME row without the stamp is exactly today's behavior
   // (100 + 450 = 550 — the natural window the stamp replaced only when
   // present).
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 60, posY: 60 }),
   ]);
   assert.equal(at(549, FIRE_FILL), true, 'an unstamped fire lives to its natural 450-tick window');
@@ -2133,7 +2146,7 @@ test('fire cells draw as ONE blob: a single flat fill of full circles, silhouett
     return new Map([[fireCellKey(1, 42), c]]);
   };
   r.setFireCells(cells());
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 60, posY: 60, fireEntity: 42 }),
   ]);
   r.resize();
@@ -2379,7 +2392,7 @@ test('the fire blob paints solidly when a new cell joins the set (no connector-c
     return new Map([[fireCellKey(1, 42), c]]);
   };
   r.setFireCells(cells(false));
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 60, posY: 60, fireEntity: 42 }),
   ]);
   r.resize();
@@ -2650,7 +2663,7 @@ test('smoke cells: one flat fill + a silhouette-only stroke (no interior voxel l
   });
   assert.ok(journal && journal.size === 1, 'the fixture journal parses (the stored cells-stream path)');
   r.setSmokeVoxels(journal);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({
       id: 1, seq: 1, tick: 128, round: 1, kind: 'grenade', attacker: '1',
       weapon: 'Smoke Grenade', posX: 100, posY: 100, posZ: 64,
@@ -2787,7 +2800,7 @@ test('pops: the bomb_explode ring paints its full 3 s past end_tick (round_end o
     ],
   });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 400, round: 1, kind: 'bomb_explode', posX: 50, posY: 50 }),
     mk({ id: 2, seq: 2, tick: 400, round: 1, kind: 'round_end' }),
     // far enough out that the 3 s window (400..592) always finishes first
@@ -2825,7 +2838,7 @@ test('pops die at the next round_start: an HE det after round_end pops only unti
     ],
   });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 420, round: 1, kind: 'grenade', attacker: '1', weapon: 'HE Grenade', posX: 50, posY: 50 }),
     mk({ id: 2, seq: 2, tick: 400, round: 1, kind: 'round_end' }),
     // inside the HE ring's own 1.3 s window (420 → 503): the boundary is
@@ -2884,7 +2897,7 @@ test('hit shots: a shooter→victim traveling dash over the hit travel (no-fade,
     ],
   });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     // THE basic hit: alice (slot 0) → bob, the hit position stored on the row
     mk({ id: 1, seq: 1, tick: 192, round: 1, kind: 'damage', attacker: '1', victim: '2', weapon: 'ak47', dmg: 30, posX: 50, posY: 50 }),
     // world/fall damage: extract's keyStr(0) → NO attacker → no shooter
@@ -3079,7 +3092,7 @@ test('tracers stroke in the shooter’s side color; an unresolvable side is whit
     { tick: 110, frame: 110, slot: 1, weapon: 'AK-47' }, // shooter T
     { tick: 120, frame: 120, slot: 3, weapon: 'AK-47' }, // side unresolvable
   ]);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     // T attacker (bob) → alice: the hit dash must stroke amber
     mk({ id: 1, seq: 1, tick: 200, round: 1, kind: 'damage', attacker: '2', victim: '1', weapon: 'ak47', dmg: 30, posX: 10, posY: 10 }),
     // unresolvable-side attacker (dave) → bob: white, never a guess
@@ -3279,7 +3292,7 @@ function questionMarkFixture(landmarks) {
     ],
   });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks(landmarks.map(mk));
+  setLandmarksOf(r, landmarks.map(mk));
   r.setVoices({ colors: ['#84C8ED', '#009A7D'] });
   r.resize();
   r.setCameraMode('free');
@@ -3870,7 +3883,7 @@ test('util flight: trail + icon take the thrower team color, neutral when unknow
     canvas.log.slice(from).filter((e) => e.op === 'drawImage' && e.args[4] === 16);
 
   // --- unknown thrower → today's neutral line, untinted icon ---------------
-  r.setLandmarks(throwPair('999'));
+  setLandmarksOf(r, throwPair('999'));
   r.resize();
   engine.seekTick(100); // in flight (64 → 128)
   let tints = iconTints.length;
@@ -3888,7 +3901,7 @@ test('util flight: trail + icon take the thrower team color, neutral when unknow
   );
 
   // --- a CT thrower → CT blue line + CT-tinted icon ------------------------
-  r.setLandmarks(throwPair('1'));
+  setLandmarksOf(r, throwPair('1'));
   tints = iconTints.length;
   mark = canvas.log.length;
   r.draw(); // same playhead, still in flight
@@ -3903,7 +3916,7 @@ test('util flight: trail + icon take the thrower team color, neutral when unknow
   );
 
   // --- a T thrower → T orange line + T-tinted icon -------------------------
-  r.setLandmarks(throwPair('2'));
+  setLandmarksOf(r, throwPair('2'));
   tints = iconTints.length;
   mark = canvas.log.length;
   r.draw();
@@ -3969,7 +3982,7 @@ test('smoke tint: lingering area + bloom ring take the thrower team color, neutr
   const BLOOM_DUR = 0.9; // mirrors renderer.js — the smoke bloom window
 
   // --- a CT thrower (alice, slot 0) → the CT blue-gray tint ---------------
-  r.setLandmarks([smokeRow('1')]);
+  setLandmarksOf(r, [smokeRow('1')]);
   r.resize();
   engine.seekTick(200); // 1.125 s old: lingering area at full alpha, bloom done
   let mark = canvas.log.length;
@@ -3994,7 +4007,7 @@ test('smoke tint: lingering area + bloom ring take the thrower team color, neutr
   );
 
   // --- a T thrower (bob, slot 1) → the warm gray-orange tint --------------
-  r.setLandmarks([smokeRow('2')]);
+  setLandmarksOf(r, [smokeRow('2')]);
   mark = canvas.log.length;
   engine.seekTick(200);
   r.draw();
@@ -4005,7 +4018,7 @@ test('smoke tint: lingering area + bloom ring take the thrower team color, neutr
   assert.ok(bloomRing(mark, 'rgba(205, 177, 148'), 'the bloom ring takes the T tint too');
 
   // --- an unresolvable thrower → the neutral gray, exactly -----------------
-  r.setLandmarks([smokeRow('999')]);
+  setLandmarksOf(r, [smokeRow('999')]);
   mark = canvas.log.length;
   engine.seekTick(200);
   r.draw();
@@ -4067,7 +4080,7 @@ test('util flight: the per-tick track replaces the chord, null restores the chor
     ]],
   ]);
   r.setGrenadeTracks(track); // the push order: tracks, then rows
-  r.setLandmarks(rows());
+  setLandmarksOf(r, rows());
   r.resize();
   engine.seekTick(100); // in flight (64 → 128)
   let mark = canvas.log.length;
@@ -4442,7 +4455,7 @@ test('score box right edge ≤ feed left − 8 across cssW ∈ {400,600,800,1200
       const data = synthStore(1300, 2);
       const engine = createEngine(data, 64);
       const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
-      r.setLandmarks([normalizeWorld(kill)]);
+      setLandmarksOf(r, [normalizeWorld(kill)]);
       r.setHud({ score: { ct: 3, t: 2 }, teamNames: { ct, t }, round, tickRate: 64 });
       r.resize();
       engine.seekTick(100); // the kill is in the past → the feed draws
@@ -4563,7 +4576,7 @@ test('HUD clock: C4 icon line with text fallback, 0:00 after the detonation', ()
   // recorded endTick (1300) PRECEDES the explosion — the 0:00 has to key
   // off the plant's explode tick, never endTick. Round 2 is a DEFUSE
   // (not a detonation) and must keep today's clock behavior.
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 1000, round: 1, kind: 'bomb_plant' }), // no position → no world marker
     mk({ id: 2, seq: 2, tick: 1400, round: 1, kind: 'bomb_explode' }),
     mk({ id: 3, seq: 3, tick: 1100, round: 2, kind: 'bomb_plant' }),
@@ -4650,7 +4663,7 @@ test('HUD clock: nuke round-2 detonation tail reads 0:00, freeze only from round
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 7983, round: 2, kind: 'round_start' }),
     mk({ id: 2, seq: 2, tick: 14268, round: 2, kind: 'bomb_plant', site: 'B' }),
     mk({ id: 3, seq: 3, tick: 16892, round: 2, kind: 'bomb_explode', site: 'B' }),
@@ -4767,7 +4780,7 @@ test('kill feed: round-scoped entries, killer-team outline, weapon image/arrow, 
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
   const round1 = { number: 1, label: 'R1', startTick: 0, freezeEndTick: 640, endTick: 1200, bombSite: '' };
-  r.setLandmarks([
+  setLandmarksOf(r, [
     // no positions → the world layers (death X) stay out of the way
     mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'kill', attacker: '1', attackerName: 'alice', victim: '2', victimName: 'bob', weapon: 'AK-47' }),
     mk({ id: 2, seq: 2, tick: 60, round: 1, kind: 'kill', attacker: '2', attackerName: 'bob', victim: '1', victimName: 'alice', weapon: 'awp' }),
@@ -4892,7 +4905,7 @@ test('kill feed: no cap — with no floor the feed fills the stage, the NEWEST r
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks(
+  setLandmarksOf(r, 
     Array.from({ length: 30 }, (_, i) =>
       mk({
         id: i + 1,
@@ -4990,7 +5003,7 @@ test('feed floor: a floor for 3 rows shows the NEWEST 3 in order; a floor under 
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks(
+  setLandmarksOf(r, 
     Array.from({ length: 8 }, (_, i) =>
       mk({ id: i + 1, seq: i + 1, tick: (i + 1) * 10, round: 1, kind: 'kill', attacker: '1', attackerName: `p${i + 1}`, victim: '2', victimName: `v${i + 1}`, weapon: 'AK-47' }),
     ),
@@ -5046,7 +5059,7 @@ test('feed floor: disconnect rows share the same budget as kills (the newest row
     mk({ id, seq: id, tick, round: 1, kind: 'kill', attacker: '1', attackerName, victim: '2', victimName, weapon: 'AK-47' });
   const disc = (id, tick, attackerName) =>
     mk({ id, seq: id, tick, round: 1, kind: 'player_disconnect', attacker: '1', attackerName });
-  r.setLandmarks([kill(1, 10, 'k10', 'v10'), kill(2, 20, 'k20', 'v20'), kill(3, 30, 'k30', 'v30'), disc(4, 40, 'd40'), disc(5, 50, 'd50'), disc(6, 60, 'd60'), disc(7, 70, 'd70')]);
+  setLandmarksOf(r, [kill(1, 10, 'k10', 'v10'), kill(2, 20, 'k20', 'v20'), kill(3, 30, 'k30', 'v30'), disc(4, 40, 'd40'), disc(5, 50, 'd50'), disc(6, 60, 'd60'), disc(7, 70, 'd70')]);
   r.setIcons({ disconnect: { width: 32, height: 32, src: 'disc.svg' } });
   r.setHud({
     score: { ct: 0, t: 0 },
@@ -5082,7 +5095,7 @@ test('kill feed: an image cell reserves its PAINTED width — equal 12 px gaps a
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'kill', attacker: '1', attackerName: 'alice', victim: '2', victimName: 'bob', weapon: 'AWP' }),
   ]);
   // aspect 3: the body paints 14 · 3 = 42 px and the halo adds 1 px per
@@ -5145,7 +5158,7 @@ test('kill feed: a new kill APPENDS at the bottom (the rows already shown never 
       .filter((e) => e.args[3] === KILL_FEED_LH && e.args[4] === KILL_FEED_R)
       .map((e) => [e.args[0], e.args[1], e.args[2]]);
 
-  r.setLandmarks([kill(1, 50, 'p1'), kill(2, 60, 'p2'), kill(3, 70, 'p3')]);
+  setLandmarksOf(r, [kill(1, 50, 'p1'), kill(2, 60, 'p2'), kill(3, 70, 'p3')]);
   engine.seekTick(100);
   let mark = canvas.log.length;
   r.draw();
@@ -5165,7 +5178,7 @@ test('kill feed: a new kill APPENDS at the bottom (the rows already shown never 
 
   // a FOURTH kill: the first three boxes stay byte-identical and the new
   // row lands one PITCH below the previous bottom — nothing shifts up
-  r.setLandmarks([kill(1, 50, 'p1'), kill(2, 60, 'p2'), kill(3, 70, 'p3'), kill(4, 80, 'p4')]);
+  setLandmarksOf(r, [kill(1, 50, 'p1'), kill(2, 60, 'p2'), kill(3, 70, 'p3'), kill(4, 80, 'p4')]);
   mark = canvas.log.length;
   r.draw();
   const after = boxRows(mark);
@@ -5195,7 +5208,7 @@ test('kill feed: (blind) killer + assister weapon (headshot) victim — glyph sl
       weapon: 'AK-47',
       ...flags,
     });
-  r.setLandmarks([
+  setLandmarksOf(r, [
     kill(1, 50, {}), // plain
     kill(2, 60, { attackerBlind: true }), // the kill-row flag from EventRow.attackerBlind
     kill(3, 70, { headshot: true, assisterName: 'carol' }),
@@ -5309,7 +5322,7 @@ test('kill feed: a fully-flagged row orders blind < killer < airborne < weapon <
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({
       id: 1,
       seq: 1,
@@ -5424,7 +5437,7 @@ test('kill feed: noscope is gated to the four scoped snipers', () => {
       weapon,
       noscope: true,
     });
-  r.setLandmarks([kill(1, 50, 'AWP'), kill(2, 60, 'AK-47')]);
+  setLandmarksOf(r, [kill(1, 50, 'AWP'), kill(2, 60, 'AK-47')]);
   r.setIcons({
     AWP: { width: 32, height: 32, src: 'awp.svg' },
     'AK-47': { width: 32, height: 32, src: 'ak.svg' },
@@ -5470,7 +5483,7 @@ test('kill feed: C4 death — C4 weapon icon + victim only, T-orange outline, no
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     // Sides chosen so ONLY the rule can produce the outline: the killer
     // is T (killer-side outline would be orange) and the victim is CT
     // (victim-side outline would be blue) — yet a bomb death must stroke
@@ -5580,7 +5593,7 @@ test('kill feed: suicide rows — self-kill and empty attacker drop the killer f
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     // self-kill: attacker === victim (own knife/own utility)
     mk({
       id: 1,
@@ -5688,7 +5701,7 @@ test('kill feed: a stored disconnect self-kill renders no death line; the discon
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     // the artifact — a human's disconnect self-kill (stored flag true)
     mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'kill', attacker: '1', attackerName: 'alice', victim: '1', victimName: 'alice', weapon: 'World', isLeaverSelfKill: true, posX: 40, posY: 40 }),
     mk({ id: 2, seq: 2, tick: 50, round: 1, kind: 'player_disconnect', attacker: '1', attackerName: 'alice' }),
@@ -5753,7 +5766,7 @@ test('kill feed: missing round-4 indicator images reserve NO cell (no gap either
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({
       id: 1,
       seq: 1,
@@ -5826,7 +5839,7 @@ test('kill feed: a disconnect row — disconnect glyph + leaver name only, leave
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     // alice (slot 0 → CT) leaves at tick 50, bob (slot 1 → T) at 60 —
     // two leavers so BOTH side tints/outlines come from the rule rather
     // than from one convenient side. The third leaver is NOT in the
@@ -5920,7 +5933,7 @@ test('kill feed: a disconnect glyph missing from the manifest reserves NO cell (
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'player_disconnect', attacker: '1', attackerName: 'alice' }),
   ]);
   // Manifest WITHOUT 'disconnect' — a pre-re-extraction install (the icon
@@ -5968,7 +5981,7 @@ test('kill feed: disconnect rows share the round scope and the row budget with k
     mk({ id, seq: id, tick, round: 1, kind: 'kill', attacker: '1', attackerName, victim: '2', victimName, weapon: 'AK-47' });
   const disc = (id, tick, attackerName) =>
     mk({ id, seq: id, tick, round: 1, kind: 'player_disconnect', attacker: '1', attackerName });
-  r.setLandmarks([
+  setLandmarksOf(r, [
     kill(1, 10, 'k10', 'v10'),
     kill(2, 20, 'k20', 'v20'),
     kill(3, 30, 'k30', 'v30'),
@@ -6032,7 +6045,7 @@ test('kill feed: a kill and a disconnect at the SAME tick render kill-first (the
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     // Same tick, same round: kills are collected first, so the stable
     // sort keeps the kill ABOVE the leaver line (a deterministic tie —
     // never an array-order accident of the source rows).
@@ -6075,7 +6088,7 @@ test('kill feed: a bot disconnect renders the BOT name (event-shaped reads keep 
   ];
   const r = createRenderer(canvas, { engine, data, players });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'player_disconnect', attacker: BOT, attackerName: 'Crew' }),
   ]);
   r.setIcons({ disconnect: { width: 32, height: 32, src: 'disc.svg' } });
@@ -6546,7 +6559,7 @@ test('kill feed and chat: ONE shared entry-box painter (fill, radius, 1 px borde
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     // no positions → the world layers (death X) stay out of the way
     mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'kill', attacker: '1', attackerName: 'alice', victim: '2', victimName: 'bob', weapon: 'AK-47' }),
   ]);
@@ -6711,7 +6724,7 @@ test('decoy plan: rest icon land→det with side tint, one white pulse per shot,
 
   // --- at/after the explosion: the icon is GONE and the HE ring plays   ---
   engine.seekTick(3000);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     normalizeWorld({ id: 9, seq: 9, tick: 3000, round: 1, kind: 'grenade', attacker: '1', weapon: 'Decoy Grenade', posX: 50, posY: 60 }),
   ]);
   mark = canvas.log.length;
@@ -6790,7 +6803,7 @@ test('decoy throw arc ends at the REST position; the blast animates from the unp
     id: 3, seq: 3, tick: 1500, round: 1, kind: 'grenade',
     attacker: '1', weapon: 'Decoy Grenade', posX: 50, posY: 50,
   });
-  r.setLandmarks([throwRow, landRow, detRow]);
+  setLandmarksOf(r, [throwRow, landRow, detRow]);
   r.setIcons({ 'Decoy Grenade': { width: 32, height: 32, src: 'decoy.svg' } });
   r.resize();
   const flight = (from) =>
@@ -7259,7 +7272,7 @@ test('cross-layer nade flight: the line splits at the band edge instead of cross
   // bottom ramp (lower floor, z=-600) → top ramp (upper floor, z=+50):
   // the throw crosses the -495 band edge mid-flight — the case a
   // panel-to-panel line would lie about.
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'grenade_throw', attacker: '1', weapon: 'Smoke Grenade', posX: 70, posY: 70, posZ: -600 }),
     mk({ id: 2, seq: 2, tick: 200, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 90, posY: 90, posZ: 50 }),
   ]);
@@ -7501,7 +7514,7 @@ test('multi-segment nade flight: the icon lands on each bounce, then holds at re
   // throw (10,10) → bounce₁ (60,10) → bounce₂ (60,60) → det ON bounce₂'s
   // position (the game's final bounce == detonation). The `entity` field
   // is what the Replay hydrates from detail_json onto each row.
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 64, round: 1, kind: 'grenade_throw', attacker: '1', weapon: 'Smoke Grenade', posX: 10, posY: 10, posZ: 0, entity: 7 }),
     mk({ id: 2, seq: 2, tick: 160, round: 1, kind: 'grenade_bounce', weapon: 'Smoke Grenade', posX: 60, posY: 10, posZ: 0, entity: 7 }),
     mk({ id: 3, seq: 3, tick: 256, round: 1, kind: 'grenade_bounce', weapon: 'Smoke Grenade', posX: 60, posY: 60, posZ: 0, entity: 7 }),
@@ -7599,7 +7612,7 @@ test('multi-segment nade flight: flightSplits runs PER HOP (flat hop = 1 span, c
   // Hop 1 stays on the LOWER floor (z −600 → −600), hop 2 climbs across
   // the −495 band edge (−600 → +50), hop 3 is the ≈0 det hop on the
   // upper floor.
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'grenade_throw', attacker: '1', weapon: 'Smoke Grenade', posX: 70, posY: 70, posZ: -600, entity: 512 }),
     mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'grenade_bounce', weapon: 'Smoke Grenade', posX: 75, posY: 70, posZ: -600, entity: 512 }),
     mk({ id: 3, seq: 3, tick: 200, round: 1, kind: 'grenade_bounce', weapon: 'Smoke Grenade', posX: 90, posY: 90, posZ: 50, entity: 512 }),
@@ -7668,7 +7681,7 @@ test('util elevation marks: only the LANDED decoy is marked — never the in-fli
   // player dot (10,10)/(50,50) (50,50) is 30 from (80,80) on x, outside the 24u touch box).
   r.setElevation(buildElevation({ cell: 16, offX: 0, offY: 0, columns: [[5, 5, FLOORS_ABOVE]] }, null));
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'grenade_throw', attacker: '1', weapon: 'Decoy Grenade', posX: 70, posY: 70, posZ: 0 }),
     mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'decoy_activated', attacker: '1', weapon: 'Decoy Grenade', posX: 70, posY: 70, posZ: 0 }),
   ]);
@@ -7731,7 +7744,7 @@ test('plant/defuse progress ring: red arc on the planter, growing, seek-safe', (
     mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2', defuseS: 10 }),
     mk({ id: 4, seq: 4, tick: 920, round: 1, kind: 'bomb_defuse', attacker: '2' }),
   ];
-  r.setLandmarks(rows);
+  setLandmarksOf(r, rows);
   // The producer's pairing (the analysis stream's bomb block) arrives
   // through setBombActions: the renderer pairs nothing (the JS reference
   // computes here what analytics.ActionIntervals stores there).
@@ -7815,7 +7828,7 @@ test('an aborted attempt’s ring stops at the abort tick (no completion)', () =
     mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'bomb_plant_begin', attacker: '1' }),
     mk({ id: 2, seq: 2, tick: 150, round: 1, kind: 'bomb_plant_abort', attacker: '1' }),
   ];
-  r.setLandmarks(rows);
+  setLandmarksOf(r, rows);
   r.setBombActions(actionIntervals(rows));
   const at = (tick) => {
     const mark = canvas.log.length;
@@ -7867,7 +7880,7 @@ test('defuse ring denominator: the demo\'s defuseS (10 s vs 5 s), and no ring wh
 
   // defuseS 10 (the golden no-kit length): at 760, (760−600)/640 = 0.25 → a quarter turn.
   const ten = attempt(10);
-  r.setLandmarks(ten);
+  setLandmarksOf(r, ten);
   r.setBombActions(actionIntervals(ten));
   const quarter = at(760);
   assert.ok(quarter, 'the defuse rings with a known length');
@@ -7875,14 +7888,14 @@ test('defuse ring denominator: the demo\'s defuseS (10 s vs 5 s), and no ring wh
 
   // defuseS 5 (the golden kit length) on the same tick: (760−600)/320 = 0.5 → half a turn.
   const five = attempt(5);
-  r.setLandmarks(five);
+  setLandmarksOf(r, five);
   r.setBombActions(actionIntervals(five));
   const half = at(760);
   assert.ok(half && Math.abs(half.args[4] - Math.PI / 2) < 1e-9, '5 s → 320 ticks → half a turn');
 
   // A demo that did not carry the length: no ring at all, never a guessed 10 s or 5 s.
   const unknown = attempt(undefined);
-  r.setLandmarks(unknown);
+  setLandmarksOf(r, unknown);
   r.setBombActions(actionIntervals(unknown));
   assert.equal(at(760), undefined, 'an unknown defuse length draws no ring');
   r.destroy();
@@ -7940,9 +7953,9 @@ function dropHarness({ layers, frames = 1300, extraRows = [] } = {}) {
   const wins = buildDropWindows({
     drops: baseRows.filter((r) => r.kind === 'weapon_drop'),
     pickups: baseRows.filter((r) => r.kind === 'weapon_pickup'),
-    roundStarts: baseRows.filter((r) => r.kind === 'round_start'),
+    rounds: storedRounds(baseRows.filter((r) => r.kind === 'round_start')),
   });
-  r.setLandmarks(
+  setLandmarksOf(r, 
     baseRows.map((row) => (row.kind === 'weapon_drop' && wins.has(row) ? { ...row, win: wins.get(row) } : row)),
   );
   r.setIcons({
@@ -8115,7 +8128,7 @@ function kitHarness(rows, { layers, kits, pack, floors } = {}) {
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   const norm = rows.map((ev, i) => normalizeWorld({ id: i + 1, seq: i + 1, ...ev }));
-  r.setLandmarks(norm);
+  setLandmarksOf(r, norm);
   const block = kits || {
     holds: [],
     windows: norm
@@ -8908,18 +8921,18 @@ test('drops: the precomputed window answers exactly what dropEvidenceAt answers'
       { kind: 'round_end', round: 2, tick: 800 },
       // round 3 has no round_end: the tail drop lives to the demo's end
     ],
-    roundStarts: [
+    rounds: storedRounds([
       { kind: 'round_start', round: 2, tick: 650 },
       { kind: 'round_start', round: 3, tick: 850 },
       // deliberately NO round_start after 900 — the no-boundary-rows
       // case the tail drop pins below
-    ],
+    ]),
   };
   for (const d of ev.drops) {
     const win = dropWindow(d, ev);
     for (let t = -50; t <= 1200; t++) {
       const got = dropEvidenceAt(
-        { drops: [d], pickups: ev.pickups, roundEnds: ev.roundEnds, roundStarts: ev.roundStarts },
+        { drops: [d], pickups: ev.pickups, rounds: ev.rounds },
         t,
       );
       const want = !!win && t >= win.from && t < win.to;
@@ -9040,7 +9053,7 @@ test('overlays: setOverlaysVisible(false) gates HUD/feed/chat — gameplay keeps
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
   const round1 = { number: 1, label: 'R1', startTick: 0, freezeEndTick: 640, endTick: 1200, bombSite: '' };
-  r.setLandmarks([
+  setLandmarksOf(r, [
     // no positions → the world layers stay out of the way (the feed
     // itself needs none)
     mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'kill', attacker: '1', attackerName: 'alice', victim: '2', victimName: 'bob', weapon: 'AK-47' }),
@@ -9113,7 +9126,7 @@ test('overlays: setOverlayLayers hides ONE element at a time, the master still w
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
   const round1 = { number: 1, label: 'R1', startTick: 0, freezeEndTick: 640, endTick: 1200, bombSite: '' };
-  r.setLandmarks([
+  setLandmarksOf(r, [
     // A deliberately WIDE feed row (a 40-char assister rides the killer
     // cell): its left edge lands close enough to the stage's middle that
     // drawHUD's C1 clamp ACTUALLY engages.
@@ -9353,7 +9366,7 @@ function smartHarness({ landmarks = [], stateIndex = null } = {}) {
   });
   smartRenders.push(r);
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks(landmarks.map(mk));
+  setLandmarksOf(r, landmarks.map(mk));
   if (stateIndex) r.setStateIndex(stateIndex);
   r.resize();
   r.setCameraMode('smart'); // the view's default mode (Replay.svelte)
@@ -10268,7 +10281,7 @@ test('colorblind: the defuse arc is dashed, the plant arc stays solid', () => {
     mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2', defuseS: 10 }),
     mk({ id: 4, seq: 4, tick: 920, round: 1, kind: 'bomb_defuse', attacker: '2' }),
   ];
-  r.setLandmarks(ringRows);
+  setLandmarksOf(r, ringRows);
   r.setBombActions(actionIntervals(ringRows));
   try {
     const ringsAt = (tick, color) => {
@@ -10329,7 +10342,7 @@ test('colorblind: kill feed names carry a CT/T side tag; the measured row widens
   const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
   const round1 = { number: 1, label: 'R1', startTick: 0, freezeEndTick: 640, endTick: 1200, bombSite: '' };
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'kill', attacker: '1', attackerName: 'alice', victim: '2', victimName: 'bob', weapon: 'awp' }),
   ]);
   r.setHud({ score: { ct: 0, t: 0 }, teamNames: { ct: '', t: '' }, round: round1, tickRate: 64 });
@@ -10396,7 +10409,7 @@ test('colorblind: flight lines use CT long dashes and T short dots; unknown keep
     mk({ id, seq: id * 2, tick: 64, round: 1, kind: 'grenade_throw', attacker, weapon: 'Smoke Grenade', posX: 10, posY: 10 }),
     mk({ id: id + 1, seq: id * 2 + 1, tick: 128, round: 1, kind: 'grenade', attacker, weapon: 'Smoke Grenade', posX: 50, posY: 50 }),
   ];
-  r.setLandmarks([...pair(1, '1'), ...pair(3, '2'), ...pair(5, '')]);
+  setLandmarksOf(r, [...pair(1, '1'), ...pair(3, '2'), ...pair(5, '')]);
   r.resize();
   engine.seekTick(100);
   try {
@@ -10427,7 +10440,7 @@ test('colorblind: a T death keeps a diamond outline under its X; CT deaths and m
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'kill', attacker: '1', attackerName: 'alice', victim: '2', victimName: 'bob', weapon: 'AK-47', posX: 60, posY: 60, posZ: 0 }),
   ]);
   r.resize();
@@ -10461,7 +10474,7 @@ test('colorblind: the origin dot is grey for an UNKNOWN thrower only; a known th
   const mk = (ev) => normalizeWorld(ev);
   r.setIcons({});
   // unpaired throws (no detonation row): the origin dot for each thrower
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'grenade_throw', attacker: '1', weapon: 'Smoke Grenade', posX: 10, posY: 10 }),
     mk({ id: 2, seq: 2, tick: 60, round: 1, kind: 'grenade_throw', weapon: 'Smoke Grenade', posX: 40, posY: 40 }),
   ]);
@@ -10493,7 +10506,7 @@ test('colorblind: a T smoke outline is dashed, a CT smoke outline solid; mode of
   const canvas = recordingCanvas();
   const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 50, posY: 50 }),
     mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'grenade', attacker: '2', weapon: 'Smoke Grenade', posX: 90, posY: 50 }),
   ]);
@@ -10531,7 +10544,7 @@ test('colorblind: a voxel smoke carries a CT/T letter at its centre (no dashes),
     mk({ id: 1, seq: 1, tick: 150, round: 1, kind: 'grenade', attacker: '2', weapon: 'Smoke Grenade', posX: 100, posY: 100, posZ: 64 }),
   ];
   rows[0].smokeEntity = 42;
-  r.setLandmarks(rows);
+  setLandmarksOf(r, rows);
   const journal = parseSmokeVoxDoc({
     smokes: [{ r: 1, e: 42, dt: 150, p: [100, 100, 64], cells: [[160, [mortonEncode(9, 9, 10), mortonEncode(10, 9, 10)]]] }],
   });
@@ -10594,7 +10607,7 @@ test('lifetime timer (smoke voxels): full radius = the cloud extent, shrinks mon
   r.setSmokeVoxels(parseSmokeVoxDoc({
     smokes: [{ r: 1, e: 42, dt: 150, p: [100, 100, 64], cells: [[150, RING.map(mi)]] }],
   }));
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 150, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade',
       posX: 100, posY: 100, posZ: 64, smokeEntity: 42, areaEndTick: OWN_END }),
   ]);
@@ -10654,7 +10667,7 @@ test('lifetime timer (fire cells): starts at the blob extent (never below the no
     { events: [[100, 108, 60, 0, true]] },
     { events: [[100, 156, 60, 0, true]] },
   ]]]));
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 60, posY: 60, fireEntity: 42 }),
   ]);
   r.resize();
@@ -11175,7 +11188,7 @@ test('fires are always danger red, whichever side threw them and whatever is hid
   const mk = (ev) => normalizeWorld(ev);
   const cells = new Map([[fireCellKey(1, 42), [{ events: [[100, 60, 60, 0, true]] }]]]);
   r.setFireCells(cells);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 60, posY: 60, fireEntity: 42 }),
     mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'grenade', attacker: '2', weapon: 'Molotov', posX: 80, posY: 80 }),
   ]);
@@ -11233,7 +11246,7 @@ test('smokes keep the thrower side colour while a team is hidden', () => {
     ],
   });
   const mk = (ev) => normalizeWorld(ev);
-  r.setLandmarks([
+  setLandmarksOf(r, [
     mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 50, posY: 50 }),
     mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'grenade', attacker: '2', weapon: 'Smoke Grenade', posX: 80, posY: 80 }),
   ]);
@@ -11349,7 +11362,7 @@ function highVisScene(theme) {
     normalizeWorld({ id: 1, seq: 1, tick: 150, round: 1, kind: "grenade", attacker: "2", weapon: "Smoke Grenade", posX: 100, posY: 100, posZ: 64 }),
   ];
   rows[0].smokeEntity = 42;
-  r.setLandmarks(rows);
+  setLandmarksOf(r, rows);
   r.setSmokeVoxels(
     parseSmokeVoxDoc({
       smokes: [{ r: 1, e: 42, dt: 150, p: [100, 100, 64], cells: [[160, [mortonEncode(9, 9, 10), mortonEncode(10, 9, 10)]]] }],

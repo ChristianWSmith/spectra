@@ -17,7 +17,7 @@
   import { loadIconManifest, preloadIcons } from '../replay/icons.js';
   import { utilityThrowWindow, isolateWorld, utilityFlightTrack, utilityFollowTarget, utilityReplayScreenScale } from '../replay/utilitywindow.js';
   import { normTickRate } from '../fmt.js';
-  import { errText, getPref, onSpatialPrefChanged } from '../services.js';
+  import { errText, getPref, getRounds, onSpatialPrefChanged } from '../services.js';
   import UtilityReplayVolume from './UtilityReplayVolume.svelte';
 
   // decoyDetTick: a decoy's explosion tick (null for every other kind). The loop ends on the blast,
@@ -95,7 +95,7 @@
         status = 'empty';
         return;
       }
-      const [meta, data, pack, world, icons, savedVol, savedMute, spatialPref] = await Promise.all([
+      const [meta, data, pack, world, icons, savedVol, savedMute, spatialPref, rounds] = await Promise.all([
         stages.meta,
         stages.positions,
         stages.pack,
@@ -104,6 +104,7 @@
         getPref('utility_volume').catch(() => null),
         getPref(MUTE_PREFS.utility).catch(() => null),
         getPref(SPATIAL_PREF).catch(() => null),
+        getRounds(matchId),
       ]);
       if (!live) return;
       if (!spatialChanged) spatialMode = prefSpatial(spatialPref);
@@ -137,6 +138,8 @@
       // The decoy's icon (no shots: the popup plays the utility bus only). buildDecoyPlan yields
       // nothing when the explosion row is absent, so the icon is drawn only with its blast in view.
       const decoyPlan = iso ? buildDecoyPlan(iso.rows, [], { stateIndex: null, resolveFrame: null, sideAt: null, tickRate: tr }) : null;
+      // The stored rounds (roundEndTick) bound the throw's round-scoped entities, as in the replay.
+      renderer.setRounds(rounds);
       pushWorldToRenderer(renderer, iso, decoyPlan);
       // The sound: the utility bus only. Only the window's utility sound rows reach the engine (no
       // setSoundEvents, setBullets, setTeams or setDecoyPlan), so no gun, footstep, announcer or C4

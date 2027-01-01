@@ -10,9 +10,10 @@ import "sort"
 // [begin, the next begin of the same action); inside it a COMPLETION
 // wins over an abort (both actor-gated: another player's close never
 // closes this attempt), else that round's round_end at/after the begin,
-// else the next round_start, capped at the next begin ("next-begin");
-// with no round rows loaded the attempt is DROPPED — no invented
-// duration. A close at/before its own begin (zero span) is dropped too.
+// else the round's stored end (rounds.round_end_tick, never the round_end
+// event: the point scored is not the end), capped at the next begin
+// ("next-begin"); with no stored round for the attempt the attempt is
+// DROPPED — no invented duration. A close at/before its own begin (zero span) is dropped too.
 //
 // The returned span bounds the ring's VISIBILITY only; the ring's
 // FRACTION is elapsed over the fixed game duration (bomb.js
@@ -54,10 +55,9 @@ var actionKinds = map[string]struct{ begin, complete, abort string }{
 
 // ActionIntervals runs the rule over the match's lifecycle rows (any
 // order; begin and close lists are sorted by tick the way the JS does).
-func ActionIntervals(rows []ActionKind) []ActionInterval {
+func ActionIntervals(rows []ActionKind, rounds []RoundSpan) []ActionInterval {
 	begins := map[string][]ActionKind{"plant": {}, "defuse": {}}
 	closes := map[string][]ActionKind{"plant": {}, "defuse": {}}
-	var roundEnds, roundStarts []ActionKind
 	for _, r := range rows {
 		family := ""
 		for action, k := range actionKinds {
@@ -74,10 +74,6 @@ func ActionIntervals(rows []ActionKind) []ActionInterval {
 			} else {
 				closes[family] = append(closes[family], r)
 			}
-		case r.Kind == "round_end":
-			roundEnds = append(roundEnds, r)
-		case r.Kind == "round_start":
-			roundStarts = append(roundStarts, r)
 		}
 	}
 	byTick := func(items []ActionKind) {
@@ -124,20 +120,12 @@ func ActionIntervals(rows []ActionKind) []ActionInterval {
 				v := abort.Tick
 				end, closedBy = &v, "abort"
 			default:
-				for idx := range roundEnds {
-					r := &roundEnds[idx]
-					if r.Round == b.Round && r.Tick >= b.Tick && (end == nil || r.Tick < *end) {
-						v := r.Tick
+				for idx := range rounds {
+					r := &rounds[idx]
+					if r.Round == b.Round && r.End >= b.Tick {
+						v := r.End
 						end = &v
-					}
-				}
-				if end == nil {
-					for idx := range roundStarts {
-						s := &roundStarts[idx]
-						if s.Tick > b.Tick && (end == nil || s.Tick < *end) {
-							v := s.Tick
-							end = &v
-						}
+						break
 					}
 				}
 				closedBy = "round"
