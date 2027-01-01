@@ -56,7 +56,7 @@ func TestDropWindowsRule(t *testing.T) {
 	})
 
 	t.Run("the next round start cuts it; the earliest terminator wins", func(t *testing.T) {
-		in := DropWindowInput{Drops: []DropWinDrop{akDrop}, RoundStarts: []int{550, 650}}
+		in := DropWindowInput{Drops: []DropWinDrop{akDrop}, Rounds: spansOf(550, 650)}
 		got := DropWindows(in)
 		if len(got) != 1 || got[0].To == nil || *got[0].To != 550 {
 			t.Fatalf("round cut not applied: %+v", got)
@@ -70,10 +70,24 @@ func TestDropWindowsRule(t *testing.T) {
 		// A round start BEFORE the drop never cuts (strictly-after, like
 		// roundcut.js nextRoundStartTick).
 		in.Pickups = nil
-		in.RoundStarts = []int{50, 550}
+		in.Rounds = spansOf(50, 550)
 		got = DropWindows(in)
 		if len(got) != 1 || got[0].To == nil || *got[0].To != 550 {
 			t.Fatalf("a start before the drop must not cut: %+v", got)
 		}
 	})
+}
+
+// spansOf is the stored rounds of the given round starts: each round stops the
+// tick before the next one starts, and the last round runs to the end.
+func spansOf(starts ...int) []RoundSpan {
+	out := make([]RoundSpan, 0, len(starts))
+	for i, st := range starts {
+		end := 1 << 30
+		if i+1 < len(starts) {
+			end = starts[i+1] - 1
+		}
+		out = append(out, RoundSpan{Round: i + 1, Start: st, End: end})
+	}
+	return out
 }

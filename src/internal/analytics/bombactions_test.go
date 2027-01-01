@@ -22,7 +22,7 @@ func TestActionIntervalsRule(t *testing.T) {
 			row("bomb_plant", 300, 1, "p1"),
 			row("bomb_plant_begin", 500, 1, "p1"), // the NEXT begin bounds window one
 		}
-		got := ActionIntervals(rows)
+		got := ActionIntervals(rows, nil)
 		want := []ActionInterval{{Action: "plant", Start: 100, End: 300, ClosedBy: "complete", SteamID: "p1", Round: 1}}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("got %+v, want %+v", got, want)
@@ -35,7 +35,7 @@ func TestActionIntervalsRule(t *testing.T) {
 			row("bomb_defuse_abort", 150, 1, "p2"), // someone else's cancel
 			row("bomb_defuse", 400, 1, "p1"),
 		}
-		got := ActionIntervals(rows)
+		got := ActionIntervals(rows, nil)
 		want := []ActionInterval{{Action: "defuse", Start: 100, End: 400, ClosedBy: "complete", SteamID: "p1", Round: 1}}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("got %+v, want %+v", got, want)
@@ -47,44 +47,32 @@ func TestActionIntervalsRule(t *testing.T) {
 			row("bomb_plant_begin", 100, 1, "p1"),
 			row("bomb_plant_abort", 150, 1, "p1"),
 		}
-		got := ActionIntervals(rows)
+		got := ActionIntervals(rows, nil)
 		want := []ActionInterval{{Action: "plant", Start: 100, End: 150, ClosedBy: "abort", SteamID: "p1", Round: 1}}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("got %+v, want %+v", got, want)
 		}
 	})
 
-	t.Run("round-end fallback, then the next round start", func(t *testing.T) {
-		rows := []ActionKind{
-			row("bomb_plant_begin", 100, 1, "p1"),
-			row("round_end", 600, 1, ""),
-		}
-		got := ActionIntervals(rows)
+	t.Run("an attempt with no close runs to its round's stored end, not a round row", func(t *testing.T) {
+		rows := []ActionKind{row("bomb_plant_begin", 100, 1, "p1")}
+		got := ActionIntervals(rows, []RoundSpan{{Round: 1, Start: 0, End: 600}})
 		want := []ActionInterval{{Action: "plant", Start: 100, End: 600, ClosedBy: "round", SteamID: "p1", Round: 1}}
 		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("round_end fallback: got %+v, want %+v", got, want)
+			t.Fatalf("stored round end fallback: got %+v, want %+v", got, want)
 		}
-		// No round_end of its own round → the next round_start (strictly
-		// after the begin; a start at/before the begin never closes it).
-		rows = []ActionKind{
-			row("bomb_plant_begin", 100, 1, "p1"),
-			row("round_start", 50, 1, ""),
-			row("round_start", 700, 2, ""),
-		}
-		got = ActionIntervals(rows)
-		want = []ActionInterval{{Action: "plant", Start: 100, End: 700, ClosedBy: "round", SteamID: "p1", Round: 1}}
-		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("round_start fallback: got %+v, want %+v", got, want)
+		// Another round's stored end never closes it: no round, no interval.
+		if got := ActionIntervals(rows, []RoundSpan{{Round: 2, Start: 700, End: 1000}}); len(got) != 0 {
+			t.Fatalf("a foreign round must not close the attempt: %+v", got)
 		}
 	})
 
 	t.Run("the next begin caps the fallback ('next-begin')", func(t *testing.T) {
 		rows := []ActionKind{
 			row("bomb_plant_begin", 100, 1, "p1"),
-			row("round_end", 600, 1, ""),
 			row("bomb_plant_begin", 500, 1, "p1"), // window one ends at 500
 		}
-		got := ActionIntervals(rows)
+		got := ActionIntervals(rows, []RoundSpan{{Round: 1, Start: 0, End: 600}})
 		want := []ActionInterval{
 			{Action: "plant", Start: 100, End: 500, ClosedBy: "next-begin", SteamID: "p1", Round: 1},
 			{Action: "plant", Start: 500, End: 600, ClosedBy: "round", SteamID: "p1", Round: 1},
@@ -96,7 +84,7 @@ func TestActionIntervalsRule(t *testing.T) {
 
 	t.Run("no round rows loaded → the attempt is dropped, never invented", func(t *testing.T) {
 		rows := []ActionKind{row("bomb_plant_begin", 100, 1, "p1")}
-		if got := ActionIntervals(rows); len(got) != 0 {
+		if got := ActionIntervals(rows, nil); len(got) != 0 {
 			t.Fatalf("attempt without evidence got a ring: %+v", got)
 		}
 	})
@@ -106,7 +94,7 @@ func TestActionIntervalsRule(t *testing.T) {
 			row("bomb_plant_begin", 100, 1, "p1"),
 			row("bomb_plant_abort", 100, 1, "p1"),
 		}
-		if got := ActionIntervals(rows); len(got) != 0 {
+		if got := ActionIntervals(rows, nil); len(got) != 0 {
 			t.Fatalf("zero-span attempt got a ring: %+v", got)
 		}
 	})
@@ -118,7 +106,7 @@ func TestActionIntervalsRule(t *testing.T) {
 			row("bomb_plant", 300, 1, "p1"),
 			row("bomb_defuse", 920, 1, "p2"),
 		}
-		got := ActionIntervals(rows)
+		got := ActionIntervals(rows, nil)
 		want := []ActionInterval{
 			{Action: "plant", Start: 100, End: 300, ClosedBy: "complete", SteamID: "p1", Round: 1},
 			{Action: "defuse", Start: 600, End: 920, ClosedBy: "complete", SteamID: "p2", Round: 1},

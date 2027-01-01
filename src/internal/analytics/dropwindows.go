@@ -36,12 +36,12 @@ type DropWinPickup struct {
 }
 
 // DropWindowInput is everything the rule reads: the drops, every stored
-// pickup and the round starts (chronological; the rule scans, it never
+// pickup and the stored rounds (chronological; the rule scans, it never
 // assumes order).
 type DropWindowInput struct {
-	Drops       []DropWinDrop
-	Pickups     []DropWinPickup
-	RoundStarts []int
+	Drops   []DropWinDrop
+	Pickups []DropWinPickup
+	Rounds  []RoundSpan
 }
 
 // DropWindow is one drop's stored window: From is the drop tick, To the
@@ -58,17 +58,47 @@ func dropLayerPickup(cat string) bool {
 	return cat == "gun" || cat == "util" || cat == "kit"
 }
 
-// nextRoundStart is roundcut.js nextRoundStartTick: the first round
-// start strictly after tick, nil when none (the last round has no cut).
-func nextRoundStart(tick int, roundStarts []int) *int {
-	var next *int
-	for _, s := range roundStarts {
-		if s > tick && (next == nil || s < *next) {
-			v := s
-			next = &v
+// RoundSpan is one stored round's boundary: Start is its first tick (the
+// round_start), End its stored last tick (rounds.round_end_tick — the next
+// round's start - 1, or the match's final tick for the last round).
+type RoundSpan struct {
+	Round int
+	Start int
+	End   int
+}
+
+// roundCutTick is roundcut.js roundCutTick over the stored rounds: the owner
+// is the round whose start is the last at or before tick, and its cut is the
+// tick after its stored end (where the next round starts). A tick before the
+// first round is cut at the first round's start; the last round has no cut
+// (nil). Shares the rule with the replay, so the stored ends are the only
+// round boundaries either side reads.
+func roundCutTick(tick int, rounds []RoundSpan) *int {
+	var owner, last, first *RoundSpan
+	for i := range rounds {
+		r := &rounds[i]
+		if last == nil || r.Start > last.Start {
+			last = r
+		}
+		if r.Start <= tick && (owner == nil || r.Start > owner.Start) {
+			owner = r
+		}
+		if r.Start > tick && (first == nil || r.Start < first.Start) {
+			first = r
 		}
 	}
-	return next
+	if owner == nil {
+		if first == nil {
+			return nil
+		}
+		v := first.Start
+		return &v
+	}
+	if owner == last {
+		return nil
+	}
+	v := owner.End + 1
+	return &v
 }
 
 // DropWindows runs the rule over every drop, in input order.
@@ -79,7 +109,7 @@ func DropWindows(in DropWindowInput) []DropWindow {
 			continue // no stored position → no window (hasDropPos)
 		}
 		var to *int
-		if cut := nextRoundStart(d.Tick, in.RoundStarts); cut != nil {
+		if cut := roundCutTick(d.Tick, in.Rounds); cut != nil {
 			to = cut
 		}
 		for _, p := range in.Pickups {

@@ -442,15 +442,17 @@ func buildRuleFacts(st *store.Store, matchID int64, matchesDir string) ([]sideca
 // death drops (the analysis drops of category kit).
 func buildKitStream(st *store.Store, m *models.Match, drops []sidecar.AnalysisDrop) (sidecar.AnalysisKits, error) {
 	var out sidecar.AnalysisKits
-	rows, err := st.GetEvents(models.EventFilter{MatchID: m.ID, Kinds: []string{models.EventRoundStart, models.EventWeaponPickup}, Limit: store.MaxEventLimit})
+	rounds, err := roundSpans(st, m.ID)
+	if err != nil {
+		return out, err
+	}
+	rows, err := st.GetEvents(models.EventFilter{MatchID: m.ID, Kinds: []string{models.EventWeaponPickup}, Limit: store.MaxEventLimit})
 	if err != nil {
 		return out, fmt.Errorf("couldn't read the kit rows: %w", err)
 	}
-	in := analytics.KitInput{BuyEnds: map[int]int{}, TickRate: m.TickRate}
+	in := analytics.KitInput{Rounds: rounds, BuyEnds: map[int]int{}, TickRate: m.TickRate}
 	for _, r := range rows {
 		switch r.Kind {
-		case models.EventRoundStart:
-			in.RoundStarts = append(in.RoundStarts, analytics.KitRoundStart{Tick: r.Tick, Round: r.Round})
 		case models.EventWeaponPickup:
 			if !models.IsKit(r.Weapon) {
 				continue
@@ -499,16 +501,18 @@ func kitEventOf(id int64, tick, round int, steamID string, x, y *float64) analyt
 // every stored item_pickup (its cat decides drop-layer membership — the same
 // rows rows.json carries, so the stored window is what the JS rule answered).
 func attachDropWindows(st *store.Store, matchID int64, drops []sidecar.AnalysisDrop) error {
-	rows, err := st.GetEvents(models.EventFilter{MatchID: matchID, Kinds: []string{models.EventRoundStart, models.EventWeaponPickup}, Limit: store.MaxEventLimit})
+	rounds, err := roundSpans(st, matchID)
+	if err != nil {
+		return err
+	}
+	rows, err := st.GetEvents(models.EventFilter{MatchID: matchID, Kinds: []string{models.EventWeaponPickup}, Limit: store.MaxEventLimit})
 	if err != nil {
 		return fmt.Errorf("couldn't read the drop-window rows: %w", err)
 	}
 	var pickupIDs []int64
-	in := analytics.DropWindowInput{}
+	in := analytics.DropWindowInput{Rounds: rounds}
 	for _, r := range rows {
 		switch r.Kind {
-		case models.EventRoundStart:
-			in.RoundStarts = append(in.RoundStarts, r.Tick)
 		case models.EventWeaponPickup:
 			pickupIDs = append(pickupIDs, r.ID)
 		}
@@ -548,13 +552,26 @@ func attachDropWindows(st *store.Store, matchID int64, drops []sidecar.AnalysisD
 	return nil
 }
 
-// bombActionKinds are the plant/defuse ATTEMPT lifecycle kinds plus the round
-// rows the pairing falls back to (models.EventKind spellings — bomb.js
-// ACTION_KINDS and its round-end/round-start evidence).
+// bombActionKinds are the plant/defuse ATTEMPT lifecycle kinds (models.EventKind
+// spellings — bomb.js ACTION_KINDS). An attempt with no close runs to its
+// round's stored end, not to a round row.
 var bombActionKinds = []string{
 	models.EventBombPlantBegin, models.EventBombPlant, models.EventBombPlantAbort,
 	models.EventBombDefuseStart, models.EventBombDefuse, models.EventBombDefuseAbort,
-	models.EventRoundEnd, models.EventRoundStart,
+}
+
+// roundSpans reads one match's stored rounds as the analytics round spans: the
+// start tick and the stored round end (rounds.round_end_tick) of every round.
+func roundSpans(st *store.Store, matchID int64) ([]analytics.RoundSpan, error) {
+	infos, err := st.GetRoundInfos(matchID)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't read the rounds: %w", err)
+	}
+	out := make([]analytics.RoundSpan, 0, len(infos))
+	for _, r := range infos {
+		out = append(out, analytics.RoundSpan{Round: r.Number, Start: r.StartTick, End: r.RoundEndTick})
+	}
+	return out, nil
 }
 
 // buildBombActions reads the match's lifecycle rows and pairs them into the
@@ -570,8 +587,12 @@ func buildBombActions(st *store.Store, matchID int64) ([]sidecar.AnalysisAction,
 	for _, r := range rows {
 		in = append(in, analytics.ActionKind{Kind: r.Kind, Tick: r.Tick, Round: r.Round, Attacker: r.Attacker})
 	}
+	rounds, err := roundSpans(st, matchID)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]sidecar.AnalysisAction, 0, len(in))
-	for _, a := range analytics.ActionIntervals(in) {
+	for _, a := range analytics.ActionIntervals(in, rounds) {
 		out = append(out, sidecar.AnalysisAction{
 			Action: a.Action, Start: a.Start, End: a.End,
 			ClosedBy: a.ClosedBy, SteamID: a.SteamID, Round: a.Round,
