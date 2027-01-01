@@ -30,21 +30,20 @@
   //
   // Inline mode (the default) is a table cell or row-shaped list item: the
   // compact pill + 44px bar. The sheen is an overlay inside the bar, so it
-  // adds no width. The Library's stacked status cell (below) is built on
-  // this shape: its top line IS the inline chip, and the column's reserved
-  // width (style.css, .lib-status-col) is sized from it. The stage text sits
+  // adds no width. The Library's stacked status cell (below) is this chip
+  // with two lines inside it, at a fixed width (style.css, .chip-stack). The
+  // stage text sits
   // on the LEFT of the bar and the percent on the RIGHT; nothing sits between
   // the bar and the percent (the silence count rides the tooltip). `status`
   // means nothing in block mode (there is no chip label to paint) and is
   // simply not rendered there.
   //
   // STACKED mode (`stacked: true`, inline only) is the Library's status
-  // column: the chip word and its bar sit on the first line, and the stage
-  // and the percent sit centred underneath in .chip-detail. The column is
-  // then as wide as the longer of the two lines instead of the whole
-  // composition on one line. The detail carries the stage and the percent
-  // only, never the silence count (tooltip only, as inline), so no line
-  // changes width while a stage runs.
+  // column: the status chip (same colour, border and shape in every state) with
+  // two fixed-height lines inside it. Line one is the stage (a queued stage reads
+  // "waiting"), or the status word when there is no stage; line two is the bar and
+  // the percent, or nothing. Every state has both lines, so the chip is one size
+  // in every state. The full text rides the tooltip (tip).
 
   let {
     status = '',
@@ -193,15 +192,9 @@
   // may sit between the bar and the percent, so the silence count is in the
   // tooltip only.
   let rightText = $derived(stageLeft ? pillRight : pctShown != null ? pctShown + '%' : '');
-  // The stacked mode's detail line: the stage (when it says something: a
-  // queued stage is just "waiting", which the chip word already says) and
-  // the percent, joined as block mode joins them.
-  let stackDetail = $derived.by(() => {
-    const parts = [];
-    if (stage && stageKey !== 'queued') parts.push(stageText);
-    if (pctShown != null) parts.push(pctShown + '%');
-    return parts.join(' · ');
-  });
+  // The stacked mode's first line: the stage a bar measures (a queued stage reads
+  // "waiting", its stage text), else the status word. One line of text, never a chip.
+  let stackWord = $derived(stage ? stageText : LABELS[status] || status);
   // The stage is on the left whenever a bar shows it (the pill always; the
   // inline chip while the bar is drawn). Otherwise the status word stands,
   // and so does a queued stage: 'queued' says nothing the status word does not.
@@ -265,18 +258,18 @@
     {/if}
   </span>
 {:else if stacked}
-  <span class="chip-stack" title={tip}>
-    <span class="chip status {palette}">
-      {LABELS[status] || status}
+  <span class="chip status chip-stack {palette}" title={tip}>
+    <span class="chip-stack-word">{stackWord}</span>
+    <span class="chip-stack-bar">
       {#if pct != null && status !== 'ready' && status !== 'failed'}
         <span class="chip-bar" aria-hidden="true">
           <span class={["chip-bar-fill", { indeterminate: pct === 0 }]} style="width:{pct || 100}%"></span><span class="chip-bar-sheen"></span>
         </span>
+        {#if pctShown != null}
+          <span class="chip-pct">{pctShown}%</span>
+        {/if}
       {/if}
     </span>
-    {#if stackDetail}
-      <span class="chip-detail">{stackDetail}</span>
-    {/if}
   </span>
 {:else}
   <span class="chip status {palette}" title={tip}>
