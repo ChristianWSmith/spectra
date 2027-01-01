@@ -379,7 +379,7 @@ const base = {
     { tick: 10704, round: 7, kind: 'untraded', aSteam: 'B', aName: 'bob', bSteam: 'A', bName: 'alice', distance: 0, wonBy: 't' },
   ],
   clutches: [
-    { id: 1, round: 7, size: 2, steamId: 'D', name: 'dave', won: false, bombState: 'none', replayAnchorTick: 10500, startTick: 10400, endTick: 10700, killTicks: '[10480]' },
+    { id: 1, round: 7, size: 2, steamId: 'D', name: 'dave', won: false, bombState: 'exploded', replayAnchorTick: 10500, startTick: 10400, endTick: 10700, killTicks: '[10480]' },
     // The WON clutch mirrors the GOLDEN round-7 shape: its span (10200 →
     // 10960 — the making kill → the resolution) is far wider than the
     // SOLO's kills inside it (10700, 10900 — killTicks, ClutchRow's
@@ -1012,7 +1012,7 @@ const rootH = await render({
     { id: 3, round: 7, size: 1, steamId: 'C', name: 'carol', won: true, bombState: 'planted', replayAnchorTick: 10600, startTick: 10480, endTick: 10960, killTicks: 'null' },
     // Unstatable bounds (never-a-promise): no ?loop= at all, the seek
     // still fires.
-    { id: 4, round: 7, size: 2, steamId: 'D', name: 'dave', won: true, bombState: 'none', replayAnchorTick: 10500, startTick: undefined, endTick: undefined, killTicks: '' },
+    { id: 4, round: 7, size: 2, steamId: 'D', name: 'dave', won: true, bombState: 'exploded', replayAnchorTick: 10500, startTick: undefined, endTick: undefined, killTicks: '' },
   ],
 });
 const hRows = rows(sections(rootH, 'Clutches')[0]?.querySelector('table:not(.clutch-size-table)') || document.createElement('table'));

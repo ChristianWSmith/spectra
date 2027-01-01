@@ -71,8 +71,8 @@ func clFixtureRounds() []clRound {
 				clBomb(500, models.EventBombDefuse, "c1")}},
 		{number: 4, start: 0, end: 700, winner: "t", equipCT: 4000, equipT: 3000,
 			sides: merge(t("t1", "t2"), ct("v1", "v2", "v3", "v4", "v5")),
-			events: []clEvent{clBomb(60, models.EventBombPlant, "t1"), clKill(100, "v1", "t2"),
-				clBomb(700, models.EventBombExplode, "t1")}},
+			events: []clEvent{clBomb(20, models.EventBombPlant, "t1"), clBomb(50, models.EventBombExplode, "t1"),
+				clKill(100, "v1", "t2")}},
 		{number: 5, start: 0, end: 500, winner: "t", equipCT: 4000, equipT: 3000,
 			sides: merge(ct("c1", "c2"), t("t1", "t2", "t3")),
 			events: []clEvent{clKill(100, "t1", "c2"), clKill(120, "c1", "t1"),
@@ -91,7 +91,28 @@ func clFixtureRounds() []clRound {
 			sides: merge(ct("c1", "c2"), t("t1")),
 			events: []clEvent{clBomb(40, models.EventBombPlant, "t1"), clBomb(80, models.EventBombDefuse, "c2"),
 				clKill(100, "t1", "c2"), clKill(200, "c1", "t1")}},
+		{number: 10, start: 0, end: 500, winner: "ct", equipCT: 4000, equipT: 3000,
+			sides:  merge(ct("c1", "c2"), t("t1", "t2")),
+			events: []clEvent{clKill(100, "t1", "c2"), clKill(600, "c1", "t2")}},
 	}
+}
+
+// TestClutchRoundKillsRunPastThePoint pins a 'round' clutch's kill ticks to the
+// round's real end, not the point tick: round 10's c1 kills t2 at tick 600,
+// after the round's point at 500, and the round (the last one) runs on past it.
+func TestClutchRoundKillsRunPastThePoint(t *testing.T) {
+	fx := clSeedFixture(t)
+	derived := Clutches(fx.evs, fx.credits, fx.sides, fx.infos, fx.players)
+	for _, c := range derived {
+		if c.Round != 10 {
+			continue
+		}
+		if c.How != "round" || c.Size != 2 || c.KillTicks != "[600]" {
+			t.Fatalf("round 10 clutch = %+v, want a 'round' 1v2 with kill_ticks [600]", c)
+		}
+		return
+	}
+	t.Fatalf("round 10 has no clutch")
 }
 
 func clSide(side string, ids ...string) map[string]string {
@@ -294,7 +315,7 @@ func TestClutchEquivalence(t *testing.T) {
 			t.Errorf("fixture has no %q clutch", h)
 		}
 	}
-	for _, b := range []string{"planted", "none", "dropped", "carried"} {
+	for _, b := range []string{"planted", "exploded", "defused", "dropped", "carried"} {
 		if !bombs[b] {
 			t.Errorf("fixture has no %q bomb state", b)
 		}

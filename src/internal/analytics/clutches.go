@@ -22,27 +22,27 @@ import (
 //     counting death of theirs is at or before T, and no player_disconnect of
 //     theirs falls in [round start, T] (any round, as the stored events hold
 //     them). A round with no rounds row has no disconnect window.
-//   - Live: only ticks up to the round's end tick (rounds.end_tick, the win tick)
-//     count. A kill after the round ended (a world death after a detonation, say)
-//     is not part of the round, so it starts no clutch, wins none and is no
-//     clutcher's death. A round with no end tick keeps every tick.
-//   - Start: a live kill tick where one side has exactly one alive (the clutcher,
+//   - Start: a kill tick where one side has exactly one alive (the clutcher,
 //     solo) and the other side has n >= 1. The clutch belongs to (round, solo,
 //     side) and starts at the first such tick; size is the other side's n then.
-//   - Won: the clutch's first later live kill tick where the other side has 0 alive.
-//   - Lost: the clutcher's first counting live death in the round, when it is at
-//     or before the win tick (or there is no win tick).
+//   - Won: the clutch's first later kill tick where the other side has 0 alive.
+//   - Lost: the clutcher's first counting death in the round, when it is at or
+//     before the win tick (or there is no win tick).
 //   - How: 'lost' (the death), else 'won' (the win tick), else 'round' (the
 //     round's end tick). won is 1 for 'won', 0 for 'lost', else the round
 //     winner equals the clutcher's side.
 //   - Equip: the clutcher's side's round equipment value.
 //   - BombState: from the round's bomb events at or before the start tick (the
-//     last of each kind): planted (planted, not exploded or defused), none
-//     (planted and then exploded or defused), dropped (dropped after the last
-//     pickup), carried otherwise.
+//     last of each kind): planted (planted, not yet exploded or defused),
+//     exploded or defused (the bomb's outcome by the start tick), dropped
+//     (dropped after the last pickup), carried otherwise. A row with no bomb
+//     plant before its start has no outcome, so it is never exploded or defused.
 //   - KillTicks: the clutcher's counting kills after the start, up to the end
 //     tick (the end tick itself only when the clutch was not lost), as a JSON
-//     array text, or 'null' when there are none.
+//     array text, or 'null' when there are none. A 'round' clutch has no
+//     resolution tick, so its kills run to the round's real end: the tick
+//     before the next round's start, or the match's last tick (the round's
+//     end tick is only the point, and the round goes on past it).
 func Clutches(events []models.Event, credits []models.KillCredit, sides map[int]map[string]string,
 	rounds []models.RoundInfo, players []models.PlayerRef) []models.ClutchRecord {
 	roundInfo := make(map[int]models.RoundInfo, len(rounds))
@@ -70,6 +70,10 @@ func Clutches(events []models.Event, credits []models.KillCredit, sides map[int]
 		round, tick, size int
 		solo, side        string
 	}
+	matchEnd := 0
+	for _, e := range events {
+		matchEnd = max(matchEnd, e.Tick)
+	}
 	var out []models.ClutchRecord
 	for _, r := range sortedRounds(deathsBy) {
 		ri, hasRound := roundInfo[r]
@@ -82,21 +86,15 @@ func Clutches(events []models.Event, credits []models.KillCredit, sides map[int]
 		for _, d := range deathsBy[r] {
 			tickSet[d.tick] = true
 		}
-		live := func(t int) bool { return ri.EndTick <= 0 || t <= ri.EndTick }
 		ticks := sortedInts(tickSet)
 		aliveAt := make(map[int]map[string][]string, len(ticks))
 		for _, t := range ticks {
-			if live(t) {
-				aliveAt[t] = map[string][]string{"ct": alive(r, t, "ct"), "t": alive(r, t, "t")}
-			}
+			aliveAt[t] = map[string][]string{"ct": alive(r, t, "ct"), "t": alive(r, t, "t")}
 		}
 		// The first 1vN tick of each (solo, side) group.
 		var starts []start
 		seen := map[string]bool{}
 		for _, t := range ticks {
-			if !live(t) {
-				continue
-			}
 			for _, side := range []string{"ct", "t"} {
 				other := otherSide(side)
 				own, opp := aliveAt[t][side], aliveAt[t][other]
@@ -115,14 +113,14 @@ func Clutches(events []models.Event, credits []models.KillCredit, sides map[int]
 			// The clutcher's first counting death in the round.
 			deathTick, hasDeath := 0, false
 			for _, d := range deathsBy[r] {
-				if d.victim == s.solo && live(d.tick) && (!hasDeath || d.tick < deathTick) {
+				if d.victim == s.solo && (!hasDeath || d.tick < deathTick) {
 					deathTick, hasDeath = d.tick, true
 				}
 			}
 			// The first later kill tick with the other side wiped.
 			winTick, hasWin := 0, false
 			for _, t := range ticks {
-				if live(t) && t > s.tick && len(aliveAt[t][otherSide(s.side)]) == 0 {
+				if t > s.tick && len(aliveAt[t][otherSide(s.side)]) == 0 {
 					winTick, hasWin = t, true
 					break
 				}
@@ -149,7 +147,11 @@ func Clutches(events []models.Event, credits []models.KillCredit, sides map[int]
 				rec.Won = ri.Winner == s.side
 			}
 			rec.BombState = bombStateAt(bombs[r], s.tick)
-			rec.KillTicks = killTicksText(killsBy[r], s.solo, s.tick, rec.EndTick, rec.How)
+			killEnd := rec.EndTick
+			if rec.How == "round" {
+				killEnd = roundStopTick(rounds, ri, matchEnd)
+			}
+			rec.KillTicks = killTicksText(killsBy[r], s.solo, s.tick, killEnd, rec.How)
 			out = append(out, rec)
 		}
 	}
@@ -160,6 +162,22 @@ func Clutches(events []models.Event, credits []models.KillCredit, sides map[int]
 		return out[i].StartTick < out[j].StartTick
 	})
 	return out
+}
+
+// roundStopTick is the last tick a round owns: the tick before the next
+// round's start, or the match's last tick (or the round's end tick, when that
+// is later) for the last round.
+func roundStopTick(rounds []models.RoundInfo, ri models.RoundInfo, matchEnd int) int {
+	next := 0
+	for _, r := range rounds {
+		if r.StartTick > ri.StartTick && (next == 0 || r.StartTick < next) {
+			next = r.StartTick
+		}
+	}
+	if next > 0 {
+		return next - 1
+	}
+	return max(ri.EndTick, matchEnd)
 }
 
 // isBombClutchKind is the bomb event kinds the bomb state reads.
@@ -175,6 +193,7 @@ func isBombClutchKind(kind string) bool {
 // bombStateAt is the clutch's bomb state at its start tick (see Clutches).
 func bombStateAt(evs []models.Event, start int) string {
 	p, en, dr, pu := -1, -1, -1, -1
+	endKind := ""
 	last := func(cur *int, t int) {
 		if t > *cur {
 			*cur = t
@@ -188,6 +207,9 @@ func bombStateAt(evs []models.Event, start int) string {
 		case models.EventBombPlant:
 			last(&p, e.Tick)
 		case models.EventBombExplode, models.EventBombDefuse:
+			if e.Tick >= en {
+				endKind = e.Kind
+			}
 			last(&en, e.Tick)
 		case models.EventBombDrop:
 			last(&dr, e.Tick)
@@ -198,8 +220,10 @@ func bombStateAt(evs []models.Event, start int) string {
 	switch {
 	case p >= 0 && en < 0:
 		return "planted"
+	case p >= 0 && endKind == models.EventBombExplode:
+		return "exploded"
 	case p >= 0:
-		return "none"
+		return "defused"
 	case dr >= 0 && dr > pu:
 		return "dropped"
 	}

@@ -101,7 +101,6 @@ export function previewText(text) {
 // momentOf(rounds, tick, tickRate) — where a tick sits in the match, for the row and the editor:
 //   { kind: 'warmup' } before the first round,
 //   { kind: 'freeze', round } inside a round's freeze time,
-//   { kind: 'after', round } after the round's win (up to the next round's start),
 //   { kind: 'round', round, clock } otherwise, clock = the time since the round started.
 // Rounds are the replay's own rows (rounds.js); the clock is fmtMatchClock of tickSeconds.
 export function momentOf(rounds, tick, tickRate) {
@@ -109,17 +108,16 @@ export function momentOf(rounds, tick, tickRate) {
   if (!r) return { kind: 'warmup', round: 0, clock: '' };
   const round = Number(r.number) || 0;
   if (freezeWindowAt(rounds, tick) !== null) return { kind: 'freeze', round, clock: '' };
-  if (Number.isFinite(r.endTick) && tick > r.endTick) return { kind: 'after', round, clock: '' };
   const clock = fmtMatchClock(tickSeconds(tick - r.startTick, tickRate));
   return { kind: 'round', round, clock };
 }
 
 // momentText(rounds, tick, tickRate) — the moment as the player reads it: "Round 3 · 01:12",
-// "Warmup", "Freeze time, round 3" or "After round 3" (momentOf's kinds, in the copy).
+// "Warmup" or "Freeze time, round 3" (momentOf's kinds, in the copy). A moment after
+// the round's point is still the round: a round runs to the next round's start.
 export function momentText(rounds, tick, tickRate) {
   const m = momentOf(rounds, tick, tickRate);
   if (m.kind === 'warmup') return A.momentWarmup;
   if (m.kind === 'freeze') return fill(T.momentFreeze, { n: m.round });
-  if (m.kind === 'after') return fill(T.momentAfter, { n: m.round });
   return fill(T.momentRound, { n: m.round, clock: m.clock });
 }

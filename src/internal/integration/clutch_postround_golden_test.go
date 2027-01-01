@@ -10,15 +10,12 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// TestGoldenClutchesStayInTheLiveRound pins the clutch rule to the round's live
-// ticks on every golden demo (owner report, de_nuke round 2: a T player's 1v1
-// "won" with the bomb column a dash). The round ended on the bomb's detonation
-// (tick 16892); the world kill of the last T came 35 ticks later, and that
-// post-round death made the 1v1 that starts it. No clutch may start after its
-// round's end tick, and the round-2 row the report names is gone; the 1v2 the
-// round really had (Magnojezzz, from the T's 2nd death) stays, ending at the
-// round end.
-func TestGoldenClutchesStayInTheLiveRound(t *testing.T) {
+// TestGoldenClutchesRoundTwoBombOutcome pins the golden de_nuke round 2 to the
+// owner's report: rinory wins a 1v1 there, and the bomb column reads the
+// detonation that ended the round (exploded), not a dash. The round ends when
+// the next round starts or the match ends, not at the point's tick, so a kill
+// after the detonation is still part of the round.
+func TestGoldenClutchesRoundTwoBombOutcome(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping golden-demo parse in -short mode")
 	}
@@ -27,12 +24,12 @@ func TestGoldenClutchesStayInTheLiveRound(t *testing.T) {
 		t.Skip(reason)
 	}
 	m := parseGoldenDemo(t, path)
-	st, err := store.Open(filepath.Join(t.TempDir(), "clutch_postround.db"))
+	st, err := store.Open(filepath.Join(t.TempDir(), "clutch_round2.db"))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
 	defer func() { _ = st.Close() }()
-	id, err := st.CreateMatchRow(path, "sha-clutch-postround", 0)
+	id, err := st.CreateMatchRow(path, "sha-clutch-round2", 0)
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
@@ -54,27 +51,16 @@ func TestGoldenClutchesStayInTheLiveRound(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ClutchRows: %v", err)
 	}
-	rounds, err := st.GetRoundInfos(id)
-	if err != nil {
-		t.Fatalf("GetRoundInfos: %v", err)
-	}
-	endOf := make(map[int]int, len(rounds))
-	for _, r := range rounds {
-		endOf[r.Number] = r.EndTick
-	}
-	var round2 []models.Clutch
-	for _, c := range clutches {
-		if end := endOf[c.Round]; end > 0 && c.StartTick > end {
-			t.Errorf("round %d: clutch of %s starts at tick %d, after the round's end tick %d", c.Round, c.Name, c.StartTick, end)
-		}
-		if c.Round == 2 {
-			round2 = append(round2, c)
+	var found *models.Clutch
+	for i, c := range clutches {
+		if c.Round == 2 && c.Name == "rinory" && c.Size == 1 && c.Won {
+			found = &clutches[i]
 		}
 	}
-	if len(round2) != 1 || round2[0].Name != "Magnojezzz" || round2[0].Size != 2 || round2[0].StartTick != 13840 {
-		t.Fatalf("round 2 clutches = %+v, want only Magnojezzz's 1v2 from tick 13840", round2)
+	if found == nil {
+		t.Fatalf("round 2 has no won 1v1 for rinory; clutches = %+v", clutches)
 	}
-	if round2[0].EndTick != 16892 || round2[0].Won {
-		t.Errorf("round 2 1v2 ends at %d won=%v, want the round end 16892, lost", round2[0].EndTick, round2[0].Won)
+	if found.BombState != "exploded" {
+		t.Errorf("round 2 rinory 1v1 bomb state = %q, want %q (the bomb detonated that round)", found.BombState, "exploded")
 	}
 }
