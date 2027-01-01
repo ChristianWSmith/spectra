@@ -18,6 +18,7 @@ const THROW_BUCKETS = new Set(['detonation', 'smoke', 'fire', 'flash', 'he', 'th
 // are fed to the sound engine ONLY, so a bounce or a fire cue makes sound without drawing: the
 // bounce and fire-cue kinds map to buckets outside THROW_BUCKETS, and the drawn scene stays as it is.
 const UTILITY_SOUND_KINDS = new Set(['grenade', 'grenade_throw', 'grenade_bounce', 'extinguish', 'start_failed', 'fade_out']);
+const FIRE_CUE_KINDS = new Set(['extinguish', 'start_failed', 'fade_out']);
 
 // utilityThrowWindow(throwTick, detTick, tickRate): the loop in ticks, from LOOP_SECS before the
 // throw to LOOP_SECS after the detonation. null when the throw has no detonation to end on, or
@@ -92,15 +93,23 @@ export function utilityFollowTarget(track, { throwTick, to }, tick) {
 // `fireEntity` / `smokeEntity` stamp (world.js); the cell maps are keyed `${round}:${entity}`
 // (firecells.js / smokevoxels.js), so the filter takes exactly those keys and nothing else.
 // `soundRows` is the same window's utility sound rows (UTILITY_SOUND_KINDS, any bucket): the
-// sound engine's only input in the popup, so it plays the utility bus and nothing else.
+// sound engine's only input in the popup, so it plays the utility bus and nothing else. A row the
+// thrower did names them as its attacker. A bounce names no player, only its projectile entity
+// (the throw row's entity), so it is this throw's when that entity is one of its drawn rows. A
+// fire cue names neither, so the window is its only link and it is kept in the window.
 export function isolateWorld(world, { from, to, thrower }) {
   if (!world) return null;
-  const inWindow = (world.rows || []).filter(
-    (r) => r && r.steamId === thrower && r.tick >= from && r.tick <= to,
-  );
-  const rows = inWindow.filter((r) => THROW_BUCKETS.has(r.bucket));
-  const soundRows = inWindow.filter((r) => UTILITY_SOUND_KINDS.has(String(r.kind || '')));
-  const keep = new Set(rows.map((r) => String(r.entity)));
+  const inWindow = (world.rows || []).filter((r) => r && r.tick >= from && r.tick <= to);
+  const rows = inWindow.filter((r) => r.steamId === thrower && THROW_BUCKETS.has(r.bucket));
+  const keep = new Set(rows.filter((r) => Number.isFinite(r.entity)).map((r) => String(r.entity)));
+  const soundRows = inWindow.filter((r) => {
+    const kind = String(r.kind || '');
+    if (!UTILITY_SOUND_KINDS.has(kind)) return false;
+    if (r.steamId === thrower) return true;
+    if (r.steamId) return false;
+    if (kind === 'grenade_bounce') return Number.isFinite(r.entity) && keep.has(String(r.entity));
+    return FIRE_CUE_KINDS.has(kind);
+  });
   const tracks = world.tracks instanceof Map
     ? new Map([...world.tracks].filter(([id]) => keep.has(String(id))))
     : null;
