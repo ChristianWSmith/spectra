@@ -17,8 +17,8 @@ await warm();
 //      sorts on top of the keys already sorted, which break its ties;
 //   D2. every sortable header, in sequence, gives the chained order;
 //   D3. every metric header carries its formula as its tooltip;
-//   E. a row click opens the replay following that player, back to the tab
-//      the panel sits on;
+//   E. a scoreboard row is not clickable: a click opens nothing, and the row
+//      carries no focus stop or clickable mark (the name link still opens the profile);
 //   F. a panel mounted with another match's context reads only that match;
 //   H. a metric that is calculating or failed shows its state word, never a
 //      number, and a failure carries the engine's error as its title;
@@ -308,6 +308,8 @@ const DEF_NAMES = [
   'match_kpr', 'match_kpr_z', 'match_kast_z',
   'match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_kast', 'match_side_rounds', 'match_side_plus_minus', 'match_side_won',
   'match_side_adr', 'match_side_kast_pct', 'match_side_kd', 'match_side_kda',
+  'match_side_util_dmg', 'match_side_headshots', 'match_side_hs_pct', 'match_side_two_k', 'match_side_three_k', 'match_side_four_k', 'match_side_five_k',
+  'match_side_entry_kills', 'match_side_entry_deaths', 'match_side_entry_plus_minus', 'match_side_entry_rate', 'match_side_trade_kills', 'match_side_best_streak',
   'match_weapon_total_kills', 'match_weapon_total_headshots', 'match_weapon_total_damage', 'match_weapon_total_shots', 'match_weapon_total_hits', 'match_weapon_total_hs_pct', 'match_weapon_total_accuracy',
   'match_overview_score', 'match_overview_fav',
   ...UTIL_NAMES,
@@ -409,8 +411,8 @@ for (const [steam, stats] of Object.entries(TRADE)) {
 // Side filter does not list Echo. Alice switched sides: 12 rounds on T (her T values) and 12 on CT (her
 // CT values); her match totals are the sums of the two (kills 2+2, deaths 5+6, damage 200+240).
 const SIDE = {
-  [ALPHA]: { ct: { match_side_rounds: 10, match_side_won: 6, match_side_kills: 14, match_side_deaths: 5, match_side_assists: 2, match_side_dmg: 1000, match_side_kast: 7, match_side_plus_minus: 9 } },
-  [BRAVO]: { ct: { match_side_rounds: 10, match_side_won: 4, match_side_kills: 6, match_side_deaths: 10, match_side_assists: 1, match_side_dmg: 500, match_side_plus_minus: -4 } },
+  [ALPHA]: { ct: { match_side_rounds: 10, match_side_won: 6, match_side_kills: 14, match_side_deaths: 5, match_side_assists: 2, match_side_dmg: 1000, match_side_kast: 7, match_side_plus_minus: 9, match_side_util_dmg: 300 } },
+  [BRAVO]: { ct: { match_side_rounds: 10, match_side_won: 4, match_side_kills: 6, match_side_deaths: 10, match_side_assists: 1, match_side_dmg: 500, match_side_plus_minus: -4, match_side_util_dmg: 120 } },
   [ALICE]: {
     t: { match_side_rounds: 12, match_side_won: 5, match_side_kills: 2, match_side_deaths: 5, match_side_assists: 1, match_side_dmg: 200, match_side_kast: 5, match_side_plus_minus: -1 },
     ct: { match_side_rounds: 12, match_side_won: 7, match_side_kills: 2, match_side_deaths: 6, match_side_assists: 1, match_side_dmg: 240, match_side_kast: 6, match_side_plus_minus: 0 },
@@ -832,20 +834,21 @@ check('Trade: the highest stored value is marked; a dash is not a value (Alpha)'
 const alphaK = [...root.querySelectorAll('tbody tr:not(.team-head)')][0].children[colOf('K')];
 check('a best cell carries its mark as its tooltip', alphaK.title === 'Best in this column', alphaK.title);
 
-// --- E. the row click follows the player, back to this tab -------------------------
+// --- E. a scoreboard row is not clickable ---------------------------------------------
 console.log('E. row click');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
 const firstRow = root.querySelector('tbody tr:not(.team-head)');
 click(firstRow);
 await settle(4);
-check('a row click opens the replay following that player, back to the Scoreboard tab',
-  navCalls.length === 1 && navCalls[0] === '/replay/7?back=match/7/scoreboard&follow=' + ALPHA,
-  JSON.stringify(navCalls));
+check('a row click opens nothing', navCalls.length === 0, JSON.stringify(navCalls));
+check('a scoreboard row has no focus stop and no clickable mark',
+  firstRow.getAttribute('tabindex') === null && !firstRow.classList.contains('clickable'),
+  `tabindex=${firstRow.getAttribute('tabindex')} class=${firstRow.className}`);
 const nameBtn = firstRow.querySelector('button.name-link');
 click(nameBtn);
 await settle(4);
-check('the name button opens the profile, not the replay',
-  navCalls.length === 2 && navCalls[1] === '/player/' + ALPHA, JSON.stringify(navCalls));
+check('the name button opens the profile',
+  navCalls.length === 1 && navCalls[0] === '/player/' + ALPHA, JSON.stringify(navCalls));
 
 // --- F. another match's context ----------------------------------------------------
 console.log('F. context binds the match');
@@ -951,8 +954,11 @@ check('CT: ADR, KAST % and K/D are the CT ratios; Bravo has no CT KAST row, so a
 check('CT: KDA and +/- are the CT values, the plus-minus signed',
   byName(sideRows, 'KDA') === 'Alpha:3.20|Bravo:0.70|Alice:0.50' && byName(sideRows, '+/-') === 'Alpha:+9|Bravo:-4|Alice:0',
   [byName(sideRows, 'KDA'), byName(sideRows, '+/-')].join(' / '));
-check('CT: the columns with no per-side metric (Util, HS %, Open K, Open +/-, Trade, Streak) are the no-data dot',
-  ['Util', 'HS %', 'Open K', 'Open +/-', 'Trade', 'Streak'].every((l) => sideRows.every((r) => colText(r, l) === 'no-data dot')));
+// Util is stored per side (Alice has no CT util row, so a dash); HS %, Open K, Open +/- and Trade have no stored CT row here, so a dash.
+check('CT: Util is the CT utility damage, a dash where no CT row is stored',
+  byName(sideRows, 'Util') === 'Alpha:300|Bravo:120|Alice:no-data dot', byName(sideRows, 'Util'));
+check('CT: the columns with no stored CT row (HS %, Open K, Open +/-, Trade, Streak) are the no-data dot',
+  ['HS %', 'Open K', 'Open +/-', 'Trade', 'Streak'].every((l) => sideRows.every((r) => colText(r, l) === 'no-data dot')));
 check('CT: the best marks follow the CT values (Alpha: most kills, fewest deaths)', bestOfCol('K') === 'Alpha' && bestOfCol('D') === 'Alpha', bestOfCol('K') + ' / ' + bestOfCol('D'));
 await choose(sideSelN2(), 't');
 sideRows = tableRows(root);
@@ -1867,7 +1873,7 @@ console.log('P4. scoreboard: the headers draw at once; the blocks and each value
     `blocks=${ps.querySelectorAll('tbody.team-block').length}`);
   killsGate.open();
   await settle();
-  const killCells = [...ps.querySelectorAll('tbody.team-block tr.clickable')].map((tr) => text(tr.children[1]));
+  const killCells = [...ps.querySelectorAll('tbody.team-block tr:not(.team-head)')].map((tr) => text(tr.children[1]));
   check('P4 the kills column fills in when its read settles: Alpha 20, Bravo 12, Alice 4, Charlie 20, Delta 5, Echo 3',
     JSON.stringify(killCells) === JSON.stringify(['20', '12', '4', '20', '5', '3']), JSON.stringify(killCells));
 }

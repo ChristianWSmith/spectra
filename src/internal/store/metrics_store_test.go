@@ -370,6 +370,19 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"match_side_kast_pct":               {"match", "percent", "KAST %"},
 	"match_side_kd":                     {"match", "float2", "K/D"},
 	"match_side_kda":                    {"match", "float2", "KDA"},
+	"match_side_util_dmg":               {"match", "int", ""},
+	"match_side_headshots":              {"match", "int", ""},
+	"match_side_hs_pct":                 {"match", "percent", "HS %"},
+	"match_side_two_k":                  {"match", "int", ""},
+	"match_side_three_k":                {"match", "int", ""},
+	"match_side_four_k":                 {"match", "int", ""},
+	"match_side_five_k":                 {"match", "int", ""},
+	"match_side_entry_kills":            {"match", "int", ""},
+	"match_side_entry_deaths":           {"match", "int", ""},
+	"match_side_entry_plus_minus":       {"match", "int", ""},
+	"match_side_entry_rate":             {"match", "percent", "Entry%"},
+	"match_side_trade_kills":            {"match", "int", ""},
+	"match_side_best_streak":            {"match", "int", ""},
 	"match_weapon_total_kills":          {"match", "int", ""},
 	"match_weapon_total_headshots":      {"match", "int", ""},
 	"match_weapon_total_damage":         {"match", "int", ""},
@@ -1017,13 +1030,13 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 623 { // 390 builtins (2026-12-30: + the six freeze-time and after-death talk metrics; 2026-12-30: + the nine zone and event talk metrics; 2026-12-21: + the four match-based partner win rates; 2026-12-14: −21 team_* seeds with no shipped reader, retired by the deadscan display-root follow-up — the team label construction built display text and rooted nothing; −1 retired duplicate (match_unused_utility_value — byte-identical to match_unused_utility_total, both career consumers repointed); −107 dead seeds retired by the deadscan dead-metric pass, then −4 retired duplicates; 2026-12-12: + team_role_wins; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
-		t.Fatalf("reference list = %d rows, want 623 (390 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 636 { // 403 builtins (2026-12-31: + the thirteen per-side scoreboard metrics; 390 builtins (2026-12-30: + the six freeze-time and after-death talk metrics; 2026-12-30: + the nine zone and event talk metrics; 2026-12-21: + the four match-based partner win rates; 2026-12-14: −21 team_* seeds with no shipped reader, retired by the deadscan display-root follow-up — the team label construction built display text and rooted nothing; −1 retired duplicate (match_unused_utility_value — byte-identical to match_unused_utility_total, both career consumers repointed); −107 dead seeds retired by the deadscan dead-metric pass, then −4 retired duplicates; 2026-12-12: + team_role_wins; 2026-12-10: + the 45 zone statistics; + the 30 all-players zone statistics; 2026-12-12: + the economy, round-grid and match-views metrics) + 230 user + 3 plugin
+		t.Fatalf("reference list = %d rows, want 636 (403 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	// 623 rows, so the windows are 100 x6 + 23 (the last window starts at 600).
-	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 23 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 23] (623 rows; the last window starts at 600)", sizes)
+	// 636 rows, so the windows are 100 x6 + 36 (the last window starts at 600).
+	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 36 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 36] (636 rows; the last window starts at 600)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -1303,9 +1316,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 390 builtins + 5 user + 2 plugin
-	if len(ref) != 397 {
-		t.Fatalf("reference = %d rows, want 397 (390 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 403 builtins + 5 user + 2 plugin
+	if len(ref) != 410 {
+		t.Fatalf("reference = %d rows, want 410 (403 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the

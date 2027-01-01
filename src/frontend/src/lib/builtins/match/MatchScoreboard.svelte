@@ -4,7 +4,7 @@
   import { ProfileLink } from 'spectra/helpers';
   import { markBestFn, teamBlocks, TeamBlock, reportSlot, directionTone, toggleSortStack, metricTitle, PENDING_READ, directionNames } from 'spectra/helpers';
   import { SortTh } from 'spectra/helpers';
-  import { openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric, fmtInt } from 'spectra/helpers';
+  import { whileCurrent, progressive, S, fmtMetric, fmtInt } from 'spectra/helpers';
   import { metricCatalog, columnHeader } from 'spectra/helpers';
   import { matchReads, SQL_MATCH_SCORES, teamClass, unitAsReady, readDimUnitAsReady, cellValue, matchPres, sortRows } from 'spectra/helpers';
   import { MetricTd } from 'spectra/helpers';
@@ -39,11 +39,10 @@
   // order). Click a header to sort on it: a new header sorts on top of the chain
   // built so far (the newest key is primary, earlier keys break its ties); a
   // click on the newest header reverses it. The chain starts at kills, highest
-  // first, and orders the rows inside each block. A row opens the replay
-  // following that player.
+  // first, and orders the rows inside each block.
   // The Side filter (both, T or CT) never re-reads the match: it shows each player's values for that
   // side from the side reads fetched with the table, and hides the players who had no rounds on that side.
-  let { spectra, context, back = '' } = $props();
+  let { spectra, context } = $props();
 
   const COLUMNS = SCOREBOARD_COLUMNS.map(([metric, label, format]) => ({ metric, label, format }));
   // The metric catalog by name, read once per match: a header reads the metric's own label (metricHeader).
@@ -56,7 +55,8 @@
   // The per-side reads (CR-021): the dim is the player's round side ('ct' or 't'), one row per player and side.
   // The ratio columns (ADR, KAST%, K/D, KDA) are stored side metrics (match_side_adr, match_side_kast_pct,
   // match_side_kd, match_side_kda): the view reads them and computes nothing.
-  const SIDE_METRICS = ['match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_rounds', 'match_side_plus_minus', 'match_side_adr', 'match_side_kast_pct', 'match_side_kd', 'match_side_kda'];
+  // The counted columns (util, HS, 2K..5K, the opening and trade counts, the streak) read their own side metrics.
+  const SIDE_METRICS = ['match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_rounds', 'match_side_plus_minus', 'match_side_adr', 'match_side_kast_pct', 'match_side_kd', 'match_side_kda', 'match_side_util_dmg', 'match_side_headshots', 'match_side_hs_pct', 'match_side_two_k', 'match_side_three_k', 'match_side_four_k', 'match_side_five_k', 'match_side_entry_kills', 'match_side_entry_deaths', 'match_side_entry_plus_minus', 'match_side_entry_rate', 'match_side_trade_kills', 'match_side_best_streak'];
   // A column's per-side value, from the stored side reads g(name) of one player. A column with no entry
   // has no per-side value, so under CT or T its cells are dashes.
   const SIDE_VALUE = {
@@ -69,6 +69,18 @@
     match_kast: (g) => g('match_side_kast_pct'),
     match_kd: (g) => g('match_side_kd'),
     match_kda: (g) => g('match_side_kda'),
+    match_util_dmg: (g) => g('match_side_util_dmg'),
+    match_hs_pct: (g) => g('match_side_hs_pct'),
+    match_two_k: (g) => g('match_side_two_k'),
+    match_three_k: (g) => g('match_side_three_k'),
+    match_four_k: (g) => g('match_side_four_k'),
+    match_five_k: (g) => g('match_side_five_k'),
+    match_entry_rate: (g) => g('match_side_entry_rate'),
+    match_entry_kills: (g) => g('match_side_entry_kills'),
+    match_entry_deaths: (g) => g('match_side_entry_deaths'),
+    match_entry_plus_minus: (g) => g('match_side_entry_plus_minus'),
+    match_trade_kills: (g) => g('match_side_trade_kills'),
+    match_best_streak: (g) => g('match_side_best_streak'),
   };
   // The stored read each ratio column's state comes from.
   const SIDE_INPUTS = {
@@ -76,6 +88,8 @@
     match_kast: ['match_side_kast_pct'],
     match_kd: ['match_side_kd'],
     match_kda: ['match_side_kda'],
+    match_hs_pct: ['match_side_hs_pct'],
+    match_entry_rate: ['match_side_entry_rate'],
   };
 
   // The reads, each its own slot: the roster, the team names, the stored team scores, one unit per column and one
@@ -212,8 +226,6 @@
     return directionTone(catalog?.get(metric)?.direction, v);
   }
 
-  const follow = (steam) => spectra.followPlayer(steam, back);
-
   function ariaSort(key) {
     if (sortKey !== key) return 'none';
     return sortDesc ? 'descending' : 'ascending';
@@ -249,11 +261,7 @@
           {/snippet}
           {#each b.rows as p (p.steam)}
             {const cls = $derived(teamClass(p.side))}
-            <tr
-              class="clickable"
-              tabindex="0"
-              {...openRow(() => follow(p.steam), { ignore: CONTROL_SELECTOR, enterOnly: true })}
-            >
+            <tr>
               <td class="num name-cell {cls}">
                 {#if isSteam(p.steam)}
                   <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" stopRow cls={cls} />

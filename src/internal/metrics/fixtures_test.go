@@ -209,6 +209,8 @@ func seededStoreWith(t *testing.T, extra string) *store.Store {
 // hand-computed with confidence from the seed alone). Move a name into
 // builtinSeed once its expected values are hand-computed.
 var builtinUnfixtured = []string{
+	// The per-side scoreboard metrics: exercised by TestMatchSideSumsToAll and the side ratio tests.
+	"match_side_util_dmg", "match_side_headshots", "match_side_hs_pct", "match_side_two_k", "match_side_three_k", "match_side_four_k", "match_side_five_k", "match_side_entry_kills", "match_side_entry_deaths", "match_side_entry_plus_minus", "match_side_entry_rate", "match_side_trade_kills", "match_side_best_streak",
 	"match_comm_zone_talk_seconds", "match_comm_zone_callouts", "match_comm_event_talk_seconds",
 	"career_comm_zone_talk_seconds", "career_comm_zone_callouts", "career_comm_event_talk_seconds",
 	"map_comm_zone_talk_seconds", "map_comm_zone_callouts", "map_comm_event_talk_seconds",
