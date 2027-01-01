@@ -262,6 +262,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     subscribeActiveZones: 'from activezones.svelte.js (the map’s active zone meta, re-read on every zone-set change)',
     runWork: 'from workstate.svelte.js',
     entryLoopSpanAround: 'from nav.js',
+    clutchLoopSpan: 'from nav.js',
     LAST_TICK: 'the loop end meaning the demo’s last tick (-1), for entryLoopSpan / ?loop=FROM,-1: from nav.js',
     KILL_TAG_DIST_DEF: 'from definitions.js',
     KILL_TAG_KIND_TITLES: 'from definitions.js',
