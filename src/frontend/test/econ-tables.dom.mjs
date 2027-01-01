@@ -2142,8 +2142,10 @@ console.log('V. the economy rounds table warms every round’s gear in the backg
     !!tableMid && tableMid.querySelectorAll('tr[aria-expanded="true"]').length === 0,
     tableMid ? String(tableMid.querySelectorAll('tr[aria-expanded="true"]').length) : 'no .econ-table',
   );
-  // 13 rounds × 150 ms ≈ 1.95 s, so the walk has finished its last round by now.
-  await sleep(2400);
+  // The walk paces itself by measured cost, so a loaded machine takes longer: wait for the
+  // 13th read (bounded), then a moment more so a duplicate read would show.
+  for (let i = 0; i < 600 && gearReads.length < 13; i++) await sleep(100);
+  await sleep(300);
   const tableV = root.querySelector('.econ-table');
   check(
     'after the warm: still no row expanded',
