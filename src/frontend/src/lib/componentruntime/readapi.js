@@ -122,7 +122,6 @@ import { sameKind } from '../viewstate.svelte.js';
  *   guard: <F extends (...args: any[]) => any>(fn: F) => F,
  *   isHuman: typeof isHuman,
  *   listedPlayers: typeof listedPlayers,
- *   freeDemoCopy: (matchId: number) => Promise<any>,
  *   cancelUserKindRuns: () => Promise<number>,
  *   saveText: (filename: string, mime: string, text: string) => Promise<string>,
  *   saveCanvasPNG: (canvas: HTMLCanvasElement, filename: string) => Promise<string>,
@@ -389,10 +388,6 @@ export async function metricsByMatch(reads, steamId, names, matchIds) {
  * `owner` is the component's owner lifetime (componentruntime/owner.js). A read
  * made after the owner has ended rejects with OwnerGoneError before it starts.
  *
- * `confirm` is the frame's confirmation prompt (ConfirmDialog.ask): freeDemoCopy
- * awaits it before the write. It is optional — a surface that wires the write but
- * no prompt has freeDemoCopy refused loudly rather than freeing silently.
- *
  * `cell` is the frame's component-scoped persistence cell builder (ComponentFrame
  * builds it with the component's name, its live context and its reactive channel;
  * this module is plain JS and knows no runes). It is optional — a surface that
@@ -401,11 +396,10 @@ export async function metricsByMatch(reads, steamId, names, matchIds) {
  * @param {{reads: ReadServices, report: (err: Error) => void, nav?: (hash: string) => void,
  *   context?: () => {matchId?: number|null, steamId?: string|null, round?: number|null},
  *   owner?: {alive: () => boolean},
- *   confirm?: (ask: {title: string, message: string, confirmLabel: string}) => Promise<boolean>,
  *   cell?: ((name: string, initial?: any) => {get: () => any, set: (value: any) => void}) | null}} deps
  * @returns {ReadApi}
  */
-export function createReadApi({ reads, writes = null, report, nav, context = () => ({}), owner = LIVE_OWNER, confirm = null, cell = null }) {
+export function createReadApi({ reads, writes = null, report, nav, context = () => ({}), owner = LIVE_OWNER, cell = null }) {
   const reported = new WeakSet();
   const fail = (e) => {
     const err = toError(e);
@@ -574,7 +568,7 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
   // component's identity, its live context and its reactive channel; this
   // module is plain JS and knows no runes), so the guards live here, beside
   // every other API refusal: a surface that wired no cell refuses loudly (the
-  // freeDemoCopy/confirm pattern — capability first), the name must be a
+  // capability first), the name must be a
   // non-empty string, and a set that does not keep the initial value's kind is
   // refused: the registry's own seed rule, so a value seed() would silently
   // drop on the next read is never stored.
@@ -622,27 +616,6 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
     try {
       if (!writes || !writes.cancelUserKindRuns) throw new Error(S.components.writeUnavailable);
       return await writes.cancelUserKindRuns();
-    } catch (e) {
-      throw fail(e);
-    }
-  }
-
-  /** @type {ReadApi['freeDemoCopy']} */
-  async function freeDemoCopy(matchId) {
-    try {
-      // The one named write a component may make (a component never imports a write).
-      if (!writes || !writes.freeDemoCopy) throw new Error(S.components.writeUnavailable);
-      // Freeing a copy deletes bytes for good, so it asks first. No prompt wired →
-      // refused loudly (never a silent free); Cancel resolves false and touches nothing,
-      // so the caller's own handling of a cancel is not an error.
-      if (!confirm) throw new Error(S.components.freeCopyConfirmMissing);
-      const ok = await confirm({
-        title: S.library.freeCopyConfirmTitle,
-        message: S.library.freeCopyConfirmMsg,
-        confirmLabel: S.library.freeCopy,
-      });
-      if (!ok) return false;
-      return await writes.freeDemoCopy(Number(matchId));
     } catch (e) {
       throw fail(e);
     }
@@ -756,7 +729,6 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
     guard,
     isHuman,
     listedPlayers,
-    freeDemoCopy,
     cancelUserKindRuns,
     saveText,
     saveCanvasPNG,

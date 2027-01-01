@@ -593,28 +593,24 @@ func TestJobProgressStagePoint(t *testing.T) {
 
 // TestJobProgressJobWideAcrossRuns pins the job-wide bar across the job kinds
 // that lay out different stages: an import with copy-on-import on and off, and
-// a reprocess with copy off and with an existing managed copy (its copy stage
-// is skipped, so the bar re-normalizes). Each job's progress is one monotone
+// a reprocess with an existing managed copy (its copy stage is skipped, so
+// the bar re-normalizes). Each job's progress is one monotone
 // value that stays at or below models.JobCeiling until the job is done.
 func TestJobProgressJobWideAcrossRuns(t *testing.T) {
 	cases := []struct {
 		name      string
-		copyOn    bool
 		reprocess bool
 		want      []string
 	}{
-		{"import copy on", true, false, []string{models.StageHash, models.StageCopy, models.StageParse, models.StageSidecar, models.StageStore, models.StageDetails, models.StageAnalyze}},
-		{"import copy off", false, false, []string{models.StageHash, models.StageParse, models.StageSidecar, models.StageStore, models.StageDetails, models.StageAnalyze}},
-		{"reprocess copy off", false, true, []string{models.StageHash, models.StageParse, models.StageSidecar, models.StageStore, models.StageDetails, models.StageAnalyze}},
-		{"reprocess with copy present", true, true, []string{models.StageHash, models.StageParse, models.StageSidecar, models.StageStore, models.StageDetails, models.StageAnalyze}},
+		{"import", false, []string{models.StageHash, models.StageCopy, models.StageParse, models.StageSidecar, models.StageStore, models.StageDetails, models.StageAnalyze}},
+		{"reprocess with copy present", true, []string{models.StageHash, models.StageParse, models.StageSidecar, models.StageStore, models.StageDetails, models.StageAnalyze}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var mu sync.Mutex
 			var seen []JobProgressEvent
 			im, st := newTestImporterWith(t, Options{
-				Parse:       fakeParse,
-				CopyEnabled: func() bool { return tc.copyOn },
+				Parse: fakeParse,
 				Emit: func(name string, data any) {
 					if ev, ok := data.(JobProgressEvent); ok && name == EventJobProgress {
 						mu.Lock()

@@ -69,13 +69,6 @@ export const library = {
   availableAfterParse: 'Available once parsing finishes',
   reparseTitle: 'Re-parse the demo — from Spectra\'s copy when one exists',
   reparseLabel: 'Re-parse',
-  freeCopyTitle: 'Free the disk space Spectra’s copy uses — your original file is not touched',
-  freeCopy: 'Free copy',
-  // The one confirm for freeing a copy — the Library row's Free copy action
-  // and a component's spectra.freeDemoCopy both ask it. Two truths only: the
-  // copy goes, the original file and the match's data stay.
-  freeCopyConfirmTitle: 'Free Spectra’s copy of the demo?',
-  freeCopyConfirmMsg: 'Deletes Spectra’s copy. Your original file and match data stay.',
   deleteMatchTitle: 'Delete this match’s data',
   deleteNotesOne: 'Its 1 note (from every annotator) is deleted too.',
   deleteNotesMany: 'Its {count} notes (from every annotator) are deleted too.',

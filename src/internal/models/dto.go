@@ -23,17 +23,10 @@ type MatchSummary struct {
 	Status      string    `json:"status"`
 	Error       string    `json:"error"`
 	SHA256      string    `json:"sha256"`
-	// CopyState is the fs-derived demo-copy state ("copied" | "external" |
-	// "missing" — library.CopyState*). SERVICE-OWNED: the store never
-	// fills it (no column, nothing to go stale); LibraryService.
-	// ListMatchesPage stamps it per row from Importer.CopyState, and it
-	// stays "" on every other projection (ListMatches and its
-	// whole-library readers).
-	CopyState string `json:"copyState"`
 	// MetricsPending is true for a ready match whose metric values are still
 	// being computed: some match-scope metric is behind for this match. It is
-	// service-owned like CopyState (LibraryService.ListMatchesPage stamps it;
-	// the store's ListMatchesPage leaves it false).
+	// service-owned (LibraryService.ListMatchesPage stamps it; the store's
+	// ListMatchesPage leaves it false).
 	MetricsPending bool `json:"metricsPending"`
 }
 

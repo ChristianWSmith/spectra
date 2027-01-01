@@ -43,17 +43,6 @@ func TestShouldCheckUpdate(t *testing.T) {
 	}
 }
 
-// The copy toggle is one of the few prefs Go CONSUMES (library.Options
-// CopyEnabled via copyOnImportPref, read per job) — but the string is
-// still the durable contract: a rename silently orphans every stored
-// choice and reverts the user to the default as soon as they have toggled
-// it once.
-func TestCopyOnImportPrefKey(t *testing.T) {
-	if prefsCopyOnImportKey != "copy_on_import" {
-		t.Errorf("copy-on-import key = %q, want %q", prefsCopyOnImportKey, "copy_on_import")
-	}
-}
-
 // The parallel-work pref is Go-CONSUMED (the shared work-token
 // budget's size — main sizes the budget with parallelWorkPref,
 // LibraryService.SetParallelWork writes it) — the string is the durable

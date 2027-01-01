@@ -441,8 +441,7 @@ func (sc *Scanner) collect(roots []string, imported map[string]bool) ([]DemoFile
 // regular .dem/.dem.zst file sitting under one of roots, outside the
 // app's own data dir, and not the stored path of a match already in the
 // library (that demo belongs to the match — with no managed copy beside
-// it (copy-on-import off, or evicted) it is the only file, so delete the
-// match instead). Every failed check returns an error naming the reason;
+// it (no copy) it is the only file, so delete the match instead). Every failed check returns an error naming the reason;
 // the frontend's confirmation dialog precedes this call, it never
 // replaces these checks.
 func (sc *Scanner) RemoveDemoFile(roots []string, path string) error {
