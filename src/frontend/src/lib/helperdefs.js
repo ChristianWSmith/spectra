@@ -23,7 +23,7 @@
 // the names below are imported from it (the locals the module uses) and
 // re-exported (the names a builtin imports from here). DASH is the one dash a
 // missing cell shows; fmt.js writes the same character.
-import { chatTag, round1, fmtInt, fmt1, fmt2, fmtMoney, fmtMs, fmtClock, fmtZeroDash, tickSeconds, normTickRate, roundClock, chatClock } from './fmt.js';
+import { chatTag, round1, fmtInt, fmt1, fmt2, fmtMoney, fmtMs, fmtClock, fmtZeroDash, tickSeconds, normTickRate, roundClock, playClock, chatClock } from './fmt.js';
 import { roundsByNumber } from './replay/landmarks.js';
 import { buildHash } from './router.js';
 import { playerSideAt, playerTeamClass, sideClassOf, pickPlayer, resolveSide } from './teams.js';
@@ -39,7 +39,7 @@ export { econColumns, econValue, gearLoadout, gearLoadoutLines, entryLoopAround,
 // no valid map id — the map cell of a match row links through it.
 export { mapPath } from './maps.js';
 export { roundPlayRange };
-export { BUY_CLASSES, barRow, bySide, pickPlayer, resolveSide, roundsByNumber, asTick, sideClassOf, playerSideAt, playerTeamClass, round1, fmtInt, fmt1, fmt2, fmtMoney, fmtMs, fmtClock, fmtZeroDash, tickSeconds, normTickRate, roundClock, chatClock };
+export { BUY_CLASSES, barRow, bySide, pickPlayer, resolveSide, roundsByNumber, asTick, sideClassOf, playerSideAt, playerTeamClass, round1, fmtInt, fmt1, fmt2, fmtMoney, fmtMs, fmtClock, fmtZeroDash, tickSeconds, normTickRate, roundClock, playClock, chatClock };
 export { DASH, chatTag } from './fmt.js';
 // Match routes: the match's route, its tab, and the rounds tab opened at a round.
 // matchPath and matchTab are the BACK form: a route without its leading slash, as a

@@ -516,8 +516,12 @@ func roundsSection(m *metricSet, kills map[int64]string, rep *MatchReport) Secti
 		if ct != reportCellDash && t != reportCellDash {
 			score = ct + "–" + t
 		}
+		duration := reportCellDash
+		if r.DurationS != nil {
+			duration = fmtSeconds(*r.DurationS)
+		}
 		rows = append(rows, mdRow(
-			strconv.Itoa(r.Number), winner, orDash(r.Reason), fmtSeconds(r.DurationS), orDash(r.BombSite),
+			strconv.Itoa(r.Number), winner, orDash(r.Reason), duration, orDash(r.BombSite),
 			mvp, first, cellOrDash(kills[int64(r.Number)]), score,
 		))
 	}

@@ -92,24 +92,26 @@ type PlayerStatsRow struct {
 // Number is the dense counted-round index — knife and warmup rounds are
 // discarded at ingest, so no flag distinguishes them.
 type RoundRow struct {
-	Number          int     `json:"number"`
-	Winner          string  `json:"winner"`
-	WinnerTeam      string  `json:"winnerTeam"`
-	Reason          string  `json:"reason"`
-	DurationS       float64 `json:"durationS"`
-	BombSite        string  `json:"bombSite"`
-	MVP             string  `json:"mvp"`
-	MVPName         string  `json:"mvpName"`
-	MVPReason       string  `json:"mvpReason"`
-	EquipCT         int     `json:"equipCT"`
-	EquipT          int     `json:"equipT"`
-	FirstKillSteam  string  `json:"firstKillSteam"`
-	FirstKillName   string  `json:"firstKillName"`
-	FirstDeathSteam string  `json:"firstDeathSteam"`
-	FirstDeathName  string  `json:"firstDeathName"`
-	StartTick       int     `json:"startTick"`
-	EndTick         int     `json:"endTick"` // the tick the round was won, not its end (see models.Round)
-	FreezeEndTick   int     `json:"freezeEndTick"`
+	Number     int    `json:"number"`
+	Winner     string `json:"winner"`
+	WinnerTeam string `json:"winnerTeam"`
+	Reason     string `json:"reason"`
+	// DurationS is the round's gameplay span in seconds, freeze excluded (the
+	// store's roundRowSelect rule); nil when the round has no usable freeze end.
+	DurationS       *float64 `json:"durationS"`
+	BombSite        string   `json:"bombSite"`
+	MVP             string   `json:"mvp"`
+	MVPName         string   `json:"mvpName"`
+	MVPReason       string   `json:"mvpReason"`
+	EquipCT         int      `json:"equipCT"`
+	EquipT          int      `json:"equipT"`
+	FirstKillSteam  string   `json:"firstKillSteam"`
+	FirstKillName   string   `json:"firstKillName"`
+	FirstDeathSteam string   `json:"firstDeathSteam"`
+	FirstDeathName  string   `json:"firstDeathName"`
+	StartTick       int      `json:"startTick"`
+	EndTick         int      `json:"endTick"` // the tick the round was won, not its end (see models.Round)
+	FreezeEndTick   int      `json:"freezeEndTick"`
 }
 
 // EventRow is one timeline row — typed columns only, no payloads (fetch

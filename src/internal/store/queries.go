@@ -229,19 +229,21 @@ var dropRowFrom = ` FROM (` + dropsBranch + `) e
 // Every stored round is counted play (knife/warmup rounds are discarded at ingest), so no
 // warmup/pregame columns exist to select.
 //
-// The duration is the round's own span: from its start to the next
-// round's start (a round owns every tick before the next one). The last
-// round runs to the demo's last tick (matches.duration_ticks, the same
-// ingame-tick base as the rounds) and falls back to its win tick only when
-// that tick is not past the round's start. Never from end_tick: that is
-// the tick the round was won.
+// The duration is the round's GAMEPLAY span, freeze excluded: from its freeze
+// end (freeze_end_tick) to the tick before the next round's start. The last
+// round runs to the demo's last tick (matches.duration_ticks). A round with no
+// usable freeze end (absent, or not past its start), or whose span does not
+// run past it, has NULL duration: the unknown reads as a dash, never a guess.
+// Never from end_tick: that is the tick the round was won. A timeout taken in
+// freeze time lies before the freeze end and is not counted; a pause taken
+// during live play is inside the span (no stored fact marks it).
 var roundRowSelect = `SELECT r.number, r.winner, r.winner_team, r.reason,
-	COALESCE((SELECT CASE WHEN r.start_tick > 0 AND m2.tick_rate > 0
-		THEN CAST(MAX(0, COALESCE(
-			(SELECT MIN(n.start_tick) FROM rounds n WHERE n.match_id = r.match_id AND n.start_tick > r.start_tick),
-			CASE WHEN m2.duration_ticks > r.start_tick THEN m2.duration_ticks END,
-			r.end_tick) - r.start_tick) AS REAL) / m2.tick_rate ELSE 0 END
-		FROM matches m2 WHERE m2.id = r.match_id), 0), r.bomb_site,
+	(SELECT CASE WHEN r.freeze_end_tick > r.start_tick AND m2.tick_rate > 0
+		AND COALESCE((SELECT MIN(n.start_tick) FROM rounds n WHERE n.match_id = r.match_id AND n.start_tick > r.start_tick) - 1,
+			m2.duration_ticks) > r.freeze_end_tick
+		THEN CAST(COALESCE((SELECT MIN(n.start_tick) FROM rounds n WHERE n.match_id = r.match_id AND n.start_tick > r.start_tick) - 1,
+			m2.duration_ticks) - r.freeze_end_tick AS REAL) / m2.tick_rate END
+		FROM matches m2 WHERE m2.id = r.match_id) AS duration_s, r.bomb_site,
 	r.mvp, COALESCE(mp.name, ''), r.mvp_reason, r.equip_ct, r.equip_t,
 	COALESCE(re.first_kill_steam, ''), COALESCE(fp.name, ''), COALESCE(re.first_death_steam, ''), COALESCE(dp.name, ''),
 	r.start_tick, r.end_tick, r.freeze_end_tick

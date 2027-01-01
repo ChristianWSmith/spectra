@@ -475,8 +475,8 @@ func TestSaveExtractedRoundtrip(t *testing.T) {
 	if len(rounds) != 1 {
 		t.Fatalf("GetRounds len = %d, want 1 (only counted rounds are stored)", len(rounds))
 	}
-	r1 := rounds[0] // the last round: start 100 to the demo's last tick 1000 at 64 ticks/s
-	if r1.Number != 1 || r1.Winner != "ct" || r1.Reason != "CTWin" || r1.DurationS != 14.0625 ||
+	r1 := rounds[0] // the last round: freeze end 150 to the demo's last tick 1000 at 64 ticks/s
+	if r1.Number != 1 || r1.Winner != "ct" || r1.Reason != "CTWin" || r1.DurationS == nil || *r1.DurationS != 850.0/64 ||
 		r1.MVP != "100" || r1.MVPName != "alice" || r1.MVPReason != "kill" ||
 		r1.FirstKillSteam != "100" || r1.FirstKillName != "alice" ||
 		r1.FirstDeathSteam != "200" || r1.FirstDeathName != "bob" ||
@@ -1604,33 +1604,40 @@ func TestDeathDropsReadAsWeaponDropEvents(t *testing.T) {
 	}
 }
 
-// A round's duration runs from its start to the next round's start, not to
-// its win tick (EndTick is the win). The last round runs to the demo's last
-// tick, and falls back to its win tick only when the demo ends before it.
-func TestRoundDurationRunsToNextStart(t *testing.T) {
+// A round's duration is its gameplay span, freeze excluded: from its freeze
+// end to the tick before the next round's start (the last round: to the demo's
+// last tick). It never runs from the start (freeze time is not play) nor to the
+// win tick (EndTick). A round with no usable freeze end has no duration.
+func TestRoundDurationRunsFromFreezeEndToNextStart(t *testing.T) {
 	s := openMem(t)
 	id := saveTestMatch(t, s, "/d/dur.dem", "sha-round-dur", time.Now())
 	em := testExtracted("sha-round-dur", time.Now())
 	em.Match.DurationTicks = 1000
 	em.Rounds = []models.Round{
-		{Number: 1, Winner: "ct", StartTick: 100, EndTick: 150},
-		{Number: 2, Winner: "t", StartTick: 300, EndTick: 350},
-		{Number: 3, Winner: "ct", StartTick: 500, EndTick: 560},
+		{Number: 1, Winner: "ct", StartTick: 100, FreezeEndTick: 200, EndTick: 150},
+		{Number: 2, Winner: "t", StartTick: 300, FreezeEndTick: 400, EndTick: 350},
+		{Number: 3, Winner: "ct", StartTick: 500, FreezeEndTick: 560, EndTick: 560},
+		{Number: 4, Winner: "t", StartTick: 1100, EndTick: 1150},
 	}
 	if err := s.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	rounds := mustRounds(t, s, id)
-	want := []float64{200.0 / 64, 200.0 / 64, 500.0 / 64}
+	want := []*float64{ptrF(99.0 / 64), ptrF(99.0 / 64), ptrF(440.0 / 64), nil}
 	if len(rounds) != len(want) {
 		t.Fatalf("rounds = %d, want %d", len(rounds), len(want))
 	}
 	for i, r := range rounds {
-		if r.DurationS != want[i] {
-			t.Errorf("round %d duration = %v, want %v", r.Number, r.DurationS, want[i])
+		switch {
+		case want[i] == nil && r.DurationS != nil:
+			t.Errorf("round %d duration = %v, want unknown", r.Number, *r.DurationS)
+		case want[i] != nil && (r.DurationS == nil || *r.DurationS != *want[i]):
+			t.Errorf("round %d duration = %v, want %v", r.Number, r.DurationS, *want[i])
 		}
 	}
 }
+
+func ptrF(f float64) *float64 { return &f }
 
 func intPtr(n int) *int { return &n }
 
