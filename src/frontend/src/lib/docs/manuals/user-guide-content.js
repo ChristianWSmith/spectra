@@ -1260,7 +1260,7 @@ A click on any region lists its kills and its deaths, each row naming its end.
 | \`ui.SortTh\` | A sortable table header cell (the view keeps its sort state) | \`label\`, \`cls\`, \`title\`, \`active\`, \`desc\`, \`ariaSort\`, \`onclick\` |
 | \`ui.WinnerCell\` | A round's winning team, as a chip | \`name\`, \`team\`, \`winner\`, \`title\` |
 | \`ui.StatCard\` | A labelled figure, with an optional sub-line | \`label\`, \`labelTitle\`, \`value\`, \`sub\`, \`title\`, \`cls\`, \`subCls\`, \`badge\`, \`onclick\`, and the \`subSlot\` and \`valueSlot\` slots |
-| \`ui.StatusChip\` | A status chip, with optional progress | \`status\`, \`progress\`, \`stage\`, \`block\`, \`detail\`, \`title\` |
+| \`ui.StatusChip\` | A status chip, with optional progress | \`status\`, \`progress\`, \`stage\`, \`block\`, \`stacked\`, \`detail\`, \`title\` |
 
 Chips are lowercase, because the global \`chip\` class sets it. Two things keep their capitals: T and CT (the side chips), and player and team names, which match their source. Those chips add the \`keep-case\` class. Plugin components get both through the same classes.
 

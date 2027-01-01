@@ -147,6 +147,13 @@ export function entryLoopAround(tick, tickRate) {
   return entryLoopSpan(Math.max(0, Math.round(t - half)), Math.round(t + half));
 }
 
+// clutchLoopSpan stamps the ?loop= extra of a clutch row's replay link: LOOP_SECS
+// before the clutch starts (the tick it became 1vN) to LOOP_SECS after it ends
+// (its deciding event), through entryLoopSpanAround (the start clamps at the demo's first tick).
+export function clutchLoopSpan(clutch, tickRate) {
+  return entryLoopSpanAround(clutch.startTick, clutch.endTick, tickRate);
+}
+
 // entryLoopSpanAround stamps the ?loop= extra for a LONG event — the
 // owner's rule shape: LOOP_SECS before the first [occurrence] … to
 // LOOP_SECS after the last [occurrence] of the sequence (a clutch, an

@@ -195,7 +195,7 @@ test-golden: | frontend/dist $(WINE_DEP)
 	unlink $$skips; exit $$st
 
 lint: | frontend/dist $(WINE_HOST_DEPS)
-	$(NOWARN) lint -- $(LINT_CMD) run ./...
+	$(NOWARN) lint -- $(LINT_CMD) run --allow-parallel-runners ./...
 	# the writeback payload rule (plan 4.4): a custom go/analysis
 	# analyzer can't load into golangci-lint's fixed govet set, so it
 	# runs through its own singlechecker driver over the same pattern.
