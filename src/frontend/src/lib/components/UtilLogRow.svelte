@@ -22,7 +22,7 @@
   import { roundIndexLabel } from '../rounds.js';
   import { utilRowCells } from '../utilcells.js';
   import { setposCommand } from '../throwfacts.js';
-  import { copyText } from '../clipboard.js';
+  import CopyButton from './CopyButton.svelte';
   import { isUtilPinned, refreshUtilPins, toggleUtilPin, utilPinsLoaded } from '../utilitypins.svelte.js';
 
   let {
@@ -50,20 +50,6 @@
   const name = $derived(r.throwerName || r.thrower);
   const cmd = $derived(setposCommand(r.throw?.pos, r.throw?.ang));
 
-  // The copied state flashes the check on the copy button for a moment, as the throw log did.
-  let copied = $state(false);
-  let copiedTimer = null;
-  function copySetup() {
-    if (!cmd) return;
-    copyText(cmd).then(
-      () => {
-        copied = true;
-        clearTimeout(copiedTimer);
-        copiedTimer = setTimeout(() => (copied = false), 1500);
-      },
-      (e) => report(e),
-    );
-  }
   // The value cells (kind, damage, blind, affected, zones) are shared with the utility library's popup header.
   const cells = $derived(utilRowCells(r));
 
@@ -165,14 +151,7 @@
     <span class="util-pos-cell">
       <span>{cells.throwZone}</span>
       {#if cmd}
-        <button
-          class="btn small ghost"
-          title={copied ? S.utility.copiedSetpos : S.utility.copySetpos}
-          aria-label={copied ? S.utility.copiedSetpos : S.utility.copySetpos}
-          onclick={copySetup}
-        >
-          <span class="codicon {copied ? 'codicon-check' : 'codicon-copy'}" aria-hidden="true"></span>
-        </button>
+        <CopyButton text={cmd} label={S.utility.copySetpos} doneLabel={S.utility.copiedSetpos} onerror={report} />
       {/if}
       {#if pinnable && showPin}
         <button

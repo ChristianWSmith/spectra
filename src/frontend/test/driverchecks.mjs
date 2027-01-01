@@ -1987,6 +1987,9 @@ export const EXPECTED = {
   // icon but still feeds its rest row and flight track, and a decoy with its explosion gets one icon at its rest
   // point with no shots). A plain run measures 44 ok lines, exit 0, no FAIL/UNCAUGHT.
   'utility-replay-audio.dom.mjs': 44,
+  // copy-button.dom.mjs (new, the shared CopyButton the utility row and popup use): the check on a successful copy,
+  // its timer, the refused write reporting the error, and an empty command writing nothing. A plain run measures 9.
+  'copy-button.dom.mjs': 9,
   'tab-resize.dom.mjs': 11, // new (2026-12-22, the top-level match switch: the resize count per switch and the hidden match's inert/aria-hidden)
   // export-video.dom.mjs (new, 2026-12-22, the Export video settings popup): 53 → 60 when the
   // interval became a round range (the whole-match default, the round lists, the round-order
