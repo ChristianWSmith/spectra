@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 )
 
 // TestMultiMapRenderHasMoreThanOneMapInFlight: a run of several maps with ample free memory and a recorded
@@ -16,10 +17,7 @@ func TestMultiMapRenderHasMoreThanOneMapInFlight(t *testing.T) {
 	if poolSize() < 2 {
 		t.Skip("two renders at once need two workers")
 	}
-	restore := budget.FakeFreeMemoryForTest(40 << 30)
-	t.Cleanup(restore)
-	b := budget.New(4)
-	b.RecordPeakForTest(budget.KindMapDrawing, 1<<30)
+	b := budgettest.Machine(4, 40<<30, map[string]int64{budget.KindMapDrawing: 1 << 30})
 
 	var inFlight, maxInFlight atomic.Int32
 	two := make(chan struct{})
@@ -52,9 +50,7 @@ func TestMultiMapRenderHasMoreThanOneMapInFlight(t *testing.T) {
 // TestMapCancelTakesAWaitingMapOut: a map cancelled before it gets its token is not drawn, and the others
 // of the run go on. A started map cannot be cancelled.
 func TestMapCancelTakesAWaitingMapOut(t *testing.T) {
-	restore := budget.FakeFreeMemoryForTest(40 << 30)
-	t.Cleanup(restore)
-	b := budget.New(1)
+	b := budgettest.Machine(1, 40<<30, nil)
 	cancels := NewMapCancels()
 	if cancels.Cancel("de_never") {
 		t.Fatal("a map that is not in the run cannot be cancelled")

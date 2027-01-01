@@ -450,11 +450,19 @@ func goMemory() (total, released, free uint64) {
 	return s[0].Value.Uint64(), s[1].Value.Uint64(), s[2].Value.Uint64()
 }
 
+// platformFree is the free-memory query of this budget: its own (NewSeeded), else the platform's.
+func (b *Budget) platformFree() (int64, bool) {
+	if b.free != nil {
+		return b.free()
+	}
+	return availableRAM()
+}
+
 // availableLocked is the memory a new job can take (b.mu held): the platform's
 // MemAvailable plus Spectra's free heap, which Go reuses before it needs more
 // from the OS. ok = false when the platform query fails (the gate fails off).
 func (b *Budget) availableLocked() (int64, bool) {
-	avail, ok := availableRAM()
+	avail, ok := b.platformFree()
 	if !ok {
 		return 0, false
 	}

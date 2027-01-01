@@ -182,15 +182,16 @@ type waiter struct {
 // change from the chan implementation).
 type Budget struct {
 	mu              sync.Mutex
-	size            int           // total tokens (the parallel-work knob; SetSize clamps [1, MachineTokens()])
-	held            int           // tokens currently out (never < 0; exceeds size only until holders drain after a shrink)
-	waiters         []*waiter     // FIFO: parked acquires waiting for a slot
-	headroom        int64         // free-memory gate, bytes (≤0 = off); SetHeadroom, default DefaultHeadroom
-	firstReserve    int64         // starting placeholder of a render with no measurement yet, bytes; SetFirstReserve (zero value: FirstJobReserve)
-	firstReserveSet bool          // firstReserve was set (false = the FirstJobReserve default)
-	hold            int           // jobs currently held by the gate (0 = none) — the published figure
-	recheck         bool          // a recheck timer is armed (guarded by mu)
-	interval        time.Duration // recheck cadence (0 = the default; tests inject)
+	size            int                  // total tokens (the parallel-work knob; SetSize clamps [1, MachineTokens()])
+	held            int                  // tokens currently out (never < 0; exceeds size only until holders drain after a shrink)
+	waiters         []*waiter            // FIFO: parked acquires waiting for a slot
+	headroom        int64                // free-memory gate, bytes (≤0 = off); SetHeadroom, default DefaultHeadroom
+	free            func() (int64, bool) // the platform's free-memory query when nil (NewSeeded)
+	firstReserve    int64                // starting placeholder of a render with no measurement yet, bytes; SetFirstReserve (zero value: FirstJobReserve)
+	firstReserveSet bool                 // firstReserve was set (false = the FirstJobReserve default)
+	hold            int                  // jobs currently held by the gate (0 = none) — the published figure
+	recheck         bool                 // a recheck timer is armed (guarded by mu)
+	interval        time.Duration        // recheck cadence (0 = the default; tests inject)
 
 	// notifyMu serializes hold publications (deliverHold) so the
 	// frontend always ends on the LATEST count even when two state
@@ -235,15 +236,26 @@ type Budget struct {
 // (and in the pref clamp, prefs.clampParallelWork), both of which
 // cannot exceed MachineTokens().
 func New(n int) *Budget {
+	return NewSeeded(n, nil, nil)
+}
+
+// NewSeeded is New with the free-memory query and the measured peaks given: free nil = the platform's query,
+// peaks nil = none measured yet (production). The callers that run jobs under a budget in their tests seed a
+// machine through it (budgettest); the peaks are copied.
+func NewSeeded(n int, free func() (int64, bool), peaks map[string]int64) *Budget {
 	if n <= 0 {
 		n = MachineTokens()
+	}
+	pk := make(map[string]int64, len(peaks))
+	for k, v := range peaks {
+		pk[k] = v
 	}
 	// headroom starts at the user-facing default (1 GiB); production
 	// overwrites it with the stored pref at the wiring seam
 	// (prefs.wireHeadroom), so an unwired budget still gates.
 	return &Budget{
-		size: n, headroom: DefaultHeadroom, interval: recheckInterval,
-		running: map[*Job]struct{}{}, perKind: map[string]int{}, peaks: map[string]int64{},
+		size: n, headroom: DefaultHeadroom, interval: recheckInterval, free: free,
+		running: map[*Job]struct{}{}, perKind: map[string]int{}, peaks: pk,
 	}
 }
 
