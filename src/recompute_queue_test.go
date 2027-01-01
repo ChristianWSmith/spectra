@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 )
 
 // A bulk batch (RecomputeAll, the startup reconciliation) queues one run
@@ -85,7 +85,7 @@ func TestRecomputeBatchNeverOverlapsComputes(t *testing.T) {
 // into the runner, so this pins the token-less path, not an unbudgeted
 // test seam).
 func TestRecomputeTakesNoBudgetToken(t *testing.T) {
-	b := budget.New(1)
+	b := budgettest.New(1)
 	b.SetHeadroom(0)
 	hold, _ := b.Acquire(nil, "test", "") // the fake import holds the only token
 	defer hold.Release()

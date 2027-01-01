@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 	"github.com/ChristianWSmith/spectra/internal/exportsession"
 )
 
@@ -24,7 +24,7 @@ import (
 func newExportTestService(t *testing.T) (*ExportService, *exportsession.Manager, string, *progressLog) {
 	t.Helper()
 	dir := t.TempDir()
-	b := budget.New(1)
+	b := budgettest.New(1)
 	b.SetHeadroom(0)
 	pl := &progressLog{}
 	// The manager throttles non-final reports to one per ProgressMinGap. A clock

@@ -18,6 +18,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
 
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/library"
@@ -229,7 +230,7 @@ func TestDemoCopyOnImportRoundTrip(t *testing.T) {
 // the LIVE work-token budget (b.Size follows): display half, stored
 // pref and pool never disagree. BEHAVIOR pin of the new pref.
 func TestParallelWorkRoundTrip(t *testing.T) {
-	b := budget.New(budget.MachineTokens())
+	b := budgettest.New(budget.MachineTokens())
 	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	svc := &LibraryService{kvs: kvstore.New(), budget: b}
 	max := budget.MachineTokens()
@@ -303,7 +304,7 @@ func TestSetParallelWorkAppliesToQueuedJobs(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 
-	b := budget.New(1)
+	b := budgettest.New(1)
 
 	b.SetHeadroom(0) // hermetic: the real free-memory gate must not decide these tests
 	entered := make(chan struct{}, 2)

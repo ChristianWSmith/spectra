@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -95,7 +96,7 @@ func createCountMetric(st *store.Store) (models.MetricRow, error) {
 // hermeticBudget is a budget whose free-memory gate is off, so a test's
 // token waits never depend on the machine's real free memory.
 func hermeticBudget(n int) *budget.Budget {
-	b := budget.New(n)
+	b := budgettest.New(n)
 	b.SetHeadroom(0)
 	return b
 }

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 	"io"
 	"os"
 	"os/exec"
@@ -41,6 +42,7 @@ const (
 )
 
 func TestMain(m *testing.M) {
+	budgetFreeMemory = func() (int64, bool) { return budgettest.Generous, true }
 	updater.HandleHelperMode()
 	if dir := os.Getenv(envHandoverHold); dir != "" {
 		os.Exit(handoverOldApp(dir))

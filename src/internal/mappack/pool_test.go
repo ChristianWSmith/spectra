@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/budget/budgettest"
 )
 
 // arriveTimeout is how long a barrier waits for the pool to hand it
@@ -334,7 +335,7 @@ func TestPoolSizeFollowsThreadLadder(t *testing.T) {
 // hermeticBudget is a budget whose free-memory gate is off, so a test's
 // token waits never depend on the machine's real free memory.
 func hermeticBudget(n int) *budget.Budget {
-	b := budget.New(n)
+	b := budgettest.New(n)
 	b.SetHeadroom(0)
 	return b
 }
