@@ -516,6 +516,15 @@ at the end of the section.
   https://docs.pureskill.gg/datascience/adx/cs2/csds/enums/ (Molotov
   7.03 s, Incendiary 5.5 s) (all retrieved 2026-11-09).
 
+- **Round boundary: when does a round end?** — Scoring a point is NOT the
+  round's end. A round ends at the beginning of the next round, or at the end
+  of the match. Everything between the winning event and that boundary
+  (kills, deaths, clutches, drops, detonations) belongs to the round.
+  `round_end` / `rounds.end_tick` is the tick the point was scored, not a
+  boundary to filter or attribute events by.
+  **Source** — owner's ruling (2026-12-31); see also *Post-round event
+  stamps*.
+
 - **Post-round event stamps** — `round_end` can PRECEDE the blast it
   decided: kills/drops/detonations land AFTER their round's `round_end`
   (golden demo round 2: `bomb_explode` == `round_end` at 14930, the C4

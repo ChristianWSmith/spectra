@@ -190,9 +190,9 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// match_dmg_no_kill, match_kill_conversion), then the duplicate
 	// match_unused_utility_value the same day (byte-identical to
 	// match_unused_utility_total; both career consumers repointed);
-	// 2026-12-12 team_role_wins joins the team role rows.
-	if len(res.Rows) != 390 {
-		t.Fatalf("builtins = %d, want 390", len(res.Rows))
+	// 2026-12-12 team_role_wins joins the team role rows; 2026-12-31 + the thirteen per-side scoreboard metrics.
+	if len(res.Rows) != 403 {
+		t.Fatalf("builtins = %d, want 403", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -366,8 +366,9 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// profile scope): 113 profile. The window-scope live row (profile_window_matches) is in neither split.
 	// 2026-12-30: + the 31 communication metrics (16 match, 8 profile, 7 map).
 	// 2026-12-30: + the nine zone and event talk metrics (3 match, 3 profile, 3 map).
-	if scopes["match"] != 226 || scopes["profile"] != 126 || scopes["map"] != 37 {
-		t.Errorf("scope split = %d match / %d profile / %d map, want 226 / 126 / 37", scopes["match"], scopes["profile"], scopes["map"])
+	// 2026-12-31: + the thirteen per-side scoreboard metrics (13 match).
+	if scopes["match"] != 239 || scopes["profile"] != 126 || scopes["map"] != 37 {
+		t.Errorf("scope split = %d match / %d profile / %d map, want 239 / 126 / 37", scopes["match"], scopes["profile"], scopes["map"])
 	}
 }
 

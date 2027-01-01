@@ -861,7 +861,8 @@ export const EXPECTED = {
   // every status cell), the no-wrap detail line, the nowrap short cells
   // (matchup, size, imported) and the ellipsised team names. Three row
   // assertions re-pinned in place to the stacked shape, no count change.
-  'library.dom.mjs': 290,
+  // library 290 → 279 (copy always kept): the Free copy pins went with the button.
+  'library.dom.mjs': 279,
   // map-pack-prompt 48 → 43 (2026-11-17, w29 — close-on-extract): −5.
   // The accept legs went 24 → 19: the popup's progress-display pins
   // (StatusChip block shown, the per-step details text, the family
@@ -1423,7 +1424,7 @@ export const EXPECTED = {
   // 221 → 237 (2026-12-30, voice notes: section V — the input device selector and the missing-device note,
   // the stored device, the test microphone's record, meter, stop and playback, and a platform without recording).
   // Measured by a plain run: 237, ALL PASS.
-  'settings.dom.mjs': 237,
+  'settings.dom.mjs': 236,
   // sfx-engine.dom.mjs is NEW at 5 (2026-11-17, first-load audio resume):
   // the sound-effect engine's liveness contract, mirroring voice-engine
   // — A: a suspended-at-construction context starts SILENTLY on the

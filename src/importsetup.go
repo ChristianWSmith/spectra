@@ -13,22 +13,20 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/floorlearn"
 	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/store"
-	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
 )
 
 // newImporter is THE importer constructor: the app (main) and the command
-// line (-import) both build it here, so the copy pref, the budget's live
+// line (-import) both build it here, so the budget's live
 // size, the compute lock, the encounter geometry and the after-import hook
 // are the same whoever runs the import. emit may be nil (no events);
 // afterImport runs once the match is analyzed, before its job is done.
-func newImporter(st *store.Store, kvs *kvstore.KVStoreService, b *budget.Budget,
+func newImporter(st *store.Store, b *budget.Budget,
 	computeLock *sync.Mutex, emit func(string, any), afterImport func(matchID int64)) *library.Importer {
 	return library.New(library.Options{
 		Store:             st,
 		Parse:             extract.Parse,
 		Emit:              emit,
 		ParserVersion:     extract.ParserVersion,
-		CopyEnabled:       copyOnImportPref(kvs),
 		Concurrency:       b.Size,
 		ComputeLock:       computeLock,
 		Budget:            b,

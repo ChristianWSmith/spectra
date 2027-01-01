@@ -50,15 +50,6 @@ const (
 	// through GetDemoDirs/SetDemoDirs/ResetDemoDirs, never the raw key.
 	prefsDemoDirsKey = "demo_dirs"
 
-	// prefsCopyOnImportKey toggles whether an import copies the demo into
-	// the managed demo dir (data.DemosDir) — the copy that lets Reprocess
-	// survive the source file going away. Boolean, DEFAULT true (unset =
-	// copy). Written by LibraryService.SetDemoCopyOnImport, read by
-	// library.Options.CopyEnabled PER JOB at process time (a toggle in
-	// Settings applies to jobs already queued) and surfaced by
-	// GetDemoCopyOnImport — the frontend never touches the raw key.
-	prefsCopyOnImportKey = "copy_on_import"
-
 	// prefsParallelWorkKey is the machine-level "parallel work" setting:
 	// how many heavy background tasks (imports, rules re-runs, asset
 	// extraction, future work) run at once — i.e. the SIZE of the ONE
@@ -185,25 +176,11 @@ func prefStrings(v any) ([]string, bool) {
 
 // prefBool coerces a value read from the prefs store to a bool. ok is
 // false when the value is absent or is not a boolean, so a caller with a
-// non-false default (copy-on-import: unset = COPY) can fall back to it
-// instead of reading "corrupt" as "off" — the (value, ok) shape mirrors
-// prefInt/prefStrings.
+// non-false default can fall back to it instead of reading "corrupt" as
+// "off" — the (value, ok) shape mirrors prefInt/prefStrings.
 func prefBool(v any) (bool, bool) {
 	b, ok := v.(bool)
 	return b, ok
-}
-
-// copyOnImportPref is library.Options.CopyEnabled wired to the kvstore:
-// the copy_on_import pref consulted ONCE PER JOB (process time), so a
-// Settings toggle applies to jobs already queued. Unset or corrupt ⇒
-// true — the default is copying, and a broken pref must never silently
-// stop making backups. The kvstore is internally locked (RWMutex), so
-// the worker goroutine may call this while Settings writes.
-func copyOnImportPref(kvs *kvstore.KVStoreService) func() bool {
-	return func() bool {
-		enabled, ok := prefBool(kvs.Get(prefsCopyOnImportKey))
-		return !ok || enabled
-	}
 }
 
 // clampParallelWork folds a requested value into [1, budget.MachineTokens()]

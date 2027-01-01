@@ -38,12 +38,7 @@ export const settings = {
   factDemoCopies: 'Demo copies',
   factParserVersion: 'Parser version',
   demoCopyHint:
-    'Spectra keeps a copy of each imported demo so Re-parse works after your original moves or disappears. Freeing copies reclaims space — matches keep their data, but Re-parse needs the original.',
-  freeCopiesBusyTitle: 'An import is still running — try again once it finishes',
-  freeCopiesEmptyTitle: 'No demo copies to free',
-  freeCopiesTitle: 'Delete every demo copy from Spectra’s data folder',
-  freeing: 'Freeing…',
-  freeAllCopies: 'Free all demo copies',
+    'Spectra keeps a copy of each imported demo so Re-parse works after your original moves or disappears.',
 
   // Import dirs panel
   libraryListsLead: 'The Library lists',
@@ -59,9 +54,6 @@ export const settings = {
     'Defaults in effect: your Downloads folder and the CS2 replay folder, where the client saves downloaded matches.',
   addFolder: 'Add folder…',
   resetDefaults: 'Reset to defaults',
-  copyOnImportLabel: 'Copy demos into Spectra’s data folder',
-  copyOnImportHint:
-    'On (the default): every import keeps its own copy, so Re-parse works\n        after your original moves or is deleted. Off: nothing is duplicated —\n        Re-parse then needs that file to still exist.',
 
   // Background work panel
   backgroundWorkNote:
