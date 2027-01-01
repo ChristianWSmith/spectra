@@ -497,6 +497,9 @@ After cloning, run `git lfs pull` if the golden demo is needed.
 
 - **Trash and X (owner, 2026-12-31).** A trash codicon (`codicon-trash`) marks data loss: a control that destroys stored or user-authored content that one click cannot bring back (a draft's voice clip or picture, a discarded recording, a saved query, a history entry, a metric, a component, a report template, a zone or zone set, a plugin, a library match or demo file, another annotator's notes, a demo's managed copy). It is red at rest through the one `.codicon-trash` rule in `src/frontend/public/style.css`; no component colours a trash icon itself, and a disabled one stays red. An X (`codicon-close`) marks dismissal (close a dialog, popover, banner or toast, cancel) or a non-destructive removal (a filter, a chip, a pick from a selection, a mark that undo restores, a directory dropped from a list); it is never red. Pinned by `src/frontend/src/lib/trashicons.test.js`.
 
+- **Radar speed-ups must not raise peak memory** (owner, 2026-12-30). The goal is several maps at once, not faster single maps.
+- **Memory reports are measured, never estimated** (owner, 2026-12-30): a job's peak, or a claim that it has done growing, rests on memory actually taken or on measured buffer sizes, never on a derived growth factor.
+
 - **Formatting/lint:** golangci-lint (`.golangci.yml`) + `go vet`; no other
   style tooling. Keep `make lint` green. `build/` is excluded from lint —
   it is stock/regenerated Wails scaffolding, not application code.
@@ -554,8 +557,9 @@ After cloning, run `git lfs pull` if the golden demo is needed.
 - **Annotations are not child data.** `annotation_documents` and `annotation_records` hold the
   owner's notes. A document is keyed by the match's content hash and the install's annotator UUID
   (the `annotator_uuid` pref, created by `annotatorUUID` in `annotator.go`). They have NO foreign key
-  to `matches` and are NOT in `childTables`, so a reprocess or delete of the match leaves them as
-  they were. The content hash, `match_content_identity`, IS per-match derived data (a child table,
+  to `matches` and are NOT in `childTables`, so a reprocess of the match leaves them as they
+  were. Deleting a match deletes its notes too (owner, 2026-12-31: delete means delete;
+  `DeleteMatchDataAndNotes`). The content hash, `match_content_identity`, IS per-match derived data (a child table,
   written by `applySaveExtracted` in the save's transaction): SHA-256 of the decompressed demo
   stream, taken in the import's hash stage (`internal/library/contenthash.go`, one read of the file).
   An import whose content is already in the library, or is still being parsed by another import
