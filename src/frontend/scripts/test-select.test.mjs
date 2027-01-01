@@ -18,6 +18,7 @@ import {
   fePlan,
   coLocated,
   renderPlan,
+  codeOnly,
 } from './test-select.mjs'
 
 // ------------------------------------------------------------ classification
@@ -27,16 +28,17 @@ test('classify names the generic shape of a changed file', () => {
   assert.equal(classify('src/internal/store/writer_test.go').cls, 'go-test')
   assert.equal(classify('src/go.mod').cls, 'go-manifest')
   assert.equal(classify('src/go.sum').cls, 'go-manifest')
-  assert.equal(classify('src/Makefile').cls, 'unmapped') // build config
-  assert.equal(classify('src/internal/store/schema.sql').cls, 'unmapped') // not a Go file
+  assert.equal(classify('src/build/config.yml').cls, 'go-data') // inside the Go tree, not a Go file
+  assert.equal(classify('src/internal/store/schema.sql').cls, 'go-data')
   assert.equal(classify('src/frontend/src/lib/fmt.js').cls, 'fe-source')
   assert.equal(classify('src/frontend/src/lib/fmt.test.js').cls, 'fe-test')
   assert.equal(classify('src/frontend/test/a.dom.mjs').cls, 'fe-test')
   assert.equal(classify('src/frontend/scripts/deadscan.test.mjs').cls, 'fe-test')
   assert.equal(classify('src/frontend/scripts/deadscan.mjs').cls, 'fe-other')
   assert.equal(classify('src/frontend/public/style.css').cls, 'fe-other')
-  assert.equal(classify('AGENTS.md').cls, 'unmapped')
-  assert.equal(classify('golden/de_cache.dem.zst').cls, 'unmapped')
+  assert.equal(classify('AGENTS.md').cls, 'other')
+  assert.equal(classify('Makefile').cls, 'other')
+  assert.equal(classify('golden/de_cache.dem.zst').cls, 'other')
 })
 
 test('isFeTest only claims the entries the frontend suite runs', () => {
@@ -51,6 +53,9 @@ test('isFeTest only claims the entries the frontend suite runs', () => {
 // -------------------------------------------------------------- Go scoping --
 
 const goListFixture = JSON.stringify([
+  { ImportPath: 'solo', Dir: '/r/src/solo', TestGoFiles: ['solo_test.go'] },
+  { ImportPath: 'big', Dir: '/r/src/big', TestGoFiles: ['big_test.go'], Deps: Array.from({ length: 200 }, (_, i) => `dep${i}`) },
+  { ImportPath: 'emb', Dir: '/r/src/emb', TestGoFiles: ['emb_test.go'], EmbedFiles: ['schema.sql'] },
   { ImportPath: 'app', Dir: '/r/src/app', TestGoFiles: ['app_test.go'] },
   { ImportPath: 'leaf', Dir: '/r/src/leaf', TestGoFiles: ['leaf_test.go'] },
   { ImportPath: 'mid', Dir: '/r/src/mid', TestGoFiles: ['mid_test.go'], Deps: ['leaf'] },
@@ -72,6 +77,19 @@ test('parseGoList keeps dirs, test packages and the reverse dependency edges', (
 })
 
 const info = parseGoList(goListFixture)
+// What the Go sources say: app opens one frontend view, mid globs the golden
+// demos, leaf reads nothing.
+info.readers = [
+  { pkg: 'app', text: 'os.ReadFile("../../frontend/src/lib/views/Builder.svelte")' },
+  { pkg: 'mid', text: 'filepath.Glob("../../../golden/*.dem.zst")' },
+  { pkg: 'leaf', text: '// no file is read here' },
+]
+
+test('parseGoList records the embedded files and the dependency weight', () => {
+  assert.equal(info.embedOwner.get('/r/src/emb/schema.sql'), 'emb')
+  assert.equal(info.depCount.get('big'), 200)
+  assert.equal(info.depCount.get('solo'), 0)
+})
 
 test('fast Go runs the changed package and every dependent as whole packages', () => {
   const changed = [{ path: 'src/leaf/leaf.go', cls: 'go-source' }]
@@ -89,6 +107,81 @@ test('fast Go keeps a leaf change to the packages that carry tests', () => {
   assert.equal(plan.reason, 'no-dependent-test-package')
 })
 
+test('a Go change to one light package with no dependents runs unlocked', () => {
+  const plan = goPlan({ profile: 'fast', changed: [{ path: 'src/solo/s.go', cls: 'go-source' }], repo: '/r', info })
+  assert.deepEqual(plan.packages, ['solo'])
+  assert.equal(plan.locked, false)
+})
+
+test('a heavy package takes the lock even when it is the only one', () => {
+  const plan = goPlan({ profile: 'fast', changed: [{ path: 'src/big/b.go', cls: 'go-source' }], repo: '/r', info })
+  assert.deepEqual(plan.packages, ['big'])
+  assert.equal(plan.locked, true)
+  assert.match(plan.lockReason, /heavy: big/)
+})
+
+test('several packages take the lock', () => {
+  const plan = goPlan({ profile: 'fast', changed: [{ path: 'src/leaf/leaf.go', cls: 'go-source' }], repo: '/r', info })
+  assert.equal(plan.packages.length, 3)
+  assert.equal(plan.locked, true)
+})
+
+test('a frontend-only change runs no Go test when no Go source names it', () => {
+  const changed = [{ path: 'src/frontend/src/lib/x.svelte', cls: 'fe-source' }]
+  const plan = goPlan({ profile: 'fast', changed, repo: '/r', info })
+  assert.equal(plan.mode, 'none')
+  assert.equal(plan.reason, 'no-go-reader')
+})
+
+test('a frontend file that a Go test reads runs that test package only', () => {
+  const changed = [{ path: 'src/frontend/src/lib/views/Builder.svelte', cls: 'fe-source' }]
+  const plan = goPlan({ profile: 'fast', changed, repo: '/r', info })
+  assert.equal(plan.mode, 'closure')
+  assert.deepEqual(plan.packages, ['app'])
+})
+
+test('a docs-only change runs no Go test unless a Go source names the file', () => {
+  const plan = goPlan({ profile: 'fast', changed: [{ path: 'AGENTS.md', cls: 'other' }], repo: '/r', info })
+  assert.equal(plan.mode, 'none')
+  assert.equal(plan.reason, 'no-go-reader')
+})
+
+test('a Go comment that names a file does not read it, a string literal does', () => {
+  assert.equal(codeOnly('// the rules live in AGENTS.md\n').includes('AGENTS.md'), false)
+  assert.equal(codeOnly('x := "AGENTS.md" // note').includes('AGENTS.md'), true)
+  assert.equal(codeOnly('u := "http://AGENTS.md"').includes('AGENTS.md'), true)
+})
+
+test('a docs file named by a Go source runs that package, not its dependents', () => {
+  const plan = goPlan({ profile: 'normal', changed: [{ path: 'AGENTS.md', cls: 'other' }], repo: '/r', info: { ...info, readers: [{ pkg: 'leaf', text: 'AGENTS.md' }] } })
+  assert.deepEqual(plan.packages, ['leaf'])
+  assert.equal(plan.reason, 'non-go-readers')
+})
+
+test('a directory glob in a Go source names the files under it, and a sibling does not match', () => {
+  const sibling = goPlan({ profile: 'fast', changed: [{ path: 'golden/x.txt', cls: 'other' }], repo: '/r', info: { ...info, readers: [{ pkg: 'app', text: 'golden/other.json' }] } })
+  assert.equal(sibling.mode, 'none')
+  const plan = goPlan({ profile: 'fast', changed: [{ path: 'golden/de_new.dem.zst', cls: 'other' }], repo: '/r', info })
+  assert.deepEqual(plan.packages, ['mid'])
+})
+
+test('embedded data runs the package that embeds it and its dependents', () => {
+  const plan = goPlan({ profile: 'fast', changed: [{ path: 'src/emb/schema.sql', cls: 'go-data' }], repo: '/r', info })
+  assert.deepEqual(plan.packages, ['emb'])
+  assert.equal(plan.mode, 'closure')
+})
+
+test('non-Go changes never fall back to the full Go suite', () => {
+  for (const c of [
+    { path: 'AGENTS.md', cls: 'other' },
+    { path: 'src/frontend/src/lib/x.svelte', cls: 'fe-source' },
+    { path: 'src/testdata/unread.json', cls: 'go-data' },
+  ]) {
+    assert.notEqual(goPlan({ profile: 'fast', changed: [c], repo: '/r', info }).mode, 'all', c.path)
+    assert.notEqual(goPlan({ profile: 'normal', changed: [c], repo: '/r', info }).mode, 'all', c.path)
+  }
+})
+
 test('normal Go always delegates to the native test cache', () => {
   const changed = [{ path: 'src/leaf/leaf.go', cls: 'go-source' }]
   const plan = goPlan({ profile: 'normal', changed, repo: '/r', info })
@@ -96,22 +189,20 @@ test('normal Go always delegates to the native test cache', () => {
   assert.equal(plan.reason, 'native-test-cache')
 })
 
-test('an unscoped changed file broadens fast Go to the whole suite', () => {
-  for (const cls of ['unmapped', 'go-manifest']) {
-    const plan = goPlan({ profile: 'fast', changed: [{ path: 'src/Makefile', cls }], repo: '/r', info })
-    assert.equal(plan.mode, 'all', cls)
-    assert.equal(plan.reason, 'unscoped-change')
-  }
+test('a module manifest broadens fast Go to the whole suite', () => {
+  const plan = goPlan({ profile: 'fast', changed: [{ path: 'src/go.sum', cls: 'go-manifest' }], repo: '/r', info })
+  assert.equal(plan.mode, 'all')
+  assert.equal(plan.reason, 'unscoped-change')
 })
 
-test('a change outside every Go package broadens rather than selects nothing', () => {
+test('a data file no Go source names selects no Go test', () => {
   const plan = goPlan({
     profile: 'fast',
-    changed: [{ path: 'src/internal/store/testdata/x.json', cls: 'unmapped' }],
+    changed: [{ path: 'src/internal/store/testdata/x.json', cls: 'go-data' }],
     repo: '/r',
     info,
   })
-  assert.equal(plan.mode, 'all')
+  assert.equal(plan.mode, 'none')
 })
 
 test('an empty change set selects nothing at all', () => {
