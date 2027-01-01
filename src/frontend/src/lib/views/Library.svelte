@@ -1256,13 +1256,11 @@
             <SortTh label={S.library.thDuration} cls="num" active={sortKey === 'duration'} {desc} onclick={() => toggleSort('duration')} />
             <SortTh label={S.library.thSize} cls="num" active={sortKey === 'size'} {desc} onclick={() => toggleSort('size')} />
             <SortTh label={S.library.thImported} active={sortKey === 'extracted_at'} {desc} onclick={() => toggleSort('extracted_at')} />
-            <!-- Status is a reserved-width column (lib-status-col): its chip
-                 carries a live progress bar + stage text whose length changes
-                 on every parse stage, and an auto table would resize the whole
-                 row each time — the column reserves its widest content instead
-                 (style.css, "Library: reserved column widths"). Every cell is
-                 `stacked`: the chip on one line, the stage and percent under it,
-                 so the reserved width is the longer line, not the sum. -->
+            <!-- Status is a reserved-width column (lib-status-col): its chip carries a live
+                 progress bar + stage text whose length changes on every parse stage. The
+                 chip is one fixed width and two fixed-height lines in every state
+                 (StatusChip stacked; style.css, "Library: reserved column widths"), so
+                 neither the column nor the row changes size as a stage runs. -->
             <SortTh label={S.library.thStatus} cls="lib-status-col" active={sortKey === 'status'} {desc} onclick={() => toggleSort('status')} />
             <th scope="col"><span class="sr-only">{S.library.thActions}</span></th>
           </tr>

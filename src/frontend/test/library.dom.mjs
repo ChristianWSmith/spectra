@@ -1277,18 +1277,19 @@ const cancelCalls = () => bindings.calls.filter((c) => c.method === 'CancelJob')
     String(rows.length),
   );
   const tr = rows[1];
-  // Stacked: the chip (and its bar) on the first line, the stage and the
-  // percent centred under it in .chip-detail.
-  const det = tr.querySelector('.chip-detail');
+  // Stacked: the status chip holds two lines: the stage on the first, the bar
+  // and the percent on the second (.chip-stack-word, .chip-stack-bar).
+  const word = tr.querySelector('.chip-stack-word');
+  const pct = tr.querySelector('.chip-stack-bar .chip-pct');
   check(
-    'determinate row reads the percentage in the detail line under the chip',
-    !!det && det.textContent.trim() === 'reading demo · 42%',
-    det ? det.textContent.trim() : 'missing',
+    'determinate row: the stage is the chip\'s first line and the percentage its second',
+    word?.textContent.trim() === 'reading demo' && pct?.textContent.trim() === '42%',
+    `${word?.textContent.trim() ?? 'missing'} / ${pct?.textContent.trim() ?? 'missing'}`,
   );
   check(
-    'the stage text sits under the chip, the chip word above it',
-    tr.querySelector('.chip.status')?.textContent.trim() === 'parsing' && !!det && det.textContent.trim().startsWith('reading demo'),
-    tr.querySelector('.chip.status')?.textContent.trim() ?? 'missing',
+    'the stacked status is one chip, the stage line inside it',
+    !!tr.querySelector('.chip.status.chip-stack') && !!tr.querySelector('.chip.status.chip-stack .chip-stack-word'),
+    tr.querySelector('.chip.status')?.className ?? 'missing',
   );
   const fill = tr.querySelector('.chip-bar-fill');
   check(
@@ -1811,11 +1812,11 @@ await sleep(350); // past the 250 ms debounce
       !btns[0].disabled,
     JSON.stringify(btns.map((b) => [b.getAttribute('aria-label'), b.disabled])),
   );
-  const reDet = tr.querySelector('.chip-detail');
+  const rePct = tr.querySelector('.chip-stack-bar .chip-pct');
   check(
     'reprocess row still shows the live parse progress',
-    !!reDet && reDet.textContent.includes('42%'),
-    reDet ? reDet.textContent.trim() : 'missing',
+    !!rePct && rePct.textContent.includes('42%'),
+    rePct ? rePct.textContent.trim() : 'missing',
   );
 }
 
@@ -2528,13 +2529,12 @@ const ruleBody = (sel) => {
   // The stylesheet side of the same pins.
   const st = ruleBody('.view .data-table .lib-status-col');
   check(
-    'status column rule carries a reserved min-width (the stacked width, max() of the two lines)',
-    !!st && /min-width:\s*max\(/.test(st),
+    'status column rule reserves the chip width plus the cell padding (one fixed width)',
+    !!st && /min-width:\s*calc\(7\.75rem \+ 12px\)/.test(st),
     st ? st.trim() : 'rule .view .data-table .lib-status-col not found',
   );
-  // Stacked mode (StatusChip stacked): every status cell renders the chip
-  // on its first line and the stage/percent in .chip-stack's detail, which
-  // never wraps (the reservation is one line wide). The Library's chips are
+  // Stacked mode (StatusChip stacked): every status cell renders the status
+  // chip (.chip-stack) whose two lines never wrap (the chip has one width). The Library's chips are
   // all stacked, so every row's status cell carries .chip-stack.
   check(
     'every match-table status cell renders the stacked chip',
@@ -2545,11 +2545,11 @@ const ruleBody = (sel) => {
     'every import-dir row carries a status cell (the plain chip, unstacked)',
     dRows.length > 0 && dRows.every((tr) => tr.children[4].querySelector('.chip')),
   );
-  const stackDetail = ruleBody('.chip-stack .chip-detail');
+  const stackWord = ruleBody('.chip-stack-word {');
   check(
-    'the stacked detail line does not wrap',
-    !!stackDetail && /white-space:\s*nowrap/.test(stackDetail),
-    stackDetail ? stackDetail.trim() : 'rule .chip-stack .chip-detail not found',
+    'the stacked first line does not wrap',
+    !!stackWord && /white-space:\s*nowrap/.test(stackWord),
+    stackWord ? stackWord.trim() : 'rule .chip-stack-word not found',
   );
   // Matchup, size and imported date never wrap at the default window: the
   // short cells are nowrap outright, and each team name in the matchup is
@@ -3835,7 +3835,7 @@ console.log('U. job row: status follows the live stage, the newest point shows, 
   await sleep(30);
   fire('spectra:job-progress', { jobId: 94, stage: 'copy', progress: 0.3, stagePoint: 0.7, matchId: 0 });
   await sleep(40);
-  check('the newest point shows: 70% after 20% on the same stage', uRows()[0]?.querySelector('.chip-detail')?.textContent.includes('70%') && !uRows()[0]?.querySelector('.chip-pct'), uChip());
+  check('the newest point shows: 70% after 20% on the same stage', uRows()[0]?.querySelector('.chip-stack-bar .chip-pct')?.textContent.includes('70%'), uChip());
 
   // analyze_wait has no bar of its own in the list: its label holds at a zero point.
   fire('spectra:job-progress', { jobId: 94, stage: 'analyze_wait', progress: 0.9, stagePoint: 0, matchId: 0 });

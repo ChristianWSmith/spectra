@@ -1379,23 +1379,45 @@ mark {
   text-align: center;
 }
 
-/* Stacked mode (StatusChip `stacked`, the Library status column): the chip
-   and its bar on the first line, the stage and the percent centred under
-   them. Its own class, never .chip-block: block mode is the ring and the
-   Library's cold-start pins read .chip-block as "the scan ring". The detail
-   is one line (nowrap) at the chip's own size, so a stage change moves
-   nothing but the words. */
-.chip-stack {
+/* Stacked mode (StatusChip `stacked`, the Library status column): the status
+   chip, with two fixed-height lines inside it. Line one is the stage (or the
+   status word), line two the bar and the percent. The chip has one fixed width
+   and two nowrap lines at one line-height, so it is the same size in every state;
+   line two is kept empty when a state has no bar. The outer height is sized to
+   the row's action buttons, so a row stays at its idle height. */
+.chip.chip-stack {
   display: inline-flex;
   flex-direction: column;
-  align-items: center;
-  gap: 3px;
+  justify-content: center;
+  align-items: stretch;
+  gap: 0;
+  width: 7.75rem;
+  vertical-align: middle;
+  padding: 0 8px;
+  /* Takes the chip out of the row height by a hair, so a working row is no taller than an idle one. */
+  margin-block: -0.5px;
+  font-size: 0.7em;
+  line-height: 1;
+  overflow: hidden;
 }
 
-.chip-stack .chip-detail {
-  font-size: 0.78em;
-  color: var(--muted);
+.chip-stack-word,
+.chip-stack-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 1em;
+  min-width: 0;
+}
+
+.chip-stack-word {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.chip-stack-bar .chip-bar {
+  flex: none;
 }
 
 /* Sentence case: the first part may be a lower-case stage name. */
@@ -1932,28 +1954,14 @@ mark {
 
 /* --- Library: reserved column widths (lib-) -------------------------------- */
 
-/* The status column, STACKED (StatusChip `stacked`): the chip and its bar
-   on the first line, the stage and the percent centred under them. The
-   column is as wide as its widest LINE, not the whole composition on one
-   line. Measured in headless Chromium with this stylesheet, the widest
-   lines are:
-
-     - the chip + bar ("parsing" + the 44px bar, chip padding and border,
-       gap): 2.55rem of text + 68px of fixed chrome, and
-     - the detail line, the longest stage + percent ("finishing demo ·
-       99%"): 7.15rem of text. The rem terms scale with the font-size
-       setting; the px term is the chrome that does not.
-
-   At 13 / 15 / 17px the chip line is 101 / 106 / 111px and the detail line
-   107px at 15px (93 / 107 / 122px at 13 / 15 / 17) — the detail wins from
-   15px up, the chip from 13px down. The reservation is the larger of the
-   two, each with ~4-6% headroom, plus the cell's 12px inline padding:
-   max(7.45rem + 12px, 2.7rem + 84px). Every state the column shows (queued,
-   waiting for memory, each stage name, ready, failed, cancelled) is narrower
-   than that, so the column never changes width. The old reservation
-   (10rem + 96px) held the one-line composition and was ~120px wider. */
+/* The status column, STACKED (StatusChip `stacked`): the status chip is ONE fixed
+   width (.chip.chip-stack, 7.75rem) whatever its state, so the column is that width
+   plus the cell's 12px inline padding. Its widest line (the longest stage, such as
+   "waiting for memory") fits inside the chip with headroom; a narrower chip clips
+   it (measured in headless Chromium at 13 / 15 / 17px). The rem term scales with the
+   font-size setting. */
 .view .data-table .lib-status-col {
-  min-width: max(calc(7.45rem + 12px), calc(2.7rem + 84px));
+  min-width: calc(7.75rem + 12px);
 }
 
 /* --- Match view ------------------------------------------------------------ */
